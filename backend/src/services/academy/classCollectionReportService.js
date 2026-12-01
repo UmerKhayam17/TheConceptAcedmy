@@ -332,11 +332,11 @@ async function exportClassCollectionReport({ month, year, sessionId, classId, fo
     layout: 'landscape',
     // Size columns from the real amounts so subject figures are not cut to "1,5...".
     autoFitColumns: true,
-    // Grand Total: one merged label cell across Class + Section, larger text.
+    // Grand Total: one merged label cell across Class + Section.
+    // Same size as the other amounts (still bold) so the figures do not run into the next column.
     mergeTotalLabel: true,
-    totalRowBoost: 2.5,
-    // Few rows per page — taller rows and slightly larger text read better.
-    tableFontSize: 8.5,
+    totalRowBoost: 0,
+    tableFontSize: 7.5,
     // Same header size on every page: the tightest table decides.
     tableHeaderFontSize: Math.max(
       5.5,

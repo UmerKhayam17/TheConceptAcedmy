@@ -442,11 +442,19 @@ function drawPdfRow(
     const firstAmountIdx = firstTotalAmountIdx(columns);
     const labelWidth = columns.slice(0, firstAmountIdx).reduce((sum, c) => sum + c.pdfWidth, 0);
     if (labelWidth > 0) {
-      pdfLine(doc, 'Grand Total', startX + pad, y + (rowH - fontSize) / 2, {
-        width: labelWidth - pad * 2,
+      const labelInner = Math.max(8, labelWidth - pad * 2);
+      let labelSize = fontSize;
+      doc.fontSize(labelSize);
+      if (doc.widthOfString('Grand Total') > labelInner) {
+        labelSize = fontSizeToFit(doc, 'Grand Total', labelInner, labelSize);
+        doc.fontSize(labelSize);
+      }
+      pdfLine(doc, 'Grand Total', startX + pad, y + (rowH - labelSize) / 2, {
+        width: labelInner,
         // A merged label cell reads best centred; the default stays right-aligned.
         align: mergeTotalLabel ? 'center' : 'right',
       });
+      doc.fontSize(fontSize);
     }
     let x = startX;
     columns.forEach((col, idx) => {
