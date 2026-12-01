@@ -87,6 +87,21 @@ function fitText(doc, text, width) {
   return `${t}...`;
 }
 
+/** Smallest font size that keeps the whole string inside `width` (never cuts it with "..."). */
+function fontSizeToFit(doc, text, width, startSize, minSize = 2.5) {
+  const t = String(text ?? '');
+  let size = startSize;
+  if (!t || !(width > 0)) return size;
+  doc.fontSize(size);
+  const full = doc.widthOfString(t);
+  if (full <= width) return size;
+  size = Math.max(minSize, Math.floor(((startSize * width) / full) * 20) / 20);
+  doc.fontSize(size);
+  const fitted = doc.widthOfString(t);
+  if (fitted <= width) return size;
+  return Math.max(2, Math.floor(((size * width) / fitted) * 20) / 20);
+}
+
 function pdfLine(doc, text, x, y, { width, align = 'left' } = {}) {
   const fonts = pdfBodyFonts(doc);
   const usingUnicode = fonts.regular !== 'Helvetica';
@@ -441,10 +456,10 @@ function drawPdfRow(
         let size = fontSize + (Number(col.sizeBoost) || 0);
         doc.fontSize(size);
         if (col.shrinkToFit) {
-          while (size > 4.5 && doc.fontSize(size).widthOfString(raw) > innerW) size -= 0.25;
+          size = fontSizeToFit(doc, raw, innerW, size);
           doc.fontSize(size);
         }
-        pdfLine(doc, fitText(doc, raw, innerW), x + pad, y + (rowH - size) / 2, {
+        pdfLine(doc, col.shrinkToFit ? raw : fitText(doc, raw, innerW), x + pad, y + (rowH - size) / 2, {
           width: innerW,
           align: plainCellAlign(col),
         });
@@ -469,17 +484,16 @@ function drawPdfRow(
         let cellSize = fontSize + (Number(col.sizeBoost) || 0);
         doc.font(col.bold ? fonts.bold : fonts.regular).fontSize(cellSize);
         if (col.shrinkToFit) {
-          while (cellSize > 4.5 && doc.fontSize(cellSize).widthOfString(raw) > innerW) cellSize -= 0.25;
+          cellSize = fontSizeToFit(doc, raw, innerW, cellSize);
           doc.fontSize(cellSize);
         }
-        pdfLine(doc, fitText(doc, raw, innerW), x + pad, y + (rowH - cellSize) / 2, { width: innerW, align });
+        pdfLine(doc, col.shrinkToFit ? raw : fitText(doc, raw, innerW), x + pad, y + (rowH - cellSize) / 2, { width: innerW, align });
         doc.font(fonts.regular).fontSize(fontSize);
       } else if (col.shrinkToFit && raw && doc.widthOfString(raw) > innerW) {
         // Opt-in: shrink the font so the full value shows instead of "...".
-        let size = fontSize;
-        while (size > 4.5 && doc.fontSize(size).widthOfString(raw) > innerW) size -= 0.25;
+        const size = fontSizeToFit(doc, raw, innerW, fontSize);
         doc.fontSize(size);
-        pdfLine(doc, fitText(doc, raw, innerW), x + pad, y + (rowH - size) / 2, { width: innerW, align });
+        pdfLine(doc, raw, x + pad, y + (rowH - size) / 2, { width: innerW, align });
         doc.fontSize(fontSize);
       } else {
         pdfLine(doc, fitText(doc, raw, innerW), x + pad, y + (rowH - fontSize) / 2, {
@@ -668,7 +682,7 @@ function autoFitPdfColumns(
   columns,
   rows,
   usableWidth,
-  { pad = 4, startSize = 7, minSize = 5, headerSize = 7 } = {}
+  { pad = 4, startSize = 7, minSize = 5, headerSize = 7, totalRowBoost = 0 } = {}
 ) {
   const fonts = pdfBodyFonts(doc);
   const unicode = fonts.regular !== 'Helvetica';
@@ -687,9 +701,10 @@ function autoFitPdfColumns(
       rows.forEach((row) => {
         const raw = formatPdfCellValue(col, row[col.key], { unicode });
         if (!raw) return;
+        const rowBoost = isPdfTotalRow(row) ? Number(totalRowBoost) || 0 : 0;
         doc
           .font(isPdfTotalRow(row) || col.bold ? fonts.bold : fonts.regular)
-          .fontSize(size + (boost ? Number(col.sizeBoost) || 0 : 0));
+          .fontSize(size + rowBoost + (boost ? Number(col.sizeBoost) || 0 : 0));
         const w = doc.widthOfString(raw);
         fullW = Math.max(fullW, w);
         if (col.wrap) {
@@ -907,9 +922,10 @@ async function renderBrandedPdf({
           const fit = autoFitPdfColumns(doc, tableColumns, tableRows, usableWidth, {
             // Bigger text: start large, use tighter cell padding, and stop at a readable minimum.
             pad: AUTO_FIT_PAD,
-            startSize: 9,
+            startSize: tableFontSize || 9,
             minSize: 6.5,
-            headerSize: plain ? (headerFill ? 6 : 7) : 7.5,
+            headerSize: tableHeaderFontSize || (plain ? (headerFill ? 6 : 7) : 7.5),
+            totalRowBoost: Number(totalRowBoost) || 0,
           });
           scaledColumns = fit.columns;
           autoFontSize = fit.fontSize;

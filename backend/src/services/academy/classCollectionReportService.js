@@ -257,7 +257,7 @@ function buildTable(group, subjectsOrdered) {
     subjWidths = need.map((w) => Math.floor(w * headerScale));
   }
   const count = (key, header, pdfWidth) => ({
-    key, header, excelWidth: 10, pdfWidth, align: 'center', numFmt: '#,##0',
+    key, header, excelWidth: 10, pdfWidth, align: 'center', numFmt: '#,##0', shrinkToFit: true,
   });
   const columns = [
     { key: 'className', header: 'Class', excelWidth: 12, pdfWidth: 54, align: 'center' },
@@ -268,16 +268,17 @@ function buildTable(group, subjectsOrdered) {
     count('fullWaiver', 'Full Waiver', 44),
     {
       key: 'collection', header: 'Total Collection', excelWidth: 15, pdfWidth: 64,
-      align: 'right', numFmt: '#,##0',
+      align: 'right', numFmt: '#,##0', shrinkToFit: true,
     },
     ...subjects.map((s, i) => ({
       // Subject name with its predefined share % underneath.
       key: subjectCol(i),
       header: headers[i],
-      excelWidth: 13,
+      excelWidth: 14,
       pdfWidth: subjWidths[i],
       align: 'right',
       numFmt: '#,##0',
+      shrinkToFit: true,
     })),
   ];
 
@@ -329,6 +330,8 @@ async function exportClassCollectionReport({ month, year, sessionId, classId, fo
     emptyMessage: 'No active students for the selected filters.',
     plain: true,
     layout: 'landscape',
+    // Size columns from the real amounts so subject figures are not cut to "1,5...".
+    autoFitColumns: true,
     // Grand Total: one merged label cell across Class + Section, larger text.
     mergeTotalLabel: true,
     totalRowBoost: 2.5,
