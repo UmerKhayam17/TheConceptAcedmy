@@ -794,6 +794,8 @@ async function renderBrandedPdf({
   tableFontSize = null,
   tableHeaderFontSize = null,
   tableRowHeight = null,
+  /** Draw additionalSections under the previous table when they fit (else a new page). */
+  sectionsOnSamePage = false,
 }) {
   const brand = ACADEMY_BRAND;
   const logoPath = resolveLogoPath();
@@ -866,7 +868,39 @@ async function renderBrandedPdf({
         });
       };
 
-      const drawTable = (pageTitle, pageMeta, tableColumns, tableRows, emptyMsg) => {
+      /** Filter line (left · centre · right) + table header, drawn below an earlier table. */
+      const startContinuedTable = (pageMeta, scaledColumns, top) => {
+        const innerW = usableWidth;
+        let cursor = top;
+        doc.fillColor('#555555').font('Helvetica-Bold').fontSize(7.5);
+        if (pageMeta.leftFilter) pdfLine(doc, pageMeta.leftFilter, startX, cursor, { width: innerW * 0.32 });
+        if (pageMeta.centerFilter) {
+          doc.fillColor('#111111').font('Helvetica-Bold').fontSize(8);
+          pdfLine(doc, pageMeta.centerFilter, startX, cursor, { width: innerW, align: 'center' });
+          doc.fillColor('#555555').font('Helvetica-Bold').fontSize(7.5);
+        }
+        if (pageMeta.rightFilter) pdfLine(doc, pageMeta.rightFilter, startX, cursor, { width: innerW, align: 'right' });
+        cursor += 12;
+        return drawPdfTableHeader(doc, scaledColumns, startX, cursor, brand, {
+          plain,
+          lightHeader,
+          headerFill,
+          fontSize: tableHeaderFontSize,
+        });
+      };
+
+      /** Rough height of a whole table (filter line + header + rows) for the same-page check. */
+      const estimateTableHeight = (tableRows) => {
+        const rowH = tableRowHeight || 17;
+        const boost = Number(totalRowBoost) || 0;
+        const rowsH = (tableRows || []).reduce(
+          (n, r) => n + (isPdfTotalRow(r) ? Math.max(rowH, 20) + boost * 2 : rowH),
+          0
+        );
+        return 12 + 40 + rowsH;
+      };
+
+      const drawTable = (pageTitle, pageMeta, tableColumns, tableRows, emptyMsg, continueY = null) => {
         let scaledColumns;
         let autoFontSize = null;
         if (autoFitColumns && tableRows.length) {
@@ -884,14 +918,17 @@ async function renderBrandedPdf({
         }
         const tableWidth = scaledColumns.reduce((sum, c) => sum + c.pdfWidth, 0);
         const sectionMeta = { ...pageMeta, _rowCount: tableRows.length };
-        let y = startTablePage(pageTitle, sectionMeta, scaledColumns);
+        let y =
+          continueY != null
+            ? startContinuedTable(sectionMeta, scaledColumns, continueY)
+            : startTablePage(pageTitle, sectionMeta, scaledColumns);
         if (tableRows.length === 0) {
           doc.fillColor(plain ? '#444444' : brand.colors.muted).font('Helvetica-Oblique').fontSize(10);
           pdfLine(doc, emptyMsg || emptyMessage, startX, y + 16, {
             width: tableWidth,
             align: 'center',
           });
-          return;
+          return y + 32;
         }
 
         let rowOpts =
@@ -937,19 +974,26 @@ async function renderBrandedPdf({
           const zebra = idx % 2 === 1 && !isPdfTotalRow(row);
           y = drawPdfRow(doc, scaledColumns, row, startX, y, zebra, brand, rowOpts);
         });
+        return y;
       };
 
-      drawTable(title, meta, columns, rows, emptyMessage);
+      let lastY = drawTable(title, meta, columns, rows, emptyMessage);
 
       (Array.isArray(additionalSections) ? additionalSections : []).forEach((section) => {
         if (!section?.columns?.length) return;
-        doc.addPage();
-        drawTable(
+        const sectionRows = section.rows || [];
+        const gap = 18;
+        const fitsHere =
+          sectionsOnSamePage &&
+          lastY + gap + estimateTableHeight(sectionRows) <= bottomLimit();
+        if (!fitsHere) doc.addPage();
+        lastY = drawTable(
           section.title || title,
           { ...meta, ...(section.meta || {}) },
           section.columns,
-          section.rows || [],
-          section.emptyMessage || 'No detail rows for the selected filters.'
+          sectionRows,
+          section.emptyMessage || 'No detail rows for the selected filters.',
+          fitsHere ? lastY + gap : null
         );
       });
 

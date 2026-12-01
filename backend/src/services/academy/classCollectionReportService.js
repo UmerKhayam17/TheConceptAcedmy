@@ -14,6 +14,7 @@ require('../../models/academy/AcademySection');
 require('../../models/academy/AcademySubject');
 const AcademyFeeRecord = require('../../models/academy/AcademyFeeRecord');
 const Session = require('../../models/Session');
+const PDFDocument = require('pdfkit');
 const { renderBrandedExcel, renderBrandedPdf } = require('./academyReportDocument');
 const { subjectWeightForStudent, roundMoney } = require('./percentageSalaryCalculator');
 
@@ -180,6 +181,21 @@ function pctLabel(p) {
   return `${Math.round((Number(p) || 0) * 1000) / 1000}%`;
 }
 
+/** Header text size used for this report (pt) before any fitting. */
+const HEADER_FONT = 8;
+const HEADER_PAD = 3;
+let measureDoc = null;
+
+/** Width (pt) the longest word of a header needs at HEADER_FONT bold, padding included. */
+function headerWordWidth(header) {
+  if (!measureDoc) measureDoc = new PDFDocument({ size: 'A4', autoFirstPage: false });
+  measureDoc.font('Helvetica-Bold').fontSize(HEADER_FONT);
+  const longest = String(header || '')
+    .split(/\s+/)
+    .reduce((max, w) => Math.max(max, measureDoc.widthOfString(w)), 0);
+  return Math.ceil(longest + HEADER_PAD * 2 + 2);
+}
+
 function buildTable(group, subjectsOrdered) {
   const rows = group.rows;
   const subjects = subjectsOrdered.filter((s) => group.pct.has(s.key));
@@ -221,15 +237,30 @@ function buildTable(group, subjectsOrdered) {
   }
 
   // A4 landscape inner width ≈ 770pt: fixed columns first, subjects share the rest.
-  const fixedPdf = 40 + 40 + 52 + 32 + 56 + 44 + 64;
-  const subjPdf = subjects.length
-    ? Math.max(34, Math.min(62, Math.floor((770 - fixedPdf) / subjects.length)))
-    : 0;
+  const fixedPdf = 54 + 40 + 52 + 32 + 56 + 44 + 64;
+  // Each subject column gets the width its name needs (MATHEMATICS wider than URDU);
+  // spare room is shared out. If the names cannot all fit, every header shrinks by the
+  // same factor (headerScale) instead of one long name shrinking on its own.
+  const headers = subjects.map((s) => `${s.name}\n${pctLabel(group.pct.get(s.key))}`);
+  const need = headers.map((h) => Math.max(34, headerWordWidth(h)));
+  const available = 770 - fixedPdf;
+  const needSum = need.reduce((n, w) => n + w, 0);
+  let headerScale = 1;
+  let subjWidths;
+  if (!subjects.length) {
+    subjWidths = [];
+  } else if (needSum <= available) {
+    const extra = (available - needSum) / subjects.length;
+    subjWidths = need.map((w) => Math.floor(w + extra));
+  } else {
+    headerScale = available / needSum;
+    subjWidths = need.map((w) => Math.floor(w * headerScale));
+  }
   const count = (key, header, pdfWidth) => ({
     key, header, excelWidth: 10, pdfWidth, align: 'center', numFmt: '#,##0',
   });
   const columns = [
-    { key: 'className', header: 'Class', excelWidth: 12, pdfWidth: 40, align: 'center' },
+    { key: 'className', header: 'Class', excelWidth: 12, pdfWidth: 54, align: 'center' },
     { key: 'sectionName', header: 'Section', excelWidth: 12, pdfWidth: 40, align: 'center' },
     count('total', 'Total Students', 52),
     count('paid', 'Paid', 32),
@@ -242,9 +273,9 @@ function buildTable(group, subjectsOrdered) {
     ...subjects.map((s, i) => ({
       // Subject name with its predefined share % underneath.
       key: subjectCol(i),
-      header: `${s.name}\n${pctLabel(group.pct.get(s.key))}`,
+      header: headers[i],
       excelWidth: 13,
-      pdfWidth: subjPdf,
+      pdfWidth: subjWidths[i],
       align: 'right',
       numFmt: '#,##0',
     })),
@@ -254,6 +285,7 @@ function buildTable(group, subjectsOrdered) {
   return {
     columns,
     rows: tableRows,
+    headerScale,
     classLabel: classNames.join(', '),
     studentCount: rows.reduce((n, r) => n + r.total, 0),
     sectionCount: rows.length,
@@ -302,8 +334,14 @@ async function exportClassCollectionReport({ month, year, sessionId, classId, fo
     totalRowBoost: 2.5,
     // Few rows per page — taller rows and slightly larger text read better.
     tableFontSize: 8.5,
-    tableHeaderFontSize: 8,
+    // Same header size on every page: the tightest table decides.
+    tableHeaderFontSize: Math.max(
+      5.5,
+      Math.floor(HEADER_FONT * Math.min(1, ...tables.map((t) => t.headerScale)) * 10) / 10
+    ),
     tableRowHeight: 26,
+    // Next class group continues on the same page when it fits.
+    sectionsOnSamePage: true,
   };
   // One extra page (PDF) / sheet (Excel) per group of classes with different subject shares.
   const extras = rest.map((t) => ({
