@@ -31,6 +31,27 @@ const MONTHS = [
 ];
 const MARGIN = 36;
 const A4 = { width: 595.28, height: 841.89 };
+
+/** Pay slip only. Other reports may embed Arial or DejaVu; this stays on the standard PDF font. */
+function useStandardPdfFont(doc) {
+  doc._academyBodyFonts = { regular: 'Helvetica', bold: 'Helvetica-Bold' };
+}
+
+/** Sizes matched to the printed salary statement (Helvetica only). */
+const SLIP_FONT = {
+  academyName: 17,
+  tagline: 9.5,
+  contact: 7.5,
+  title: 15.5,
+  section: 10.5,
+  employee: 8.5,
+  table: 8.5,
+  netLabel: 9.5,
+  salaryAmount: 12.5,
+  signature: 8.5,
+  footer: 7.5,
+  words: 8,
+};
 /** Space kept clear at the bottom for the footer rule and text. */
 const FOOTER_SPACE = 36;
 
@@ -137,11 +158,11 @@ function drawSlip(doc, ctx) {
   const heading = (text) => {
     y += 8;
     doc.save();
-    doc.rect(MARGIN, y, usable, 15).fill('#3D3D3D');
+    doc.rect(MARGIN, y, usable, 16).fill('#3D3D3D');
     doc.restore();
-    doc.fillColor('#FFFFFF').font('Helvetica-Bold').fontSize(8.5);
-    pdfLine(doc, text.toUpperCase(), MARGIN + 6, y + 4);
-    y += 18;
+    doc.fillColor('#FFFFFF').font('Helvetica-Bold').fontSize(SLIP_FONT.section);
+    pdfLine(doc, text.toUpperCase(), MARGIN + 6, y + (16 - SLIP_FONT.section) / 2);
+    y += 19;
   };
 
   const note = (text, { italic = true, color = '#555555', size = 7.5 } = {}) => {
@@ -154,12 +175,12 @@ function drawSlip(doc, ctx) {
 
   const table = (columnsSpec, rows) => {
     const columns = sizeColumns(columnsSpec, usable);
-    y = drawPdfTableHeader(doc, columns, MARGIN, y, brand, { plain: true });
+    y = drawPdfTableHeader(doc, columns, MARGIN, y, brand, { plain: true, fontSize: SLIP_FONT.table });
     rows.forEach((row, idx) => {
       y = drawPdfRow(doc, columns, row, MARGIN, y, idx % 2 === 1 && !row._isTotal, brand, {
         plain: true,
-        fontSize: 8,
-        minRowH: 15,
+        fontSize: SLIP_FONT.table,
+        minRowH: 16,
       });
     });
   };
@@ -170,7 +191,7 @@ function drawSlip(doc, ctx) {
     doc.save();
     doc.rect(x, top, w, 13).fill('#3D3D3D');
     doc.restore();
-    doc.fillColor('#FFFFFF').font('Helvetica-Bold').fontSize(8);
+    doc.fillColor('#FFFFFF').font('Helvetica-Bold').fontSize(SLIP_FONT.table);
     let cx = x;
     columns.forEach((c) => {
       pdfLine(doc, c.header, cx + 3, top + 3.5, { width: c.pdfWidth - 6, align: c.align === 'left' ? 'left' : c.align });
@@ -197,7 +218,7 @@ function drawSlip(doc, ctx) {
       chunk.forEach((row, idx) => {
         cy = drawPdfRow(doc, columns, row, x, cy, idx % 2 === 1, brand, {
           plain: true,
-          fontSize: 8.5,
+          fontSize: SLIP_FONT.table,
           fixedRowH: 12.5,
         });
       });
@@ -225,7 +246,7 @@ function drawSlip(doc, ctx) {
     const totalW = 80;
     const midW = usable - labelW - totalW;
     const classW = showPools ? midW / classCols.length : midW;
-    const fs = classCols.length > 7 ? 7 : 8.5;
+    const fs = SLIP_FONT.table;
     const rowH = 18;
 
     const box = (x, w, text, { align = 'left', bold = false, fill = null, size = fs } = {}) => {
@@ -239,8 +260,8 @@ function drawSlip(doc, ctx) {
     };
     const totalX = MARGIN + labelW + midW;
     const row = (label, value, mid = '', opts = {}) => {
-      box(MARGIN, labelW, label, { bold: true, fill: opts.fill });
-      box(MARGIN + labelW, midW, mid, { fill: opts.fill, size: 8 });
+      box(MARGIN, labelW, label, { bold: true, fill: opts.fill, size: opts.labelSize || fs });
+      box(MARGIN + labelW, midW, mid, { fill: opts.fill, size: SLIP_FONT.table });
       box(totalX, totalW, value, { align: 'right', bold: true, fill: opts.fill, size: opts.size || fs });
       y += rowH;
     };
@@ -263,25 +284,33 @@ function drawSlip(doc, ctx) {
       y += rowH;
       row('Teacher Percentage', `${pct}%`);
     } else {
-      row('Month', period.toUpperCase(), 'Fixed monthly salary');
+      row('Month', period.toUpperCase(), 'Fixed Monthly Salary');
     }
     row('Total Salary Payable', whole(amount));
     const advLines = rec.advanceDeductions || [];
     const advNote = advLines.length
       ? advLines
-          .map((l) => `${l.type === 'loan' ? 'Loan installment' : 'Advance'}: ${whole(l.amount)}`)
+          .map((l) => `${l.type === 'loan' ? 'Loan Installment' : 'Advance'}: ${whole(l.amount)}`)
           .join('    ')
       : '';
     row('Advance / Loan Deduction', whole(advance), advNote);
-    row(classBasis ? 'Class Deduction' : 'Leave Deduction', whole(deduction), leaveNote);
+    row(classBasis ? 'Lecture Deduction' : 'Leave Deduction', whole(deduction), leaveNote);
     row('Net Salary Payable', whole(net));
     row('Extra', whole(extra), extraNote);
-    row('TOTAL PAYABLE', `Rs ${whole(totalPayable)}`, '', { fill: '#E4E4E4', size: 9.5 });
-    note(amountInWords(totalPayable), { color: '#333333' });
+    row('TOTAL PAYABLE', `Rs ${whole(totalPayable)}`, '', {
+      fill: '#E4E4E4',
+      size: SLIP_FONT.salaryAmount,
+      labelSize: SLIP_FONT.netLabel,
+    });
+    note(amountInWords(totalPayable), { color: '#333333', size: SLIP_FONT.words });
   };
 
   // ── Header ──────────────────────────────────────────────────────────
-  y = drawPdfLetterheadPlain(doc, brand, logoPath);
+  y = drawPdfLetterheadPlain(doc, brand, logoPath, {
+    nameSize: SLIP_FONT.academyName,
+    tagSize: SLIP_FONT.tagline,
+    contactSize: SLIP_FONT.contact,
+  });
   y = drawPdfTitlePlain(
     doc,
     {
@@ -290,6 +319,8 @@ function drawSlip(doc, ctx) {
         : `SALARY SLIP WITH STUDENT DETAILS — ${period.toUpperCase()}`,
       leftFilter: `Voucher: ${rec.voucherNumber || '—'}`,
       rightFilter: `Status: ${cap(rec.status)}`,
+      titleSize: SLIP_FONT.title,
+      filterSize: SLIP_FONT.employee,
     },
     y
   );
@@ -297,14 +328,14 @@ function drawSlip(doc, ctx) {
 
   // ── Employee / payment details ──────────────────────────────────────
   const left = [
-    ['Employee name', staff.name || '—'],
+    ['Employee Name', staff.name || '—'],
     ['Designation', cap(role)],
-    ['Contact no.', staff.phone || '—'],
+    ['Contact No.', staff.phone || '—'],
   ];
   const right = [
-    ['Pay type', isPercentage ? `Percentage (${pct}%)` : 'Fixed monthly'],
-    ['Paid on', rec.status === 'paid' && rec.paidAt ? formatDate(rec.paidAt) : 'Not paid yet'],
-    ['Payment method', rec.status === 'paid' ? cap(rec.paymentMethod) : '—'],
+    ['Pay Type', isPercentage ? `Percentage (${pct}%)` : 'Fixed Monthly'],
+    ['Paid On', rec.status === 'paid' && rec.paidAt ? formatDate(rec.paidAt) : 'Not Paid Yet'],
+    ['Payment Method', rec.status === 'paid' ? cap(rec.paymentMethod) : '—'],
   ];
   const colW = usable / 2;
   const rowH = 13;
@@ -318,9 +349,9 @@ function drawSlip(doc, ctx) {
     const x = MARGIN + ci * colW + 8;
     items.forEach(([label, value], i) => {
       const ry = y + 6 + i * rowH;
-      doc.fillColor('#555555').font('Helvetica').fontSize(8.5);
+      doc.fillColor('#555555').font('Helvetica').fontSize(SLIP_FONT.employee);
       pdfLine(doc, label, x, ry);
-      doc.fillColor('#111111').font('Helvetica-Bold').fontSize(8.5);
+      doc.fillColor('#111111').font('Helvetica-Bold').fontSize(SLIP_FONT.employee);
       pdfLine(doc, String(value ?? '—'), x + 88, ry, { width: colW - 104 });
     });
   });
@@ -332,7 +363,7 @@ function drawSlip(doc, ctx) {
     salarySheet();
   } else {
   // ── 1. Salary by class ──────────────────────────────────────────────
-  heading('1. Salary by class');
+  heading('1. Salary by lecture');
   // Class-wise salary table; the amount column is keyed `salary` so the Grand Total lines up.
   const summaryRows = shares.pools.length
     ? shares.pools.map((l, i) => ({
@@ -344,7 +375,7 @@ function drawSlip(doc, ctx) {
         rate: isPercentage ? `${l.teacherCutPercent ?? pct}%` : `${l.sharePercent}%`,
         salary: rs(l.salary),
       }))
-    : [{ serial: 1, cls: 'Fixed monthly salary', subject: '—', students: '—', basis: '—', rate: '100%', salary: rs(amount) }];
+    : [{ serial: 1, cls: 'Fixed Monthly Salary', subject: '—', students: '—', basis: '—', rate: '100%', salary: rs(amount) }];
   summaryRows.push({ _isTotal: true, salary: rs(shares.total) });
   table(
     [
@@ -352,7 +383,7 @@ function drawSlip(doc, ctx) {
       { key: 'cls', header: 'Class', w: 14, align: 'left' },
       { key: 'subject', header: 'Subject', w: 22, align: 'left' },
       { key: 'students', header: 'Students', w: 10, align: 'center' },
-      { key: 'basis', header: isPercentage ? 'Subject revenue' : 'Periods taught', w: 17, align: isPercentage ? 'right' : 'center' },
+      { key: 'basis', header: isPercentage ? 'Subject Revenue' : 'Periods Taught', w: 17, align: isPercentage ? 'right' : 'center' },
       { key: 'rate', header: isPercentage ? 'Teacher %' : 'Share', w: 12, align: 'center' },
       { key: 'salary', header: 'Salary', w: 20, align: 'right' },
     ],
@@ -360,27 +391,27 @@ function drawSlip(doc, ctx) {
   );
 
   // ── 2. Student-wise calculation, every class ────────────────────────
-  heading('2. Student-wise calculation — every class');
-  if (!shares.pools.length) note('No classes to show.');
+  heading('2. Student-Wise Calculation — Every Lecture');
+  if (!shares.pools.length) note('No Lectures To Show.');
   shares.pools.forEach((l) => {
     const students = l.students || [];
     y += 3;
     doc.save();
     doc.rect(MARGIN, y, usable, 15).fill('#E4E4E4');
     doc.restore();
-    doc.fillColor('#111111').font('Helvetica-Bold').fontSize(8.5);
+    doc.fillColor('#111111').font('Helvetica-Bold').fontSize(SLIP_FONT.table);
     pdfLine(doc, `${classLabel(l.className, l.sectionName)} · ${l.subjectName || 'Subject'}`, MARGIN + 6, y + 4);
     const summary = isPercentage
-      ? `${students.length || l.studentCount || 0} students  ·  Subject revenue ${rs(l.pool)} × ${l.teacherCutPercent ?? pct}%  =  Teacher share ${rs(l.salary)}`
-      : `${students.length} students  ·  ${l.periods} periods (${l.sharePercent}%)  =  Class share ${rs(l.salary)}`;
+      ? `${students.length || l.studentCount || 0} Students  ·  Subject Revenue ${rs(l.pool)} × ${l.teacherCutPercent ?? pct}%  =  Teacher Share ${rs(l.salary)}`
+      : `${students.length} Students  ·  ${l.periods} Periods (${l.sharePercent}%)  =  Lecture Share ${rs(l.salary)}`;
     pdfLine(doc, summary, MARGIN, y + 4, { width: usable - 6, align: 'right' });
     y += 15;
 
     if (!students.length) {
       note(
         isPercentage
-          ? 'Student details were not saved on this voucher (generated before per-student lines were stored).'
-          : 'No active students enrolled in this subject.'
+          ? 'Student Details Were Not Saved On This Voucher (Generated Before Per-Student Lines Were Stored).'
+          : 'No Active Students Enrolled In This Subject.'
       );
       return;
     }
@@ -395,7 +426,7 @@ function drawSlip(doc, ctx) {
         students.map((st, i) => ({
           serial: i + 1,
           student: st.studentName || '—',
-          how: String(st.howCounted || '—').replace(/^Whole fee:\s*/i, ''),
+          how: cap(String(st.howCounted || '—').replace(/^Whole fee:\s*/i, '')),
           salary: money(st.contribution),
         }))
       );
@@ -405,7 +436,7 @@ function drawSlip(doc, ctx) {
         [
           { key: 'serial', header: '#', w: 10, align: 'center' },
           { key: 'student', header: 'Student', w: 43, align: 'left' },
-          { key: 'roll', header: 'Roll no.', w: 24, align: 'center' },
+          { key: 'roll', header: 'Roll No.', w: 24, align: 'center' },
           { key: 'salary', header: 'Share (Rs)', w: 22, align: 'right' },
         ],
         students.map((st, i) => ({
@@ -419,11 +450,11 @@ function drawSlip(doc, ctx) {
   });
   note(
     isPercentage
-      ? '"Counted": "15% of 8,500" = full-package student (subject share % of the monthly fee); "9,100 ÷ 8" = selective student ' +
-          `(monthly fee split equally across subjects taken). Subject revenue = total of the "Share" column; the teacher receives ${pct}% of it. Admission fee not included.`
+      ? '"Counted": "15% Of 8,500" = Full-Package Student (Subject Share % Of The Monthly Fee); "9,100 ÷ 8" = Selective Student ' +
+          `(Monthly Fee Split Equally Across Subjects Taken). Subject Revenue = Total Of The "Share" Column; The Teacher Receives ${pct}% Of It. Admission Fee Not Included.`
       : shares.basis === 'periods'
-        ? `Fixed salary of ${rs(amount)} divided between classes by periods taught this month; per-student share is for reference only.`
-        : `Fixed salary of ${rs(amount)} divided equally between classes; per-student share is for reference only.`
+        ? `Fixed Salary Of ${rs(amount)} Divided Between Lectures By Periods Taught This Month; Per-Student Share Is For Reference Only.`
+        : `Fixed Salary Of ${rs(amount)} Divided Equally Between Lectures; Per-Student Share Is For Reference Only.`
   );
   }
 
@@ -437,7 +468,7 @@ function drawSlip(doc, ctx) {
     const s = cls.summary;
     const isDaily = cls.attendanceType === 'daily';
     const rows = isDaily
-      ? [{ cls: 'Full day', subject: '—', total: s.totalClasses, present: s.present, late: s.late, absent: s.absent + (s.left_early || 0), leave: s.leave, pctv: `${s.attendancePercent}%` }]
+      ? [{ cls: 'Full Day', subject: '—', total: s.totalClasses, present: s.present, late: s.late, absent: s.absent + (s.left_early || 0), leave: s.leave, pctv: `${s.attendancePercent}%` }]
       : cls.byClass.map((r) => ({
           cls: classLabel(r.className, r.sectionName),
           subject: r.subjectName || '—',
@@ -456,7 +487,7 @@ function drawSlip(doc, ctx) {
       [
         { key: 'cls', header: 'Class', w: 15, align: 'left' },
         { key: 'subject', header: 'Subject', w: 23, align: 'left' },
-        { key: 'total', header: isDaily ? 'Working days' : 'Classes held', w: 12, align: 'center' },
+        { key: 'total', header: isDaily ? 'Working Days' : 'Lectures Held', w: 12, align: 'center' },
         { key: 'present', header: 'Present', w: 10, align: 'center' },
         { key: 'late', header: 'Late', w: 9, align: 'center' },
         { key: 'absent', header: 'Absent', w: 10, align: 'center' },
@@ -474,60 +505,60 @@ function drawSlip(doc, ctx) {
         [
           { key: 'cls', header: 'Class', w: 15, align: 'left' },
           { key: 'subject', header: 'Subject', w: 23, align: 'left' },
-          { key: 'total', header: 'Working days', w: 12, align: 'center' },
+          { key: 'total', header: 'Working Days', w: 12, align: 'center' },
           { key: 'present', header: 'Present', w: 10, align: 'center' },
           { key: 'late', header: 'Late', w: 9, align: 'center' },
           { key: 'absent', header: 'Absent', w: 10, align: 'center' },
           { key: 'leave', header: 'Leave', w: 9, align: 'center' },
           { key: 'pctv', header: 'Attendance', w: 12, align: 'center' },
         ],
-        [{ cls: 'Full day', subject: '—', total: ds.totalClasses, present: ds.present, late: ds.late, absent: ds.absent, leave: ds.leave, pctv: `${ds.attendancePercent}%` }]
+        [{ cls: 'Full Day', subject: '—', total: ds.totalClasses, present: ds.present, late: ds.late, absent: ds.absent, leave: ds.leave, pctv: `${ds.attendancePercent}%` }]
       );
     }
 
     const off = (cls.exceptions || []).map((e) => {
       const kinds = [
         ...new Set(
-          e.items.map((i) => (i.status === 'leave' ? 'leave' : i.status === 'left_early' ? 'left early' : 'absent'))
+          e.items.map((i) => (i.status === 'leave' ? 'Leave' : i.status === 'left_early' ? 'Left Early' : 'Absent'))
         ),
       ];
       return `${shortDate(e.day)} (${kinds.join('/')})`;
     });
     note(
-      `Present in ${s.present + s.late} of ${s.totalClasses} ${isDaily ? 'working days' : 'classes'}` +
-        (s.late ? `, late ${s.late} time${s.late === 1 ? '' : 's'}` : '') +
+      `Present In ${s.present + s.late} Of ${s.totalClasses} ${isDaily ? 'Working Days' : 'Lectures'}` +
+        (s.late ? `, Late ${s.late} Time${s.late === 1 ? '' : 's'}` : '') +
         '.' +
-        (s.left_early ? ` Left early from ${s.left_early} class${s.left_early === 1 ? '' : 'es'} (counted as absent).` : '') +
-        (off.length ? ` Absent / leave on: ${off.join(', ')}.` : ' No absences this month.') +
-        ' Classes count as absent until the teacher checks in on camera or is marked.' +
+        (s.left_early ? ` Left Early From ${s.left_early} Lecture${s.left_early === 1 ? '' : 's'} (Counted As Absent).` : '') +
+        (off.length ? ` Absent / Leave On: ${off.join(', ')}.` : ' No Absences This Month.') +
+        ' Lectures Count As Absent Until The Teacher Checks In On Camera Or Is Marked.' +
         (daily && daily.totalDays > 0
-          ? ` Daily check-in: ${daily.totalDays} day${daily.totalDays === 1 ? '' : 's'} recorded (${daily.present} present, ${daily.late} late, ${daily.absent} absent, ${daily.leave} leave).`
+          ? ` Daily Check-In: ${daily.totalDays} Day${daily.totalDays === 1 ? '' : 's'} Recorded (${daily.present} Present, ${daily.late} Late, ${daily.absent} Absent, ${daily.leave} Leave).`
           : '')
     );
   } else if (daily && daily.totalDays > 0) {
     anyAttendance = true;
     note(
-      `Daily check-in: ${daily.totalDays} day${daily.totalDays === 1 ? '' : 's'} recorded — ` +
-        `${daily.present} present, ${daily.late} late, ${daily.half_day} half day, ${daily.absent} absent, ${daily.leave} leave.`,
+      `Daily Check-In: ${daily.totalDays} Day${daily.totalDays === 1 ? '' : 's'} Recorded — ` +
+        `${daily.present} Present, ${daily.late} Late, ${daily.half_day} Half Day, ${daily.absent} Absent, ${daily.leave} Leave.`,
       { italic: false, color: '#333333' }
     );
   }
-  if (!anyAttendance) note('No attendance was recorded for this month.');
+  if (!anyAttendance) note('No Attendance Was Recorded For This Month.');
 
   // ── 4. Payment summary (the summary variant shows this inside the sheet) ──
   if (!summary) {
-  heading('4. Payment summary');
+  heading('4. Payment Summary');
   // Deductions / adjustment on the left, net salary box on the right.
   const adjustment = Math.round((amount - shares.total) * 100) / 100;
-  const lines = [[isPercentage ? 'Total from all classes' : 'Total fixed salary', rs(shares.total)]];
+  const lines = [[isPercentage ? 'Total From All Lectures' : 'Total Fixed Salary', rs(shares.total)]];
   if (adjustment !== 0) {
-    lines.push(['Adjustment (amount changed on voucher)', `${adjustment > 0 ? '+' : '-'} ${rs(Math.abs(adjustment))}`]);
+    lines.push(['Adjustment (Amount Changed On Voucher)', `${adjustment > 0 ? '+' : '-'} ${rs(Math.abs(adjustment))}`]);
   }
   if (pay.deduction > 0) {
-    lines.push([pay.classBasis ? 'Class deduction (missed classes)' : 'Leave deduction', `- ${rs(pay.deduction)}`]);
+    lines.push([pay.classBasis ? 'Lecture Deduction (Unattended Lectures)' : 'Leave Deduction', `- ${rs(pay.deduction)}`]);
   }
-  if (pay.advance > 0) lines.push(['Advance / loan deduction', `- ${rs(pay.advance)}`]);
-  if (pay.extra > 0) lines.push(['Extra classes', `+ ${rs(pay.extra)}`]);
+  if (pay.advance > 0) lines.push(['Advance / Loan Deduction', `- ${rs(pay.advance)}`]);
+  if (pay.extra > 0) lines.push(['Extra Lectures', `+ ${rs(pay.extra)}`]);
   if (!(pay.deduction > 0) && !(pay.advance > 0)) lines.push(['Deductions', rs(0)]);
   const leftW = usable * 0.55;
   const netX = MARGIN + leftW + 12;
@@ -538,7 +569,7 @@ function drawSlip(doc, ctx) {
   const sumH = Math.max(50, 38 + wordsH + 6);
   lines.forEach(([label, value], i) => {
     const ly = y + 4 + i * lineH;
-    doc.fillColor('#222222').font('Helvetica').fontSize(8.5);
+    doc.fillColor('#222222').font('Helvetica').fontSize(SLIP_FONT.table);
     pdfLine(doc, label, MARGIN + 4, ly, { width: leftW * 0.7 });
     pdfLine(doc, value, MARGIN, ly, { width: leftW - 4, align: 'right' });
     doc.save();
@@ -550,11 +581,11 @@ function drawSlip(doc, ctx) {
   doc.rect(netX, y, netW, sumH).fill('#F0F0F0');
   doc.strokeColor('#111111').lineWidth(1.2).rect(netX, y, netW, sumH).stroke();
   doc.restore();
-  doc.fillColor('#555555').font('Helvetica-Bold').fontSize(7.5);
+  doc.fillColor('#555555').font('Helvetica-Bold').fontSize(SLIP_FONT.netLabel);
   pdfLine(doc, 'NET SALARY PAYABLE', netX + 10, y + 7);
-  doc.fillColor('#111111').font('Helvetica-Bold').fontSize(15);
-  pdfLine(doc, rs(pay.totalPayable), netX + 10, y + 18);
-  doc.fillColor('#333333').font('Helvetica-Oblique').fontSize(7);
+  doc.fillColor('#111111').font('Helvetica-Bold').fontSize(SLIP_FONT.salaryAmount);
+  pdfLine(doc, rs(pay.totalPayable), netX + 10, y + 20);
+  doc.fillColor('#333333').font('Helvetica-Oblique').fontSize(SLIP_FONT.words);
   doc.text(amountInWords(pay.totalPayable), netX + 10, y + 36, { width: netW - 20 });
   y += Math.max(sumH, lines.length * lineH + 4) + 2;
   }
@@ -568,7 +599,7 @@ function drawSlip(doc, ctx) {
   // Line + label + "computer-generated" note take ~30pt.
   const sigBottomY = doc.page.height - FOOTER_SPACE - 30;
   if (!ctx.measureOnly && y < sigBottomY) y = sigBottomY;
-  const labels = ['Prepared by', 'Accounts', 'Principal', 'Employee signature'];
+  const labels = ['Prepared By', 'Accounts', 'Principal', 'Employee Signature'];
   const gap = 18;
   const sw = (usable - gap * (labels.length - 1)) / labels.length;
   labels.forEach((label, i) => {
@@ -577,12 +608,12 @@ function drawSlip(doc, ctx) {
     doc.strokeColor('#222222').lineWidth(0.7);
     doc.moveTo(x, y).lineTo(x + sw, y).stroke();
     doc.restore();
-    doc.fillColor('#444444').font('Helvetica').fontSize(8);
+    doc.fillColor('#444444').font('Helvetica').fontSize(SLIP_FONT.signature);
     pdfLine(doc, label, x, y + 4, { width: sw, align: 'center' });
   });
   y += 16;
-  doc.fillColor('#777777').font('Helvetica-Oblique').fontSize(7);
-  pdfLine(doc, 'This is a computer-generated salary slip.', MARGIN, y);
+  doc.fillColor('#777777').font('Helvetica-Oblique').fontSize(SLIP_FONT.footer);
+  pdfLine(doc, 'This Is A Computer-Generated Salary Slip.', MARGIN, y);
   return y + 10;
 }
 
@@ -601,6 +632,7 @@ function renderToBuffer(ctx, { scale, info, measureOnly = false }) {
         margin: MARGIN,
         info,
       });
+      useStandardPdfFont(doc);
       const chunks = [];
       doc.on('data', (c) => chunks.push(c));
       doc.on('error', reject);
@@ -613,7 +645,7 @@ function renderToBuffer(ctx, { scale, info, measureOnly = false }) {
       // Measuring flows the signatures right after the content (no pinning to the bottom).
       const bottom = drawSlip(doc, measureOnly ? { ...ctx, measureOnly: true } : ctx);
       if (!measureOnly) {
-        drawPdfFooterTextPlain(doc, ctx.brand, 'Salary slip', { generatedAt: ctx.generatedAt }, 1, 1);
+        drawPdfFooterTextPlain(doc, ctx.brand, 'Salary slip', { generatedAt: ctx.generatedAt }, 1, 1, SLIP_FONT.footer);
       }
       doc.on('end', () => resolve({ buffer: Buffer.concat(chunks), bottom }));
       doc.end();
@@ -669,13 +701,13 @@ function slipPay(rec) {
     net,
     totalPayable: net + extra,
     leaveNote: classBasis
-      ? `Classes missed: ${adj.missedClasses || 0} of ${adj.monthClasses || 0}    ` +
-        `Per class salary: ${perClass.toLocaleString('en-PK')}`
-      : `Full leaves during the month: ${adj.fullLeaveDays || 0}    ` +
-        `Per day salary: ${fmt(adj.perDay)} (${adj.daysInMonth || 30} days)`,
+      ? `Unattended Lectures: ${adj.missedClasses || 0} Of ${adj.monthClasses || 0}    ` +
+        `Per Lecture Salary: ${perClass.toLocaleString('en-PK')}`
+      : `Full Leaves During The Month: ${adj.fullLeaveDays || 0}    ` +
+        `Per Day Salary: ${fmt(adj.perDay)} (${adj.daysInMonth || 30} Days)`,
     extraNote:
       classBasis && adj.extraClasses
-        ? `Extra / make-up / cover classes: ${adj.extraClasses} × ${perClass.toLocaleString('en-PK')}`
+        ? `Extra / Make-Up / Cover Lectures: ${adj.extraClasses} × ${perClass.toLocaleString('en-PK')}`
         : '',
   };
 }
@@ -740,6 +772,7 @@ function renderMultiPageSlips(contexts, info) {
         autoFirstPage: false,
         info,
       });
+      useStandardPdfFont(doc);
       const chunks = [];
       doc.on('data', (c) => chunks.push(c));
       doc.on('error', reject);
@@ -754,7 +787,8 @@ function renderMultiPageSlips(contexts, info) {
           'Salary slips',
           { generatedAt: ctx.generatedAt },
           i + 1,
-          contexts.length
+          contexts.length,
+          SLIP_FONT.footer
         );
       });
       doc.end();

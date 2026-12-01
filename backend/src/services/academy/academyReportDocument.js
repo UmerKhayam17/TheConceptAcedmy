@@ -536,15 +536,19 @@ function drawPdfRow(
 }
 
 /** Classic college-style letterhead: centered logo + academy name, tagline, and contact info. */
-function drawPdfLetterheadPlain(doc, brand, logoPath) {
+function drawPdfLetterheadPlain(doc, brand, logoPath, sizes = {}) {
   const { width } = doc.page;
   const top = 12;
   const logoSize = 54;
   const gap = 12;
+  const nameSize = sizes.nameSize ?? 15;
+  const tagSize = sizes.tagSize ?? 8;
+  const contactSize = sizes.contactSize ?? 7.5;
+  const legalSize = sizes.legalSize ?? 7;
 
-  doc.font('Helvetica-Bold').fontSize(15);
+  doc.font('Helvetica-Bold').fontSize(nameSize);
   const nameW = doc.widthOfString(brand.name || '');
-  doc.font('Helvetica-Oblique').fontSize(8);
+  doc.font('Helvetica-Oblique').fontSize(tagSize);
   const tagW = brand.tagline ? doc.widthOfString(brand.tagline) : 0;
   const contactBits = [
     brand.address,
@@ -552,9 +556,9 @@ function drawPdfLetterheadPlain(doc, brand, logoPath) {
     brand.email,
   ].filter(Boolean);
   const contactLine = contactBits.join('  |  ');
-  doc.font('Helvetica').fontSize(7.5);
+  doc.font('Helvetica').fontSize(contactSize);
   const contactW = contactLine ? doc.widthOfString(contactLine) : 0;
-  doc.font('Helvetica').fontSize(7);
+  doc.font('Helvetica').fontSize(legalSize);
   const legalW =
     brand.legalName && brand.legalName !== brand.name ? doc.widthOfString(brand.legalName) : 0;
 
@@ -571,21 +575,21 @@ function drawPdfLetterheadPlain(doc, brand, logoPath) {
     }
   }
 
-  doc.fillColor('#111111').font('Helvetica-Bold').fontSize(15);
+  doc.fillColor('#111111').font('Helvetica-Bold').fontSize(nameSize);
   pdfLine(doc, brand.name, textLeft, top + 2);
 
   if (brand.tagline) {
-    doc.fillColor('#555555').font('Helvetica-Oblique').fontSize(8);
+    doc.fillColor('#555555').font('Helvetica-Oblique').fontSize(tagSize);
     pdfLine(doc, brand.tagline, textLeft, top + 20);
   }
 
   if (contactLine) {
-    doc.fillColor('#444444').font('Helvetica').fontSize(7.5);
+    doc.fillColor('#444444').font('Helvetica').fontSize(contactSize);
     pdfLine(doc, contactLine, textLeft, top + 34);
   }
 
   if (brand.legalName && brand.legalName !== brand.name) {
-    doc.fillColor('#666666').font('Helvetica').fontSize(7);
+    doc.fillColor('#666666').font('Helvetica').fontSize(legalSize);
     pdfLine(doc, brand.legalName, textLeft, top + 46);
     return top + Math.max(logoSize, 56) + 6;
   }
@@ -595,7 +599,7 @@ function drawPdfLetterheadPlain(doc, brand, logoPath) {
 
 function drawPdfTitlePlain(
   doc,
-  { title, filterLine, countLabel, extraLine, sessionLabel, leftFilter, rightFilter, centerFilter },
+  { title, filterLine, countLabel, extraLine, sessionLabel, leftFilter, rightFilter, centerFilter, titleSize = 11, filterSize = 7.5 },
   y
 ) {
   const { width } = doc.page;
@@ -620,12 +624,12 @@ function drawPdfTitlePlain(
   }
 
   const boxTitle = String(title || '').trim();
-  doc.font('Helvetica-Bold').fontSize(11);
+  doc.font('Helvetica-Bold').fontSize(titleSize);
   const titleW = doc.widthOfString(boxTitle);
   const boxPadX = 16;
-  const boxPadY = 5;
+  const boxH = Math.max(18, titleSize + 8);
+  const boxPadY = (boxH - titleSize) / 2;
   const boxW = titleW + boxPadX * 2;
-  const boxH = 18;
   const boxX = (width - boxW) / 2;
   doc.save();
   doc.strokeColor('#222222').lineWidth(1);
@@ -638,12 +642,12 @@ function drawPdfTitlePlain(
   const leftText = leftFilter || filterLine || '';
   const centerText = centerFilter || '';
   const rightText = rightFilter || '';
-  doc.fillColor('#555555').font('Helvetica-Bold').fontSize(7.5);
+  doc.fillColor('#555555').font('Helvetica-Bold').fontSize(filterSize);
   if (leftText) pdfLine(doc, leftText, left, cursor, { width: innerW * 0.32 });
   if (centerText) {
-    doc.fillColor('#111111').font('Helvetica-Bold').fontSize(8);
+    doc.fillColor('#111111').font('Helvetica-Bold').fontSize(filterSize);
     pdfLine(doc, centerText, left, cursor, { width: innerW, align: 'center' });
-    doc.fillColor('#555555').font('Helvetica-Bold').fontSize(7.5);
+    doc.fillColor('#555555').font('Helvetica-Bold').fontSize(filterSize);
   } else if (countLabel && !centerText) {
     pdfLine(doc, countLabel, left, cursor, { width: innerW, align: 'center' });
   }
@@ -659,7 +663,7 @@ function drawPdfTitlePlain(
   return cursor;
 }
 
-function drawPdfFooterTextPlain(doc, brand, confidentialLabel, meta, page, pages) {
+function drawPdfFooterTextPlain(doc, brand, confidentialLabel, meta, page, pages, fontSize = 7) {
   const { width, height } = doc.page;
   const left = 36;
   const right = width - 36;
@@ -671,7 +675,7 @@ function drawPdfFooterTextPlain(doc, brand, confidentialLabel, meta, page, pages
   doc.restore();
 
   const y = height - 18;
-  doc.fillColor('#333333').font('Helvetica').fontSize(7);
+  doc.fillColor('#333333').font('Helvetica').fontSize(fontSize);
   pdfLine(doc, `Dated: ${formatDateTime(meta.generatedAt)}`, left, y);
   pdfLine(doc, `${brand.name}`, left, y, { width: right - left, align: 'center' });
   pdfLine(doc, `Page ${page} of ${pages}`, left, y, { width: right - left, align: 'right' });
