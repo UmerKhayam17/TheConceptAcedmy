@@ -285,16 +285,17 @@ function drawPdfTableHeader(
   startX,
   y,
   brand,
-  { plain = false, lightHeader = false, headerFill = null } = {}
+  { plain = false, lightHeader = false, headerFill = null, fontSize: headerFontSizeOpt = null } = {}
 ) {
   const tableWidth = columns.reduce((sum, c) => sum + c.pdfWidth, 0);
   const headerPad = headerFill ? 2 : 3;
-  const headerFontSize = plain ? (headerFill ? 6 : 7) : 7.5;
+  const headerFontSize = headerFontSizeOpt || (plain ? (headerFill ? 6 : 7) : 7.5);
   doc.font('Helvetica-Bold').fontSize(headerFontSize);
 
   /** Yellow-header sheets: shrink a column's heading so no word is split across lines. */
   const colFontSize = columns.map((col) => {
-    if (!headerFill) return headerFontSize;
+    // Shrink a heading whose longest word would split (yellow headers, or a custom header size).
+    if (!headerFill && !headerFontSizeOpt) return headerFontSize;
     const innerW = Math.max(8, col.pdfWidth - headerPad * 2);
     const longest = String(col.header || '')
       .split(/\s+/)
@@ -392,15 +393,18 @@ function drawPdfRow(
     minRowH: minRowHOpt,
     fixedRowH,
     mergeTotalLabel = false,
+    /** Extra font size (pt) for the Grand Total row — opt-in per report. */
+    totalRowBoost = 0,
     pad: padOpt,
   } = {}
 ) {
   const tableWidth = columns.reduce((sum, c) => sum + c.pdfWidth, 0);
   const pad = padOpt ?? 4;
-  const fontSize = fontSizeOpt ?? (plain ? 7 : 7.5);
   const totalRow = isPdfTotalRow(row);
+  const boost = totalRow ? Number(totalRowBoost) || 0 : 0;
+  const fontSize = (fontSizeOpt ?? (plain ? 7 : 7.5)) + boost;
   const defaultMin = totalRow ? 20 : 17;
-  const minRowH = minRowHOpt ?? defaultMin;
+  const minRowH = (minRowHOpt ?? defaultMin) + boost * 2;
   const rowH =
     fixedRowH != null
       ? fixedRowH
@@ -425,7 +429,8 @@ function drawPdfRow(
     if (labelWidth > 0) {
       pdfLine(doc, 'Grand Total', startX + pad, y + (rowH - fontSize) / 2, {
         width: labelWidth - pad * 2,
-        align: 'right',
+        // A merged label cell reads best centred; the default stays right-aligned.
+        align: mergeTotalLabel ? 'center' : 'right',
       });
     }
     let x = startX;
@@ -784,6 +789,11 @@ async function renderBrandedPdf({
   headerFill = null,
   autoFitColumns = false,
   mergeTotalLabel = false,
+  totalRowBoost = 0,
+  /** Opt-in larger table: body / header font size (pt) and minimum row height. */
+  tableFontSize = null,
+  tableHeaderFontSize = null,
+  tableRowHeight = null,
 }) {
   const brand = ACADEMY_BRAND;
   const logoPath = resolveLogoPath();
@@ -852,6 +862,7 @@ async function renderBrandedPdf({
           plain,
           lightHeader,
           headerFill,
+          fontSize: tableHeaderFontSize,
         });
       };
 
@@ -886,6 +897,9 @@ async function renderBrandedPdf({
         let rowOpts =
           autoFontSize != null ? { plain, fontSize: autoFontSize, pad: AUTO_FIT_PAD } : { plain };
         if (mergeTotalLabel) rowOpts.mergeTotalLabel = true;
+        if (totalRowBoost) rowOpts.totalRowBoost = totalRowBoost;
+        if (tableFontSize && autoFontSize == null) rowOpts.fontSize = tableFontSize;
+        if (tableRowHeight) rowOpts.minRowH = tableRowHeight;
         // Fit one page only while rows stay readable; otherwise spill to page 2 with wrapping.
         let useFitOnePage = fitOnePage;
         if (fitOnePage) {
@@ -908,8 +922,12 @@ async function renderBrandedPdf({
           if (!useFitOnePage) {
             const nextRowH = pdfRowHeight(doc, scaledColumns, row, {
               pad: autoFontSize != null ? AUTO_FIT_PAD : 4,
-              minRowH: isPdfTotalRow(row) ? 18 : 16,
-              ...(autoFontSize != null ? { fontSize: autoFontSize } : {}),
+              minRowH: tableRowHeight || (isPdfTotalRow(row) ? 18 : 16),
+              ...(autoFontSize != null
+                ? { fontSize: autoFontSize }
+                : tableFontSize
+                  ? { fontSize: tableFontSize }
+                  : {}),
             });
             if (y + nextRowH > bottomLimit()) {
               doc.addPage();
@@ -964,6 +982,7 @@ function populateExcelSheet(workbook, {
   fitOnePage = false,
   lightHeader = false,
   headerFill = null,
+  totalRowBoost = 0,
 }) {
   const headerRows = plain ? 6 : 6;
   const headerFillArgb = headerFill
@@ -1203,7 +1222,7 @@ function populateExcelSheet(workbook, {
       const col = columns[colNumber - 1];
       cell.font = {
         name: 'Calibri',
-        size: totalRow ? 10 : 9.5,
+        size: totalRow ? 10 + (Number(totalRowBoost) || 0) : 9.5,
         bold: totalRow,
         color: { argb: plain ? (totalRow ? navy : 'FF1A2A3A') : 'FF1A2A3A' },
       };
@@ -1278,6 +1297,7 @@ async function renderBrandedExcel({
   fitOnePage = false,
   lightHeader = false,
   headerFill = null,
+  totalRowBoost = 0,
 }) {
   const brand = ACADEMY_BRAND;
   const workbook = new ExcelJS.Workbook();
@@ -1299,6 +1319,7 @@ async function renderBrandedExcel({
     fitOnePage,
     lightHeader,
     headerFill,
+    totalRowBoost,
   });
 
   (Array.isArray(additionalSheets) ? additionalSheets : []).forEach((extra, idx) => {
@@ -1316,6 +1337,7 @@ async function renderBrandedExcel({
       fitOnePage: extra.fitOnePage ?? fitOnePage,
       lightHeader: extra.lightHeader ?? lightHeader,
       headerFill: extra.headerFill === undefined ? headerFill : extra.headerFill,
+      totalRowBoost,
     });
   });
 

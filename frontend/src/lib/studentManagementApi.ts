@@ -2046,6 +2046,24 @@ export const exportClassAccountsReport = async (
   return res.blob();
 };
 
+/** Class-wise Fee Collection Report — one row per class + section for one fee month. */
+export const exportClassCollectionReport = async (
+  params: { month: number; year: number; classId?: string; sessionId?: string },
+  format: DefaulterReportFormat = "xlsx"
+) => {
+  const q = new URLSearchParams();
+  q.set("format", format);
+  q.set("month", String(params.month));
+  q.set("year", String(params.year));
+  if (params.classId) q.set("classId", params.classId);
+  if (params.sessionId) q.set("sessionId", params.sessionId);
+  const res = await authedFetch(`/student-management/fees/class-collection/export-report?${q}`, {
+    method: "GET",
+  });
+  if (!res.ok) throw new Error("Export failed");
+  return res.blob();
+};
+
 // Teacher / staff salary
 export interface AcademySalaryStudentLine {
   studentId?: string;
@@ -2159,7 +2177,27 @@ export interface AcademySalaryRecord {
   } | string;
   month: number;
   year: number;
+  /** Payable after attendance: baseAmount − attendanceDeduction + extraClassPay. */
   amount: number;
+  /** Salary before attendance (missing on older vouchers — then amount is final). */
+  baseAmount?: number;
+  /** Missed classes (teachers) or full leave days (other staff), in PKR. */
+  attendanceDeduction?: number;
+  /** Extra / make-up / cover classes taken × per-class rate. */
+  extraClassPay?: number;
+  attendanceAdjustment?: {
+    basis: "class" | "day";
+    deduction: number;
+    extraPay: number;
+    monthClasses?: number;
+    missedClasses?: number;
+    takenClasses?: number;
+    extraClasses?: number;
+    perClass?: number;
+    fullLeaveDays?: number;
+    daysInMonth?: number;
+    perDay?: number;
+  } | null;
   payType?: "fixed" | "percentage";
   salaryPercentage?: number;
   calculationSource?: "fixed" | "tuition_pool" | "manual";
@@ -2403,6 +2441,22 @@ export const updateAcademySalaryAmount = (id: string, amount: number) =>
     method: "PATCH",
     body: JSON.stringify({ amount }),
   });
+
+/** Salary before attendance deduction / extra-class pay. */
+export const salaryBaseAmount = (r: Pick<AcademySalaryRecord, "amount" | "baseAmount">) =>
+  r.baseAmount != null ? Number(r.baseAmount) || 0 : Number(r.amount) || 0;
+
+/** One-line explanation of the attendance adjustment, or "" when there is none. */
+export const salaryAttendanceNote = (r: Pick<AcademySalaryRecord, "attendanceAdjustment">) => {
+  const a = r.attendanceAdjustment;
+  if (!a) return "";
+  if (a.basis === "class") {
+    const parts = [`${a.missedClasses ?? 0} of ${a.monthClasses ?? 0} classes missed`];
+    if (a.extraClasses) parts.push(`${a.extraClasses} extra class${a.extraClasses === 1 ? "" : "es"}`);
+    return `${parts.join(" · ")} · Rs ${(a.perClass ?? 0).toLocaleString("en-PK")} per class`;
+  }
+  return a.fullLeaveDays ? `${a.fullLeaveDays} full leave day${a.fullLeaveDays === 1 ? "" : "s"} · Rs ${(a.perDay ?? 0).toLocaleString("en-PK")} per day` : "";
+};
 
 /** Salary actually handed over: amount − advance / loan deduction. */
 export const salaryNetAmount = (r: Pick<AcademySalaryRecord, "amount" | "advanceDeductionTotal">) =>

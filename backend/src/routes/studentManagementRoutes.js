@@ -532,6 +532,12 @@ router.get(
   feeCtrl.exportClassAccountsReport
 );
 router.get(
+  '/fees/class-collection/export-report',
+  requireAnyPermission('view_academy_fee_reports', 'manage_academy_fees'),
+  validate(schemas.feeClassCollectionExportQuery, 'query'),
+  feeCtrl.exportClassCollectionReport
+);
+router.get(
   '/fees',
   requireFeeReadAccess(),
   feeCtrl.list

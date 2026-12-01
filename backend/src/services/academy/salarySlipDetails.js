@@ -50,13 +50,37 @@ async function sessionForMonth(month, year) {
 }
 
 /**
+ * One status per school day from that day's class marks, so teachers get a
+ * "Full day" row like other staff:
+ * present = took at least one class on time · late = only late classes ·
+ * leave = every class on leave · absent = otherwise (no class taken).
+ */
+function summarizeDays(byDay) {
+  const out = { totalClasses: 0, present: 0, late: 0, absent: 0, leave: 0, left_early: 0 };
+  for (const d of byDay.values()) {
+    if (!d.totalClasses) continue;
+    out.totalClasses += 1;
+    if (d.present > 0) out.present += 1;
+    else if (d.late > 0) out.late += 1;
+    else if (d.leave === d.totalClasses) out.leave += 1;
+    else out.absent += 1;
+  }
+  return { ...out, attendancePercent: percentOf(out) };
+}
+
+/**
  * Same aggregation used for one slip or bulk slips — keeps leave / class totals identical.
  * `teacher` is one entry from staffPeriodAttendanceService.listMonth (or undefined).
  */
 function shapeClassesFromTeacher(teacher, sessionName) {
   const today = todayYmd();
-  // Extra (off-timetable) classes are attendance-only for now; they do not change salary.
-  const periods = (teacher?.periods || []).filter((p) => (!p.day || p.day <= today) && !p.isExtra);
+  const pastPeriods = (teacher?.periods || []).filter((p) => !p.day || p.day <= today);
+  // Extra / make-up / cover classes are kept out of the attendance tables;
+  // the ones actually taken are paid on top at the per-class rate.
+  const extraTaken = pastPeriods.filter(
+    (p) => p.isExtra && (p.status === 'present' || p.status === 'late')
+  ).length;
+  const periods = pastPeriods.filter((p) => !p.isExtra);
 
   const summary = emptyCounts();
   const byClass = new Map();
@@ -64,6 +88,8 @@ function shapeClassesFromTeacher(teacher, sessionName) {
   const daysAbsent = new Map();
   /** day → { total, missed } periods, to find days with no class attended at all. */
   const perDay = new Map();
+  /** day → status counts, for the day-wise attendance table on the slip. */
+  const byDay = new Map();
 
   for (const p of periods) {
     const status = p.status;
@@ -74,6 +100,16 @@ function shapeClassesFromTeacher(teacher, sessionName) {
     dayCount.total += 1;
     if (MISSED_STATUSES.has(status)) dayCount.missed += 1;
     perDay.set(p.day, dayCount);
+
+    if (p.day) {
+      let dayRow = byDay.get(p.day);
+      if (!dayRow) {
+        dayRow = { day: p.day, weekday: p.weekday || '', ...emptyCounts() };
+        byDay.set(p.day, dayRow);
+      }
+      dayRow.totalClasses += 1;
+      if (dayRow[status] != null) dayRow[status] += 1;
+    }
 
     const entries = p.classes?.length
       ? p.classes
@@ -107,8 +143,17 @@ function shapeClassesFromTeacher(teacher, sessionName) {
     workingDaysCount: daysWithClasses.size,
     // Full leave = every scheduled period that day was absent / leave / left early.
     fullLeaveDays: [...perDay.values()].filter((d) => d.total > 0 && d.missed === d.total).length,
+    // Per-class salary basis: salary ÷ monthTotalClasses, minus missedClasses × that rate.
+    monthTotalClasses: Number(teacher?.monthScheduledClasses) || summary.totalClasses,
+    takenClasses: summary.present + summary.late,
+    missedClasses: summary.absent + summary.leave + summary.left_early,
+    extraClassesTaken: extraTaken,
     summary: { ...summary, attendancePercent: percentOf(summary) },
     byClass: [...byClass.values()].map((row) => ({ ...row, attendancePercent: percentOf(row) })),
+    byDay: [...byDay.values()]
+      .sort((a, b) => a.day.localeCompare(b.day))
+      .map((row) => ({ ...row, attendancePercent: percentOf(row) })),
+    daySummary: summarizeDays(byDay),
     exceptions: [...daysAbsent.entries()]
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([day, items]) => ({ day, items })),
@@ -314,7 +359,52 @@ async function buildFixedClassAllocation(staffId, amount, attendance, options = 
   return { basis, lines };
 }
 
+/**
+ * Attendance-based pay adjustment for one voucher — the single source of truth used when
+ * saving vouchers and when printing slips.
+ *  - Teachers (class-wise attendance): per class = salary ÷ classes in the full month;
+ *    deduction = missed classes × per class; extra/make-up/cover classes taken are paid
+ *    at the same rate.
+ *  - Other staff (daily attendance): deduction = full leave days × (salary ÷ days in month).
+ */
+function computeAttendanceAdjustment(baseAmount, attendance, month, year) {
+  const base = Number(baseAmount) || 0;
+  const att = attendance?.classes;
+  const daily = attendance?.daily;
+  const r2 = (n) => Math.round(n * 100) / 100;
+
+  if (att && att.attendanceType !== 'daily' && Number(att.monthTotalClasses) > 0) {
+    const monthClasses = Number(att.monthTotalClasses);
+    const missed = Number(att.missedClasses) || 0;
+    const extra = Number(att.extraClassesTaken) || 0;
+    const perClass = base / monthClasses;
+    return {
+      basis: 'class',
+      deduction: Math.min(base, Math.round(missed * perClass)),
+      extraPay: Math.round(extra * perClass),
+      monthClasses,
+      missedClasses: missed,
+      takenClasses: Number(att.takenClasses) || 0,
+      extraClasses: extra,
+      perClass: r2(perClass),
+    };
+  }
+
+  const fullLeaves = att?.fullLeaveDays ?? (daily ? (daily.absent || 0) + (daily.leave || 0) : 0);
+  const daysInMonth = new Date(year, month, 0).getDate() || 30;
+  const perDay = Math.round(base / daysInMonth);
+  return {
+    basis: 'day',
+    deduction: Math.min(base, fullLeaves * perDay),
+    extraPay: 0,
+    fullLeaveDays: fullLeaves,
+    daysInMonth,
+    perDay,
+  };
+}
+
 module.exports = {
+  computeAttendanceAdjustment,
   buildSalaryAttendance,
   buildSalaryAttendanceForMany,
   buildFixedClassAllocation,

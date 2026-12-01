@@ -1,4 +1,5 @@
 const catchAsync = require('../../utils/catchAsync');
+const { exportClassCollectionReport: exportClassCollectionReportFile } = require('../../services/academy/classCollectionReportService');
 const ApiError = require('../../utils/ApiError');
 const feeService = require('../../services/academy/academyFeeService');
 const {
@@ -416,6 +417,29 @@ const exportPaidFeesReport = catchAsync(async (req, res) => {
   res.send(Buffer.from(buffer));
 });
 
+const exportClassCollectionReport = catchAsync(async (req, res) => {
+  const format = String(req.query.format || 'xlsx').toLowerCase() === 'pdf' ? 'pdf' : 'xlsx';
+  const q = {
+    month: Number(req.query.month),
+    year: Number(req.query.year),
+    classId: req.query.classId,
+    sessionId: req.query.sessionId,
+  };
+  const buffer = await exportClassCollectionReportFile({ ...q, format });
+  const base = feeReportFileBase('Class-Fee-Collection', q);
+  if (format === 'pdf') {
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `inline; filename="${base}.pdf"`);
+  } else {
+    res.setHeader(
+      'Content-Type',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    );
+    res.setHeader('Content-Disposition', `attachment; filename="${base}.xlsx"`);
+  }
+  res.send(Buffer.from(buffer));
+});
+
 const exportClassAccountsReport = catchAsync(async (req, res) => {
   const format = String(req.query.format || 'xlsx').toLowerCase() === 'pdf' ? 'pdf' : 'xlsx';
   const q = {
@@ -463,4 +487,5 @@ module.exports = {
   exportPaidFees,
   exportPaidFeesReport,
   exportClassAccountsReport,
+  exportClassCollectionReport,
 };

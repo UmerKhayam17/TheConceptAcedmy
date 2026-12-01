@@ -478,6 +478,14 @@ const feeClassAccountsExportQuery = Joi.object({
   format: Joi.string().valid('xlsx', 'pdf'),
 });
 
+const feeClassCollectionExportQuery = Joi.object({
+  month: Joi.number().integer().min(1).max(12).required(),
+  year: Joi.number().integer().min(2000).max(2100).required(),
+  classId: objectId,
+  sessionId: objectId,
+  format: Joi.string().valid('xlsx', 'pdf'),
+});
+
 const academySalaryPay = Joi.object({
   paymentMethod: Joi.string().valid('cash', 'bank_transfer', 'online', 'other').optional(),
   notes: Joi.string().allow('').trim(),
@@ -793,6 +801,7 @@ module.exports = {
   feeDefaultersQuery,
   feePaidExportQuery,
   feeClassAccountsExportQuery,
+  feeClassCollectionExportQuery,
   academySalaryPay,
   academySalaryPayBulk,
   academySalaryAmount,

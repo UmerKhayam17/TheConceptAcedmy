@@ -48,6 +48,8 @@ import {
   payAcademySalariesBulk,
   recalculatePercentageSalaries,
   salaryNetAmount,
+  salaryBaseAmount,
+  salaryAttendanceNote,
   setAcademySalaryDeduction,
   type AcademySalaryRecord,
   type SalaryReportFormat,
@@ -327,7 +329,7 @@ export default function AcademySalaryManagement({ caps }: { caps: ModuleActionCa
   const payMut = useMutation({
     mutationFn: () => {
       const needsAmount =
-        recordPayType(payRecord!) === "percentage" || !(Number(payRecord!.amount) > 0);
+        recordPayType(payRecord!) === "percentage" || !(salaryBaseAmount(payRecord!) > 0);
       const amountNum = Number(payAmount);
       if (needsAmount && (!(amountNum > 0) || Number.isNaN(amountNum))) {
         throw new Error("Enter the salary amount (PKR) before marking paid.");
@@ -424,7 +426,8 @@ export default function AcademySalaryManagement({ caps }: { caps: ModuleActionCa
     setPayRecord(r);
     setPaymentMethod("bank_transfer");
     setPaymentNotes("");
-    setPayAmount(r.amount > 0 ? String(r.amount) : "");
+    // The amount field is the salary BEFORE attendance; the server applies the deduction.
+    setPayAmount(salaryBaseAmount(r) > 0 ? String(salaryBaseAmount(r)) : "");
     setDeductionInput(String(r.advanceDeductionTotal || 0));
   };
 
@@ -858,6 +861,20 @@ export default function AcademySalaryManagement({ caps }: { caps: ModuleActionCa
                         ) : (
                           <div>
                             <span className="font-semibold text-[#16A66A]">{formatRs(r.amount)}</span>
+                            {(r.attendanceDeduction || 0) > 0 || (r.extraClassPay || 0) > 0 ? (
+                              <div
+                                className="mt-0.5 text-[10px] leading-tight text-muted-foreground"
+                                title={salaryAttendanceNote(r)}
+                              >
+                                of {formatRs(salaryBaseAmount(r))}
+                                {(r.attendanceDeduction || 0) > 0 ? (
+                                  <span className="text-rose-600"> · − {formatRs(r.attendanceDeduction)} attendance</span>
+                                ) : null}
+                                {(r.extraClassPay || 0) > 0 ? (
+                                  <span className="text-[#16A66A]"> · + {formatRs(r.extraClassPay)} extra</span>
+                                ) : null}
+                              </div>
+                            ) : null}
                             {(r.advanceDeductionTotal || 0) > 0 ? (
                               <div className="mt-0.5 text-[10px] leading-tight">
                                 <span className="text-rose-600">
@@ -1120,7 +1137,7 @@ export default function AcademySalaryManagement({ caps }: { caps: ModuleActionCa
                   </ul>
                 </div>
               ) : null}
-              {(recordPayType(payRecord) === "percentage" || !(payRecord.amount > 0)) && (
+              {(recordPayType(payRecord) === "percentage" || !(salaryBaseAmount(payRecord) > 0)) && (
                 <div className="space-y-1.5">
                   <Label>
                     Amount (PKR) <span className="text-destructive">*</span>
@@ -1140,12 +1157,41 @@ export default function AcademySalaryManagement({ caps }: { caps: ModuleActionCa
                   ) : null}
                 </div>
               )}
-              {recordPayType(payRecord) === "fixed" && payRecord.amount > 0 && (
+              {recordPayType(payRecord) === "fixed" && salaryBaseAmount(payRecord) > 0 && (
                 <p>
-                  <span className="text-muted-foreground">Amount:</span>{" "}
-                  <span className="font-semibold">{formatRs(payRecord.amount)}</span>
+                  <span className="text-muted-foreground">Salary:</span>{" "}
+                  <span className="font-semibold">{formatRs(salaryBaseAmount(payRecord))}</span>
                 </p>
               )}
+              {(payRecord.attendanceDeduction || 0) > 0 || (payRecord.extraClassPay || 0) > 0 ? (
+                <div className="rounded-lg border border-amber-200 bg-amber-50/60 p-3 space-y-1.5">
+                  <span className="font-medium text-[#1a2b4b]">Attendance</span>
+                  {(payRecord.attendanceDeduction || 0) > 0 ? (
+                    <div className="flex justify-between text-xs">
+                      <span>
+                        {payRecord.attendanceAdjustment?.basis === "class"
+                          ? "Missed classes"
+                          : "Leave deduction"}
+                      </span>
+                      <span className="font-semibold text-rose-600">
+                        − {formatRs(payRecord.attendanceDeduction)}
+                      </span>
+                    </div>
+                  ) : null}
+                  {(payRecord.extraClassPay || 0) > 0 ? (
+                    <div className="flex justify-between text-xs">
+                      <span>Extra classes</span>
+                      <span className="font-semibold text-[#16A66A]">
+                        + {formatRs(payRecord.extraClassPay)}
+                      </span>
+                    </div>
+                  ) : null}
+                  <p className="text-[11px] text-muted-foreground">
+                    {salaryAttendanceNote(payRecord)}. Recalculated from the latest attendance when
+                    you confirm payment.
+                  </p>
+                </div>
+              ) : null}
               {payRecord.status === "pending" &&
                 ((payRecord.advanceDeductionTotal || 0) > 0 || payRecord.advanceDeductionManual) ? (
                 <div className="rounded-lg border border-rose-200 bg-rose-50/60 p-3 space-y-2">
@@ -1208,7 +1254,9 @@ export default function AcademySalaryManagement({ caps }: { caps: ModuleActionCa
                       {formatRs(
                         Math.max(
                           0,
-                          (payAmount !== "" ? Number(payAmount) : payRecord.amount) -
+                          (payAmount !== "" ? Number(payAmount) : salaryBaseAmount(payRecord)) -
+                          (payRecord.attendanceDeduction || 0) +
+                          (payRecord.extraClassPay || 0) -
                           (payRecord.advanceDeductionTotal || 0),
                         ),
                       )}

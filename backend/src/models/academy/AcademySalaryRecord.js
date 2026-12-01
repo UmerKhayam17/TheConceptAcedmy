@@ -5,7 +5,23 @@ const academySalaryRecordSchema = new mongoose.Schema(
     staffId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
     month: { type: Number, required: true, min: 1, max: 12 },
     year: { type: Number, required: true },
+    /**
+     * Salary payable for the month AFTER attendance:
+     * baseAmount − attendanceDeduction + extraClassPay (kept in sync on save).
+     * Reports, advance caps and payments all read this.
+     */
     amount: { type: Number, required: true, min: 0 },
+    /**
+     * Contract salary before attendance (fixed salary, or the percentage pool result).
+     * Missing on vouchers created before attendance-based pay — then `amount` is final.
+     */
+    baseAmount: { type: Number, min: 0 },
+    /** Missed classes (teachers) or full leave days (other staff), in PKR. */
+    attendanceDeduction: { type: Number, default: 0, min: 0 },
+    /** Extra / make-up / cover classes taken × per-class rate (teachers only). */
+    extraClassPay: { type: Number, default: 0, min: 0 },
+    /** How the deduction was worked out (shown on the slip). Frozen once paid. */
+    attendanceAdjustment: { type: mongoose.Schema.Types.Mixed, default: null },
     /** Snapshot of staff pay type when voucher was generated. */
     payType: {
       type: String,
@@ -93,6 +109,17 @@ const academySalaryRecordSchema = new mongoose.Schema(
 academySalaryRecordSchema.index({ staffId: 1, month: 1, year: 1 }, { unique: true });
 
 academySalaryRecordSchema.pre('save', function syncNet(next) {
+  if (this.baseAmount != null) {
+    this.amount = Math.max(
+      0,
+      Math.round(
+        ((Number(this.baseAmount) || 0) -
+          (Number(this.attendanceDeduction) || 0) +
+          (Number(this.extraClassPay) || 0)) *
+          100
+      ) / 100
+    );
+  }
   const total = Math.round(
     (this.advanceDeductions || []).reduce((n, d) => n + (Number(d.amount) || 0), 0) * 100
   ) / 100;

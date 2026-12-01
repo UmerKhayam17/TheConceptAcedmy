@@ -7,6 +7,7 @@ const { populateCreatedBy } = require('../../utils/createdBy');
 const { STAFF_ROLE_NAMES } = require('../../config/staffRoles');
 const { calculateTeacherPercentageSalary } = require('./percentageSalaryCalculator');
 const {
+  computeAttendanceAdjustment,
   buildSalaryAttendance,
   buildSalaryAttendanceForMany,
   buildFixedClassAllocation,
@@ -130,7 +131,7 @@ async function listSalaryRecords({
   const skip = (Math.max(1, page) - 1) * Math.min(100, Math.max(1, limit));
   const perPage = Math.min(100, Math.max(1, limit));
 
-  const [items, total] = await Promise.all([
+  const pageQuery = () =>
     populateCreatedBy(
       AcademySalaryRecord.find(q)
         .populate({
@@ -141,9 +142,12 @@ async function listSalaryRecords({
         .sort({ year: -1, month: -1, createdAt: -1 })
         .skip(skip)
         .limit(perPage)
-    ),
-    AcademySalaryRecord.countDocuments(q),
-  ]);
+    );
+  let [items, total] = await Promise.all([pageQuery(), AcademySalaryRecord.countDocuments(q)]);
+
+  // Unpaid vouchers follow the latest attendance; reload the page if any changed
+  // (advance deductions may have been re-planned too).
+  if (await refreshAttendanceOnRecords(items)) items = await pageQuery();
 
   const enrichedItems = await enrichBreakdownWithSubjectShares(items);
 
@@ -179,6 +183,68 @@ async function resolvePercentagePayload(member) {
   };
 }
 
+function staffIdOf(record) {
+  const s = record?.staffId;
+  return s && typeof s === 'object' && s._id ? s._id : s;
+}
+
+/** Contract salary before attendance (older vouchers only have `amount`). */
+function baseOf(record) {
+  return record.baseAmount != null ? Number(record.baseAmount) || 0 : Number(record.amount) || 0;
+}
+
+/**
+ * Put the attendance deduction / extra-class pay on a pending voucher (amount is
+ * recomputed on save). Returns true when anything changed. Paid / cancelled vouchers
+ * are never touched.
+ */
+function applyAttendanceToRecord(record, attendance) {
+  if (record.status !== 'pending') return false;
+  if (record.baseAmount == null) record.baseAmount = Number(record.amount) || 0;
+  const adj = computeAttendanceAdjustment(record.baseAmount, attendance, record.month, record.year);
+  const changed =
+    Number(record.attendanceDeduction || 0) !== adj.deduction ||
+    Number(record.extraClassPay || 0) !== adj.extraPay ||
+    JSON.stringify(record.attendanceAdjustment || null) !== JSON.stringify(adj) ||
+    Number(record.amount) !== Math.max(0, Math.round((record.baseAmount - adj.deduction + adj.extraPay) * 100) / 100);
+  if (!changed) return false;
+  record.attendanceDeduction = adj.deduction;
+  record.extraClassPay = adj.extraPay;
+  record.attendanceAdjustment = adj;
+  if (typeof record.markModified === 'function') record.markModified('attendanceAdjustment');
+  return true;
+}
+
+/**
+ * Refresh attendance pay on pending voucher documents (one attendance query per month).
+ * Saves changed vouchers and re-plans advance deductions (their cap is the payable amount).
+ * Errors are logged — a failed refresh never blocks the caller.
+ */
+async function refreshAttendanceOnRecords(records) {
+  const pending = (records || []).filter((r) => r && r.status === 'pending' && staffIdOf(r));
+  if (!pending.length) return 0;
+  try {
+    const byKey = await buildSalaryAttendanceForMany(
+      pending.map((r) => ({ staffId: staffIdOf(r), month: r.month, year: r.year }))
+    );
+    const touched = new Set();
+    for (const rec of pending) {
+      const key = `${staffIdOf(rec)}|${rec.year}-${String(rec.month).padStart(2, '0')}`;
+      const attendance = byKey.get(key);
+      if (!attendance) continue;
+      if (applyAttendanceToRecord(rec, attendance)) {
+        await rec.save();
+        touched.add(String(staffIdOf(rec)));
+      }
+    }
+    if (touched.size) await advanceService.safeRefreshStaff([...touched]);
+    return touched.size;
+  } catch (err) {
+    console.error('[salary] Could not refresh attendance pay:', err?.message || err);
+    return 0;
+  }
+}
+
 async function generateMonthlySalaries({ month, year, roleName }, userId) {
   const roleIds = await staffRoleIds();
   const userQ = { isActive: true, role: { $in: roleIds } };
@@ -193,6 +259,7 @@ async function generateMonthlySalaries({ month, year, roleName }, userId) {
   let created = 0;
   let skipped = 0;
   const createdFor = [];
+  const createdRecords = [];
 
   for (const member of staff) {
     if (!staffHasPayroll(member)) {
@@ -231,11 +298,12 @@ async function generateMonthlySalaries({ month, year, roleName }, userId) {
       skipped += 1;
       continue;
     }
-    await AcademySalaryRecord.create({
+    const createdRec = await AcademySalaryRecord.create({
       staffId: member._id,
       month,
       year,
       amount,
+      baseAmount: amount,
       payType,
       salaryPercentage: payType === 'percentage' ? pct : 0,
       calculationSource: payType === 'percentage' ? calculationSource : 'fixed',
@@ -249,9 +317,11 @@ async function generateMonthlySalaries({ month, year, roleName }, userId) {
     });
     created += 1;
     createdFor.push(member._id);
+    createdRecords.push(createdRec);
   }
 
-  // Plan advance / loan deductions on the new vouchers.
+  // Attendance deduction / extra-class pay, then plan advance / loan deductions.
+  await refreshAttendanceOnRecords(createdRecords);
   await advanceService.safeRefreshStaff(createdFor);
 
   return { created, skipped };
@@ -282,7 +352,7 @@ async function recalculatePercentageSalaries({ month, year, roleName } = {}, use
       continue;
     }
     const resolved = await resolvePercentagePayload(member);
-    record.amount = resolved.amount;
+    record.baseAmount = resolved.amount;
     record.salaryPercentage = resolved.salaryPercentage;
     record.calculationSource = resolved.calculationSource;
     record.calculationBreakdown = resolved.calculationBreakdown;
@@ -293,6 +363,8 @@ async function recalculatePercentageSalaries({ month, year, roleName } = {}, use
     touched.add(String(record.staffId));
   }
 
+  // New base salary → per-class / per-day rate changes too.
+  await refreshAttendanceOnRecords(records.filter((r) => touched.has(String(r.staffId))));
   // Amounts changed → deduction caps may change too.
   await advanceService.safeRefreshStaff([...touched]);
 
@@ -337,7 +409,7 @@ async function recalculateUnpaidPercentageSalariesForStaff(staffId, userId) {
       continue;
     }
     const resolved = await resolvePercentagePayload(member);
-    record.amount = resolved.amount;
+    record.baseAmount = resolved.amount;
     record.salaryPercentage = resolved.salaryPercentage;
     record.calculationSource = resolved.calculationSource;
     record.calculationBreakdown = resolved.calculationBreakdown;
@@ -347,7 +419,10 @@ async function recalculateUnpaidPercentageSalariesForStaff(staffId, userId) {
     updated += 1;
   }
 
-  if (updated) await advanceService.safeRefreshStaff(staffId);
+  if (updated) {
+    await refreshAttendanceOnRecords(records);
+    await advanceService.safeRefreshStaff(staffId);
+  }
 
   return { updated, skipped };
 }
@@ -391,16 +466,31 @@ async function recordSalaryPayment(id, { paymentMethod, notes, amount }, userId)
   if (amount !== undefined && amount !== null && amount !== '') {
     const n = Number(amount);
     if (Number.isNaN(n) || n < 0) throw new ApiError(400, 'Invalid salary amount');
-    if (record.payType === 'percentage' && n !== record.amount) {
+    // The entered amount is the salary before attendance (attendance is applied below).
+    if (record.payType === 'percentage' && n !== baseOf(record)) {
       record.calculationSource = 'manual';
     }
-    record.amount = n;
+    record.baseAmount = n;
   }
 
-  if (record.payType === 'percentage' && !(record.amount > 0)) {
+  // Final attendance deduction / extra-class pay from the latest marks.
+  try {
+    const attendance = await buildSalaryAttendance(staffIdOf(record), record.month, record.year);
+    applyAttendanceToRecord(record, attendance);
+  } catch (err) {
+    console.error('[salary] Could not apply attendance before payment:', err?.message || err);
+  }
+  if (record.baseAmount != null) {
+    record.amount = Math.max(
+      0,
+      Math.round((record.baseAmount - (record.attendanceDeduction || 0) + (record.extraClassPay || 0)) * 100) / 100
+    );
+  }
+
+  if (record.payType === 'percentage' && !(baseOf(record) > 0)) {
     throw new ApiError(400, 'Enter the calculated percentage amount before marking paid');
   }
-  if (!(record.amount > 0)) {
+  if (!(baseOf(record) > 0)) {
     throw new ApiError(400, 'Salary amount must be greater than zero');
   }
 
@@ -452,7 +542,7 @@ async function recordBulkSalaryPayments({ ids, paymentMethod, notes }, userId) {
         errors.push({ id, reason: 'Cancelled' });
         continue;
       }
-      if (!(Number(record.amount) > 0)) {
+      if (!(baseOf(record) > 0)) {
         skipped += 1;
         errors.push({ id, reason: 'Amount is zero — pay individually' });
         continue;
@@ -488,12 +578,14 @@ async function updateSalaryAmount(id, amount, userId) {
   }
   const n = Number(amount);
   if (Number.isNaN(n) || n < 0) throw new ApiError(400, 'Invalid salary amount');
-  record.amount = n;
+  // Edited amount = salary before attendance; deduction / extra pay are re-applied.
+  record.baseAmount = n;
   if (record.payType === 'percentage') {
     record.calculationSource = 'manual';
   }
   record.recordedBy = userId;
   await record.save();
+  await refreshAttendanceOnRecords([record]);
   await advanceService.safeRefreshStaff(record.staffId);
   const fresh = await AcademySalaryRecord.findById(id);
   return fresh.populate({
@@ -509,6 +601,9 @@ async function updateSalaryAmount(id, amount, userId) {
  * “one line per student” even for older vouchers that only stored subject totals.
  */
 async function getSalaryRecordById(id) {
+  const current = await AcademySalaryRecord.findById(id);
+  if (current?.status === 'pending') await refreshAttendanceOnRecords([current]);
+
   const record = await populateCreatedBy(
     AcademySalaryRecord.findById(id).populate({
       path: 'staffId',
@@ -527,7 +622,8 @@ async function getSalaryRecordById(id) {
 
   if (isPercentage && staff?._id) {
     const live = await calculateTeacherPercentageSalary(staff._id, staff);
-    const storedAmount = Number(enriched.amount) || 0;
+    // Compare the pool result with the salary before attendance deductions.
+    const storedAmount = baseOf(enriched);
     const liveAmount = Number(live.amount) || 0;
     enriched.calculationBreakdown = live.breakdown;
     enriched.detailMeta = {
@@ -543,8 +639,8 @@ async function getSalaryRecordById(id) {
     };
   } else {
     enriched.detailMeta = {
-      liveAmount: Number(enriched.amount) || 0,
-      storedAmount: Number(enriched.amount) || 0,
+      liveAmount: baseOf(enriched),
+      storedAmount: baseOf(enriched),
       amountMatchesLive: true,
       teacherPercentage: 0,
       formula: 'Fixed salary from staff profile (or manual amount on the voucher).',
@@ -557,7 +653,7 @@ async function getSalaryRecordById(id) {
       try {
         enriched.classAllocation = await buildFixedClassAllocation(
           staff._id,
-          enriched.amount,
+          baseOf(enriched),
           enriched.attendance
         );
       } catch (err) {
@@ -661,7 +757,18 @@ async function listSalaryRecordsForSlips({
     })
     .sort({ year: -1, month: -1, createdAt: -1 });
 
-  const enriched = await enrichBreakdownWithSubjectShares(items);
+  // Unpaid vouchers follow the latest attendance before printing.
+  let docs = items;
+  if (await refreshAttendanceOnRecords(items)) {
+    docs = await AcademySalaryRecord.find({ _id: { $in: items.map((r) => r._id) } })
+      .populate({
+        path: 'staffId',
+        select:
+          'name email phone salary payType salaryPercentage profileImage aiEmployeeId createdAt designation jobDescription canLogin',
+        populate: { path: 'role', select: 'name' },
+      });
+  }
+  const enriched = await enrichBreakdownWithSubjectShares(docs);
   enriched.sort((a, b) => {
     const an = String(a.staffId?.name || '').toLowerCase();
     const bn = String(b.staffId?.name || '').toLowerCase();

@@ -23,6 +23,7 @@ const {
 const AcademySalaryRecord = require('../../models/academy/AcademySalaryRecord');
 const ApiError = require('../../utils/ApiError');
 const { getSalaryRecordById, listSalaryRecordsForSlips } = require('./academySalaryService');
+const { computeAttendanceAdjustment } = require('./salarySlipDetails');
 
 const MONTHS = [
   'January', 'February', 'March', 'April', 'May', 'June',
@@ -120,13 +121,15 @@ function classShares(rec, isPercentage) {
     basis: alloc.basis,
     total: pools.length
       ? pools.reduce((s, l) => s + (Number(l.salary) || 0), 0)
-      : Number(rec.amount) || 0,
+      : rec.baseAmount != null
+        ? Number(rec.baseAmount) || 0
+        : Number(rec.amount) || 0,
   };
 }
 
 /** Draws the whole slip from the top of the current page. Returns the bottom y. */
 function drawSlip(doc, ctx) {
-  const { rec, staff, role, period, isPercentage, pct, amount, brand, logoPath } = ctx;
+  const { rec, staff, role, period, isPercentage, pct, amount, pay, brand, logoPath } = ctx;
   const summary = ctx.variant === 'summary';
   const usable = doc.page.width - MARGIN * 2;
   let y;
@@ -214,19 +217,10 @@ function drawSlip(doc, ctx) {
     const showPools = classCols.length > 0;
     const poolTotal = classCols.reduce((sum, [, v]) => sum + v, 0);
 
-    const att = rec.attendance?.classes;
-    const daily = rec.attendance?.daily;
-    const fullLeaves = att?.fullLeaveDays ?? (daily ? (daily.absent || 0) + (daily.leave || 0) : 0);
-    const daysInMonth = new Date(rec.year, rec.month, 0).getDate() || 30;
-    const perDay = Math.round(amount / daysInMonth);
-    const deduction = fullLeaves * perDay;
-    // Advance / loan recovery planned on (or applied to) this voucher.
-    const advance = Number(rec.advanceDeductionTotal) || 0;
-    const extra = 0;
-    const net = Math.max(0, amount - advance - deduction);
-    const totalPayable = net + extra;
-
     const whole = (n) => (Math.round(Number(n) || 0) ? Math.round(n).toLocaleString('en-PK') : '-');
+    // Same numbers that are saved on the voucher (see computeAttendanceAdjustment).
+    const { classBasis, deduction, extra, advance, net, totalPayable, leaveNote, extraNote } = pay;
+
     const labelW = 118;
     const totalW = 80;
     const midW = usable - labelW - totalW;
@@ -279,13 +273,9 @@ function drawSlip(doc, ctx) {
           .join('    ')
       : '';
     row('Advance / Loan Deduction', whole(advance), advNote);
-    row(
-      'Leave Deduction',
-      whole(deduction),
-      `Full leaves during the month: ${fullLeaves}    Per day salary: ${whole(perDay)} (${daysInMonth} days)`
-    );
+    row(classBasis ? 'Class Deduction' : 'Leave Deduction', whole(deduction), leaveNote);
     row('Net Salary Payable', whole(net));
-    row('Extra', whole(extra));
+    row('Extra', whole(extra), extraNote);
     row('TOTAL PAYABLE', `Rs ${whole(totalPayable)}`, '', { fill: '#E4E4E4', size: 9.5 });
     note(amountInWords(totalPayable), { color: '#333333' });
   };
@@ -475,6 +465,26 @@ function drawSlip(doc, ctx) {
       ],
       rows
     );
+
+    // Day-wise attendance for teachers — same "Full day" row other staff get.
+    const ds = cls.daySummary;
+    if (!isDaily && ds && ds.totalClasses > 0) {
+      y += 6;
+      table(
+        [
+          { key: 'cls', header: 'Class', w: 15, align: 'left' },
+          { key: 'subject', header: 'Subject', w: 23, align: 'left' },
+          { key: 'total', header: 'Working days', w: 12, align: 'center' },
+          { key: 'present', header: 'Present', w: 10, align: 'center' },
+          { key: 'late', header: 'Late', w: 9, align: 'center' },
+          { key: 'absent', header: 'Absent', w: 10, align: 'center' },
+          { key: 'leave', header: 'Leave', w: 9, align: 'center' },
+          { key: 'pctv', header: 'Attendance', w: 12, align: 'center' },
+        ],
+        [{ cls: 'Full day', subject: '—', total: ds.totalClasses, present: ds.present, late: ds.late, absent: ds.absent, leave: ds.leave, pctv: `${ds.attendancePercent}%` }]
+      );
+    }
+
     const off = (cls.exceptions || []).map((e) => {
       const kinds = [
         ...new Set(
@@ -513,13 +523,18 @@ function drawSlip(doc, ctx) {
   if (adjustment !== 0) {
     lines.push(['Adjustment (amount changed on voucher)', `${adjustment > 0 ? '+' : '-'} ${rs(Math.abs(adjustment))}`]);
   }
-  lines.push(['Deductions', rs(0)]);
+  if (pay.deduction > 0) {
+    lines.push([pay.classBasis ? 'Class deduction (missed classes)' : 'Leave deduction', `- ${rs(pay.deduction)}`]);
+  }
+  if (pay.advance > 0) lines.push(['Advance / loan deduction', `- ${rs(pay.advance)}`]);
+  if (pay.extra > 0) lines.push(['Extra classes', `+ ${rs(pay.extra)}`]);
+  if (!(pay.deduction > 0) && !(pay.advance > 0)) lines.push(['Deductions', rs(0)]);
   const leftW = usable * 0.55;
   const netX = MARGIN + leftW + 12;
   const netW = usable - leftW - 12;
   const lineH = 15;
   doc.font('Helvetica-Oblique').fontSize(7);
-  const wordsH = doc.heightOfString(amountInWords(amount), { width: netW - 20 });
+  const wordsH = doc.heightOfString(amountInWords(pay.totalPayable), { width: netW - 20 });
   const sumH = Math.max(50, 38 + wordsH + 6);
   lines.forEach(([label, value], i) => {
     const ly = y + 4 + i * lineH;
@@ -538,9 +553,9 @@ function drawSlip(doc, ctx) {
   doc.fillColor('#555555').font('Helvetica-Bold').fontSize(7.5);
   pdfLine(doc, 'NET SALARY PAYABLE', netX + 10, y + 7);
   doc.fillColor('#111111').font('Helvetica-Bold').fontSize(15);
-  pdfLine(doc, rs(amount), netX + 10, y + 18);
+  pdfLine(doc, rs(pay.totalPayable), netX + 10, y + 18);
   doc.fillColor('#333333').font('Helvetica-Oblique').fontSize(7);
-  doc.text(amountInWords(amount), netX + 10, y + 36, { width: netW - 20 });
+  doc.text(amountInWords(pay.totalPayable), netX + 10, y + 36, { width: netW - 20 });
   y += Math.max(sumH, lines.length * lineH + 4) + 2;
   }
 
@@ -548,8 +563,11 @@ function drawSlip(doc, ctx) {
   const remarks = String(rec.notes || '').trim();
   if (remarks && !/^auto:/i.test(remarks)) note(`Remarks: ${remarks}`, { italic: false, color: '#333333' });
 
-  // ── Signatures ──────────────────────────────────────────────────────
+  // ── Signatures (pinned to the bottom of the page, above the footer) ──
   y += 28;
+  // Line + label + "computer-generated" note take ~30pt.
+  const sigBottomY = doc.page.height - FOOTER_SPACE - 30;
+  if (!ctx.measureOnly && y < sigBottomY) y = sigBottomY;
   const labels = ['Prepared by', 'Accounts', 'Principal', 'Employee signature'];
   const gap = 18;
   const sw = (usable - gap * (labels.length - 1)) / labels.length;
@@ -592,7 +610,8 @@ function renderToBuffer(ctx, { scale, info, measureOnly = false }) {
         doc.page.width = logicalW;
         doc.page.height = logicalH;
       }
-      const bottom = drawSlip(doc, ctx);
+      // Measuring flows the signatures right after the content (no pinning to the bottom).
+      const bottom = drawSlip(doc, measureOnly ? { ...ctx, measureOnly: true } : ctx);
       if (!measureOnly) {
         drawPdfFooterTextPlain(doc, ctx.brand, 'Salary slip', { generatedAt: ctx.generatedAt }, 1, 1);
       }
@@ -621,6 +640,46 @@ async function findFitScale(ctx, info) {
   return lo;
 }
 
+/**
+ * Pay figures for the slip. Vouchers store their attendance adjustment; older vouchers
+ * without it get the same calculation from today's attendance.
+ */
+function slipPay(rec) {
+  const base = rec.baseAmount != null ? Number(rec.baseAmount) || 0 : Number(rec.amount) || 0;
+  const adj =
+    rec.attendanceAdjustment && rec.baseAmount != null
+      ? {
+          ...rec.attendanceAdjustment,
+          deduction: Number(rec.attendanceDeduction) || 0,
+          extraPay: Number(rec.extraClassPay) || 0,
+        }
+      : computeAttendanceAdjustment(base, rec.attendance, rec.month, rec.year);
+  const fmt = (n) => (Math.round(Number(n) || 0) ? Math.round(n).toLocaleString('en-PK') : '-');
+  const classBasis = adj.basis === 'class';
+  const advance = Number(rec.advanceDeductionTotal) || 0;
+  const deduction = Number(adj.deduction) || 0;
+  const extra = Number(adj.extraPay) || 0;
+  const net = Math.max(0, base - advance - deduction);
+  const perClass = Number(adj.perClass) || 0;
+  return {
+    classBasis,
+    deduction,
+    extra,
+    advance,
+    net,
+    totalPayable: net + extra,
+    leaveNote: classBasis
+      ? `Classes missed: ${adj.missedClasses || 0} of ${adj.monthClasses || 0}    ` +
+        `Per class salary: ${perClass.toLocaleString('en-PK')}`
+      : `Full leaves during the month: ${adj.fullLeaveDays || 0}    ` +
+        `Per day salary: ${fmt(adj.perDay)} (${adj.daysInMonth || 30} days)`,
+    extraNote:
+      classBasis && adj.extraClasses
+        ? `Extra / make-up / cover classes: ${adj.extraClasses} × ${perClass.toLocaleString('en-PK')}`
+        : '',
+  };
+}
+
 function buildSlipCtx(rec, variant, generatedAt = new Date()) {
   const staff = rec.staffId && typeof rec.staffId === 'object' ? rec.staffId : {};
   const period = `${MONTHS[(rec.month || 1) - 1]} ${rec.year}`;
@@ -635,7 +694,9 @@ function buildSlipCtx(rec, variant, generatedAt = new Date()) {
     period,
     isPercentage: rec.payType === 'percentage' || rec.calculationSource === 'tuition_pool',
     pct: rec.detailMeta?.teacherPercentage ?? rec.salaryPercentage ?? 0,
-    amount: Number(rec.amount) || 0,
+    // Salary before attendance; the deduction / extra pay come from `pay`.
+    amount: rec.baseAmount != null ? Number(rec.baseAmount) || 0 : Number(rec.amount) || 0,
+    pay: slipPay(rec),
     brand: ACADEMY_BRAND,
     logoPath: resolveLogoPath(),
     generatedAt,

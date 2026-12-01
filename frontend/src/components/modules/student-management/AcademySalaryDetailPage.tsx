@@ -20,6 +20,8 @@ import { deliverReportBlob, openReportPreviewTab } from "@/lib/reportDownload";
 import {
   exportAcademySalarySlip,
   fetchAcademySalary,
+  salaryAttendanceNote,
+  salaryBaseAmount,
   type AcademySalaryBreakdownLine,
   type AcademySalaryRecord,
 } from "@/lib/studentManagementApi";
@@ -91,7 +93,7 @@ function FixedClassAllocationCard({ record }: { record: AcademySalaryRecord }) {
   if (!lines.length) {
     return (
       <Card className="rounded-2xl border-0 p-10 text-center text-sm text-muted-foreground shadow-sm">
-        No teaching assignments found — the full fixed salary of {formatRs(record.amount)} is paid as
+        No teaching assignments found — the full fixed salary of {formatRs(salaryBaseAmount(record))} is paid as
         one amount.
       </Card>
     );
@@ -501,6 +503,18 @@ export default function AcademySalaryDetailPage({ salaryId }: { salaryId: string
                     <p className="text-lg font-bold tabular-nums leading-tight text-emerald-600">
                       {formatRs(data.amount)}
                     </p>
+                    {(data.attendanceDeduction || 0) > 0 || (data.extraClassPay || 0) > 0 ? (
+                      <p className="text-[11px] leading-tight text-slate-500" title={salaryAttendanceNote(data)}>
+                        Salary {formatRs(salaryBaseAmount(data))}
+                        {(data.attendanceDeduction || 0) > 0 ? (
+                          <span className="text-rose-600"> − {formatRs(data.attendanceDeduction)}</span>
+                        ) : null}
+                        {(data.extraClassPay || 0) > 0 ? (
+                          <span className="text-emerald-700"> + {formatRs(data.extraClassPay)} extra</span>
+                        ) : null}
+                        <span className="block">{salaryAttendanceNote(data)}</span>
+                      </p>
+                    ) : null}
                   </div>
                 </div>
               </div>

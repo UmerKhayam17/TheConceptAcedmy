@@ -654,6 +654,24 @@ async function listDay({ sessionId, date, userId }) {
   };
 }
 
+/**
+ * Timetable classes a teacher is scheduled for on the given working days
+ * (teacher holidays skipped, assignment start dates respected). Extra classes not included.
+ * Used for per-class salary: salary ÷ whole-month class count.
+ */
+function scheduledClassesInMonth(byWeekday, teacherId, workingDays, closure, assignedFromMap) {
+  let count = 0;
+  workingDays.forEach(({ day, weekday }) => {
+    if (closure(day).teachers) return;
+    const byPeriod = byWeekday.get(weekday)?.get(teacherId);
+    if (!byPeriod) return;
+    byPeriod.forEach((row) => {
+      if (filterPeriodForDay(row, day, teacherId, assignedFromMap)) count += 1;
+    });
+  });
+  return count;
+}
+
 async function listMonth({ sessionId, month, year, userId }) {
   const session = await resolveSession(sessionId);
   const days = daysInMonth(month, year, session.timezone);
@@ -670,6 +688,7 @@ async function listMonth({ sessionId, month, year, userId }) {
   // Days off in the session's working days are skipped for everyone.
   const today = todayYmd(session.timezone);
   const pastDays = days.filter(({ day }) => day <= today && isWorkingDay(session, day));
+  const futureWorkingDays = days.filter(({ day }) => day > today && isWorkingDay(session, day));
   const extrasMap = await extrasForDays(
     session._id,
     pastDays.map((d) => d.day),
@@ -727,6 +746,16 @@ async function listMonth({ sessionId, month, year, userId }) {
         });
       });
       const shaped = teacherShape(user, detail);
+      // Whole-month class total: classes on record so far + timetable classes still to come.
+      shaped.monthScheduledClasses =
+        detail.filter((p) => !p.isExtra).length +
+        scheduledClassesInMonth(
+          byWeekday,
+          String(user._id),
+          futureWorkingDays,
+          closure,
+          assignedFromMap
+        );
       return shaped;
     });
 

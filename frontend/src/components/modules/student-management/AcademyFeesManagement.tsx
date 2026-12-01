@@ -79,6 +79,7 @@ import {
   exportFeeDefaultersMonthWise,
   exportPaidFeesReport,
   exportClassAccountsReport,
+  exportClassCollectionReport,
   type DefaulterReportFormat,
   type PaidFeeExportParams,
   applyFeeCharges,
@@ -835,6 +836,7 @@ export default function AcademyFeesManagement({
   const [exportingMonthWise, setExportingMonthWise] = useState<DefaulterReportFormat | null>(null);
   const [exportingPaidReport, setExportingPaidReport] = useState<DefaulterReportFormat | null>(null);
   const [exportingClassAccounts, setExportingClassAccounts] = useState<DefaulterReportFormat | null>(null);
+  const [exportingClassCollection, setExportingClassCollection] = useState<DefaulterReportFormat | null>(null);
   const [enrollmentWizardOpen, setEnrollmentWizardOpen] = useState(false);
   const [assignSectionStudentId, setAssignSectionStudentId] = useState<string | null>(null);
   const [correction, setCorrection] = useState<{
@@ -1861,6 +1863,46 @@ export default function AcademyFeesManagement({
     }
   };
 
+  /** Class-wise Fee Collection Report for the month of the "From" date filter. */
+  const downloadClassCollection = async (format: DefaulterReportFormat) => {
+    const ref = rangeFrom || localTodayYmd();
+    const reportYear = Number(ref.slice(0, 4));
+    const reportMonth = Number(ref.slice(5, 7));
+    setExportingClassCollection(format);
+    const preview = openReportPreviewTab(format);
+    try {
+      const blob = await exportClassCollectionReport(
+        {
+          month: reportMonth,
+          year: reportYear,
+          classId: classFilter || undefined,
+          sessionId: apiSessionId || undefined,
+        },
+        format
+      );
+      const mode = deliverReportBlob(
+        blob,
+        `Class-Fee-Collection_${reportYear}-${String(reportMonth).padStart(2, "0")}.${format}`,
+        format,
+        preview,
+      );
+      toast({
+        title: mode === "preview" ? "Report preview opened" : "Excel downloaded",
+        description:
+          mode === "preview" ? "Use Print or Download from the preview window." : undefined,
+      });
+    } catch (e) {
+      preview?.close();
+      toast({
+        title: "Export failed",
+        description: e instanceof Error ? e.message : undefined,
+        variant: "destructive",
+      });
+    } finally {
+      setExportingClassCollection(null);
+    }
+  };
+
   const downloadMonthWise = async (format: DefaulterReportFormat) => {
     setExportingMonthWise(format);
     const preview = openReportPreviewTab(format);
@@ -2111,7 +2153,7 @@ export default function AcademyFeesManagement({
                     <DefaulterListDownload
                       className="w-full justify-center sm:w-auto"
                       label="Print / Export"
-                      exporting={exportingMonthWise ?? exportingClassAccounts}
+                      exporting={exportingMonthWise ?? exportingClassAccounts ?? exportingClassCollection}
                       reportKinds={[
                         { id: "defaulters", label: "Defaulter List" },
                         {
@@ -2120,11 +2162,14 @@ export default function AcademyFeesManagement({
                           disabled: !sectionFilter || !accountsClassId,
                           hint: "Select a section first",
                         },
+                        { id: "class-collection", label: "Class Collection Report" },
                       ]}
                       onDownload={(format, reportKind) =>
                         void (reportKind === "accounts"
                           ? downloadClassAccounts(format)
-                          : downloadMonthWise(format))
+                          : reportKind === "class-collection"
+                            ? downloadClassCollection(format)
+                            : downloadMonthWise(format))
                       }
                     />
                   </div>
