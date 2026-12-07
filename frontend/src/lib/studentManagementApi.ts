@@ -3103,6 +3103,8 @@ export type ClassTestRecurrence = "once" | "daily" | "weekly" | "monthly";
 
 export interface AcademyClassTest {
   _id: string;
+  /** Marks-entry progress (list endpoint only). */
+  marksProgress?: { expected: number; entered: number; absent: number; left: number } | null;
   classId: string | AcademyClass;
   sectionId?: string | AcademySection;
   disciplineId?: string | AcademyDiscipline;

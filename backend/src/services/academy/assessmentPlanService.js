@@ -272,6 +272,8 @@ async function listAssignments(sessionId, { category, planItemId, status } = {},
     });
   }
 
+  await require('../exam/marksProgressService').attachAssignmentProgress(rows);
+
   const { plan } = await getOrCreatePlan(sessionId);
   return {
     plan: { _id: plan._id, status: plan.status, items: plan.items },

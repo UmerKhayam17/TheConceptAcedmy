@@ -9,6 +9,7 @@ import type { ModuleActionCaps } from "@/lib/permissions";
 import { classTestMarksHref, testExamsHref } from "@/lib/testExamsMenus";
 import AwardListButton from "@/components/modules/exams/AwardListButton";
 import MarksReportButton from "@/components/modules/exams/MarksReportButton";
+import { MarksProgressCell } from "@/components/modules/exams/MarksProgress";
 import {
   ASSESSMENT_TYPE_LABELS,
   fetchClassTests,
@@ -112,7 +113,7 @@ export default function ClassTestSeriesPage({
 
       <Card className="overflow-hidden">
         <div className="px-4 py-3 border-b font-semibold text-sm text-primary bg-secondary/30">
-          Full test schedule — click a date to enter marks
+          Full test schedule — click a date to enter marks. Progress shows how many students have marks entered.
         </div>
         <ul className="divide-y">
           {sorted.map((test) => (
@@ -130,6 +131,9 @@ export default function ClassTestSeriesPage({
                     <CalendarClock className="h-3.5 w-3.5" />
                     {formatClassTestSchedule(test)}
                   </div>
+                </div>
+                <div className="hidden w-48 shrink-0 sm:block">
+                  <MarksProgressCell list={[test.marksProgress]} single />
                 </div>
                 <Badge variant={test.status === "closed" ? "secondary" : "outline"} className="text-[10px] shrink-0">
                   {test.status === "closed" ? "Closed" : "Open"}

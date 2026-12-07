@@ -134,9 +134,10 @@ async function listClassTests({ classId, seriesId, sessionId } = {}, actor) {
     Object.assign(q, scopeFilter);
   }
 
-  return populateTestQuery(
+  const tests = await populateTestQuery(
     AcademyClassTest.find(q).sort({ examDate: -1, seriesId: -1, occurrenceIndex: 1, createdAt: -1 })
   );
+  return require('../exam/marksProgressService').attachClassTestProgress(tests);
 }
 
 async function getClassTestById(id, actor, sessionId) {

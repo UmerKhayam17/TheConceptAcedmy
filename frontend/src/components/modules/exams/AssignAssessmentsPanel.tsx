@@ -8,6 +8,7 @@ import {
   ClipboardList,
   Eye,
   FileStack,
+  ListChecks,
   Loader2,
   Pencil,
   Plus,
@@ -76,6 +77,7 @@ import {
 import PanelSearchBar from "@/components/modules/PanelSearchBar";
 import AwardListButton from "@/components/modules/exams/AwardListButton";
 import MarksReportButton from "@/components/modules/exams/MarksReportButton";
+import { MarksProgressCell, sumProgress } from "@/components/modules/exams/MarksProgress";
 import { matchesPanelSearch } from "@/lib/panelSearch";
 
 /** First published class-test id on an assignment (for marks report). */
@@ -313,6 +315,13 @@ export default function AssignAssessmentsPanel({
     return (a.papers || []).filter((p) => allowed.has(idOf(p.subjectId)));
   };
 
+  // Marks-entry progress over what is on screen (filters + teacher scope).
+  const overall = sumProgress([
+    ...filtered.flatMap((a) => papersForTeacher(a).map((p) => p.marksProgress)),
+    ...otherTests.map((t) => t.marksProgress),
+  ]);
+  const overallPct = overall.expected ? Math.round((overall.entered / overall.expected) * 100) : null;
+
   const invalidate = () => {
     qc.invalidateQueries({ queryKey: ["assessment-assignments", effectiveSessionId] });
     qc.invalidateQueries({ queryKey: ["assessment-plan", effectiveSessionId] });
@@ -377,7 +386,7 @@ export default function AssignAssessmentsPanel({
         </div>
       </div>
 
-      <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3 sm:gap-4">
         <PanelStatCard
           label={branch === "test" ? "Total Tests" : "Total Exams"}
           value={isLoading ? "…" : assignments.length}
@@ -413,6 +422,21 @@ export default function AssignAssessmentsPanel({
           icon={FileStack}
           iconWrapClass="bg-[#ede9fe]"
           iconClass="text-[#7c3aed]"
+        />
+        <PanelStatCard
+          label="Marks Entry"
+          value={isLoading ? "…" : overallPct == null ? "—" : `${overallPct}%`}
+          hint={
+            isLoading || overallPct == null
+              ? "No published papers yet"
+              : overall.left
+                ? `${overall.left} student marks left · ${overall.papersDone}/${overall.papers} subjects done`
+                : "All marks entered"
+          }
+          icon={ListChecks}
+          iconWrapClass={overall.left || overallPct == null ? "bg-[#fef3c7]" : "bg-[#d1fae5]"}
+          iconClass={overall.left || overallPct == null ? "text-[#d97706]" : "text-[#059669]"}
+          valueClass={overall.left || overallPct == null ? "text-[#d97706]" : "text-[#059669]"}
         />
       </div>
 
@@ -540,6 +564,7 @@ export default function AssignAssessmentsPanel({
                 <th className="text-left p-2.5 font-medium hidden md:table-cell">Section</th>
                 <th className="text-left p-2.5 font-medium hidden lg:table-cell">Discipline</th>
                 <th className="text-left p-2.5 font-medium">Subjects</th>
+                <th className="text-left p-2.5 font-medium">Marks entered</th>
                 <th className="text-left p-2.5 font-medium">Status</th>
                 <th className="text-right p-2.5 font-medium">Action</th>
               </tr>
@@ -547,7 +572,7 @@ export default function AssignAssessmentsPanel({
             <tbody>
               {isLoading && (
                 <tr>
-                  <td colSpan={8} className="p-6 text-center text-muted-foreground">
+                  <td colSpan={9} className="p-6 text-center text-muted-foreground">
                     <span className="inline-flex items-center gap-2">
                       <Loader2 className="h-4 w-4 animate-spin" /> Loading…
                     </span>
@@ -556,14 +581,14 @@ export default function AssignAssessmentsPanel({
               )}
               {!isLoading && assignments.length === 0 && otherTests.length === 0 && (
                 <tr>
-                  <td colSpan={8} className="p-8 text-center text-muted-foreground">
+                  <td colSpan={9} className="p-8 text-center text-muted-foreground">
                     No {noun}s yet. Create one from the catalog, then set the date, marks, and syllabus.
                   </td>
                 </tr>
               )}
               {!isLoading && (assignments.length > 0 || otherTests.length > 0) && filtered.length === 0 && otherTests.length === 0 && (
                 <tr>
-                  <td colSpan={8} className="p-8 text-center text-muted-foreground">
+                  <td colSpan={9} className="p-8 text-center text-muted-foreground">
                     Nothing matches these filters.
                   </td>
                 </tr>
@@ -590,6 +615,13 @@ export default function AssignAssessmentsPanel({
                     {visiblePapers.length
                       ? visiblePapers.map((p) => paperLabel(p)).join(", ")
                       : "—"}
+                  </td>
+                  <td className="p-2.5">
+                    {a.status === "published" ? (
+                      <MarksProgressCell list={visiblePapers.map((p) => p.marksProgress)} single={visiblePapers.length === 1} />
+                    ) : (
+                      <span className="text-xs text-muted-foreground">Publish to enter marks</span>
+                    )}
                   </td>
                   <td className="p-2.5">
                     <Badge variant={a.status === "published" ? "default" : "secondary"} className="text-[10px] capitalize">
@@ -694,6 +726,9 @@ export default function AssignAssessmentsPanel({
                       : "All"}
                   </td>
                   <td className="p-2.5 text-primary">{testSubjectName(t)}</td>
+                  <td className="p-2.5">
+                    <MarksProgressCell list={[t.marksProgress]} single />
+                  </td>
                   <td className="p-2.5">
                     <Badge variant="default" className="text-[10px]">Published</Badge>
                   </td>
@@ -937,7 +972,7 @@ function TestSubjectsDialog({
       : "";
   return (
     <Dialog open={Boolean(assignment)} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-3xl max-h-[90vh] overflow-y-auto">
+      <DialogContent className="sm:max-w-5xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>
             {assignment?.name}
@@ -974,6 +1009,7 @@ function TestSubjectsDialog({
                   <th className="text-left p-2.5 font-medium">Subject</th>
                   <th className="text-left p-2.5 font-medium">Date</th>
                   <th className="text-left p-2.5 font-medium">Marks</th>
+                  <th className="text-left p-2.5 font-medium">Marks entered</th>
                   <th className="text-left p-2.5 font-medium">Syllabus</th>
                   <th className="text-right p-2.5 font-medium">Action</th>
                 </tr>
@@ -984,6 +1020,12 @@ function TestSubjectsDialog({
                     <td className="p-2.5 font-medium">{paperLabel(p)}</td>
                     <td className="p-2.5 whitespace-nowrap">{formatPaperDate(p.examDate)}</td>
                     <td className="p-2.5">{p.totalMarks ?? "—"}</td>
+                    <td className="p-2.5">
+                      <MarksProgressCell list={[p.marksProgress]} single />
+                      {p.marksProgress?.absent ? (
+                        <p className="text-[11px] text-muted-foreground">{p.marksProgress.absent} marked absent</p>
+                      ) : null}
+                    </td>
                     <td className="p-2.5 text-muted-foreground max-w-[240px]">
                       <SyllabusText text={p.syllabus} className="block whitespace-pre-wrap" />
                     </td>

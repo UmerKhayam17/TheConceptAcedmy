@@ -492,6 +492,16 @@ export type AssessmentPlanPaper = {
   examDate?: string;
   syllabus?: string;
   classTestId?: string;
+  /** Marks-entry progress (list endpoint only; null while the paper is not published). */
+  marksProgress?: MarksProgress | null;
+};
+
+/** Students expected for a paper vs how many have marks entered (absent counts as entered). */
+export type MarksProgress = {
+  expected: number;
+  entered: number;
+  absent: number;
+  left: number;
 };
 
 export type AssessmentPlanItem = {
