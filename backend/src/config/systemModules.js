@@ -597,11 +597,10 @@ const SYSTEM_MODULES = [
     panelSlug: 'parent-meetings',
     label: 'Parent Meetings',
     icon: 'UsersRound',
-    description: 'Schedule and manage PTM records',
+    description: 'Parent–teacher meeting bookings: requests, approvals and history',
     order: 66,
     actions: ['view', 'create', 'edit'],
     parentGroup: 'teaching',
-    showInPermissions: false,
   },
   {
     key: 'onlineClasses',

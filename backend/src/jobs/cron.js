@@ -41,6 +41,22 @@ function startCronJobs() {
   startAutoAbsentJob();
 
   startMonthlyFeeJob();
+
+  startAppointmentReminderJob();
+}
+
+/** Every 10 minutes: remind parent + teacher of confirmed meetings starting within the hour. */
+function startAppointmentReminderJob() {
+  if (String(process.env.APPOINTMENT_REMINDERS_ENABLED || 'true').toLowerCase() === 'false') return;
+  // Lazy require keeps the job file loadable even if the service has a startup error.
+  const run = () =>
+    require('../services/appointmentService')
+      .sendDueReminders()
+      .then((n) => {
+        if (n) console.log(`[appointments] sent ${n} meeting reminder(s)`);
+      })
+      .catch((err) => console.error('[appointments] reminder check failed:', err?.message || err));
+  cron.schedule('*/10 * * * *', run, { timezone: DEFAULT_TZ });
 }
 
 /**

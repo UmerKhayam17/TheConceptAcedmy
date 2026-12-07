@@ -16,6 +16,7 @@ import {
   Menu,
   Receipt,
   UserRound,
+  UsersRound,
 } from "lucide-react";
 import { useSidebar } from "@/components/ui/sidebar";
 import { moduleHref } from "@/lib/panelMenus";
@@ -120,7 +121,8 @@ const TILES: {
 const ROWS: {
   label: string;
   hint: string;
-  view: string;
+  view?: string;
+  to?: string;
   Icon: LucideIcon;
   wrap: string;
   icon: string;
@@ -140,6 +142,14 @@ const ROWS: {
     Icon: CalendarRange,
     wrap: "bg-[#FEF3C7]",
     icon: "text-[#B45309]",
+  },
+  {
+    label: "Meet a Teacher",
+    hint: "Book a meeting at the teacher's free time",
+    to: moduleHref(ROLE, "parent-meetings"),
+    Icon: UsersRound,
+    wrap: "bg-[#DBEAFE]",
+    icon: "text-[#0867cc]",
   },
 ];
 
@@ -536,16 +546,13 @@ export default function ParentMobileHome({
         </div>
 
         <section className="mt-4 overflow-hidden rounded-[24px] border border-[#d7e6f5] bg-white shadow-[0_8px_20px_#194a8120]">
-          {ROWS.map((row, index) => (
-            <button
-              key={row.label}
-              type="button"
-              onClick={() => openView(row.view)}
-              className={cn(
-                "flex w-full items-center gap-3.5 px-4 py-4 text-left active:bg-[#F8FAFC]",
-                index > 0 && "border-t border-[#EEF2F6]",
-              )}
-            >
+          {ROWS.map((row, index) => {
+            const rowClass = cn(
+              "flex w-full items-center gap-3.5 px-4 py-4 text-left active:bg-[#F8FAFC]",
+              index > 0 && "border-t border-[#EEF2F6]",
+            );
+            const rowInner = (
+              <>
               <span className={cn("grid h-14 w-14 shrink-0 place-items-center rounded-[16px]", row.wrap)}>
                 <row.Icon className={cn("h-7 w-7", row.icon)} strokeWidth={2} />
               </span>
@@ -556,8 +563,18 @@ export default function ParentMobileHome({
                 </span>
               </span>
               <ChevronRight className="h-5 w-5 shrink-0 text-[#94A3B8]" />
-            </button>
-          ))}
+              </>
+            );
+            return row.to ? (
+              <Link key={row.label} to={row.to} className={rowClass}>
+                {rowInner}
+              </Link>
+            ) : (
+              <button key={row.label} type="button" onClick={() => openView(row.view || "")} className={rowClass}>
+                {rowInner}
+              </button>
+            );
+          })}
         </section>
       </section>
     </div>

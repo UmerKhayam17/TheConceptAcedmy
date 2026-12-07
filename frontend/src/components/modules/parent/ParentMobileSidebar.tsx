@@ -1,6 +1,7 @@
 import { type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import {
+  CalendarClock,
   ChevronRight,
   Facebook,
   LogOut,
@@ -113,6 +114,7 @@ export default function ParentMobileSidebar({
   const photo = user.profileImage ? resolveUploadUrl(user.profileImage) : "";
   const profileHref = moduleHref("parent", "settings");
   const contactHref = moduleHref("parent", "contact");
+  const meetingsHref = moduleHref("parent", "parent-meetings");
 
   return (
     <div className="flex h-full min-h-0 max-h-dvh flex-col overflow-hidden bg-[#F4F6F8]">
@@ -163,6 +165,13 @@ export default function ParentMobileSidebar({
               icon={<User className="h-[18px] w-[18px]" strokeWidth={2} />}
               label="My Profile"
               to={profileHref}
+              onClick={onClose}
+            />
+            <RowDivider />
+            <NavRow
+              icon={<CalendarClock className="h-[18px] w-[18px]" strokeWidth={2} />}
+              label="Meet a Teacher"
+              to={meetingsHref}
               onClick={onClose}
             />
           </MenuCard>

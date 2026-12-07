@@ -16,6 +16,7 @@ import {
   UserPlus,
   ClipboardList,
   CalendarDays,
+  CalendarClock,
   Calendar,
   Award,
   Wallet,
@@ -458,6 +459,13 @@ export const SIDEBAR_NAV: SidebarNavGroup[] = [
         moduleKey: "announcements",
         href: (role) => moduleHref(role, "announcements"),
       },
+      {
+        id: "parent-meetings",
+        label: "Parent Meetings",
+        icon: CalendarClock,
+        moduleKey: "parent-meetings",
+        href: (role) => moduleHref(role, "parent-meetings"),
+      },
     ],
   },
   // Reporting module (Reports + Datasheets) hidden from sidebar for now
@@ -707,13 +715,13 @@ export const TEACHER_SIDEBAR_NAV: SidebarNavGroup[] = [
       //   moduleKey: "behaviour",
       //   href: (role) => moduleHref(role, "behaviour"),
       // },
-      // {
-      //   id: "parent-meetings",
-      //   label: "Parent Meetings",
-      //   icon: Users,
-      //   moduleKey: "parent-meetings",
-      //   href: (role) => moduleHref(role, "parent-meetings"),
-      // },
+      {
+        id: "parent-meetings",
+        label: "Parent Meetings",
+        icon: Users,
+        moduleKey: "parent-meetings",
+        href: (role) => moduleHref(role, "parent-meetings"),
+      },
     ],
   },
   // Coming-soon placeholders — Resources group hidden until modules are built
@@ -906,6 +914,13 @@ export const PARENT_SIDEBAR_NAV: SidebarNavGroup[] = [
         icon: Bell,
         moduleKey: "notifications",
         href: (role) => moduleHref(role, "notifications"),
+      },
+      {
+        id: "parent-meetings",
+        label: "Meet a Teacher",
+        icon: CalendarClock,
+        moduleKey: "parent-meetings",
+        href: (role) => moduleHref(role, "parent-meetings"),
       },
       {
         id: "contact",

@@ -64,6 +64,7 @@ const AiAttendanceModule = lazy(() => import("@/components/modules/AiAttendanceM
 const StaffAttendanceModule = lazy(() => import("@/components/modules/StaffAttendanceModule"));
 const TeacherFeatureModule = lazy(() => import("@/components/modules/TeacherFeatureModule"));
 const NotificationsModule = lazy(() => import("@/components/modules/NotificationsModule"));
+const AppointmentsModule = lazy(() => import("@/components/modules/AppointmentsModule"));
 const SchoolCalendarModule = lazy(() => import("@/components/modules/SchoolCalendarModule"));
 const AcademicCalendarModule = lazy(() => import("@/components/modules/AcademicCalendarModule"));
 const HolidaysCalendarModule = lazy(() => import("@/components/modules/HolidaysCalendarModule"));
@@ -92,7 +93,6 @@ const TEACHER_FEATURE_KEYS = new Set<ModuleKey>([
   "lesson-plans",
   "student-progress",
   "behaviour",
-  "parent-meetings",
   "online-classes",
   "library",
   "leave",
@@ -505,6 +505,7 @@ const Panel = () => {
       case "chat":          return <ChatModule user={session} perm={perm} caps={caps} />;
       case "announcements": return <AnnouncementsModule perm={perm} caps={caps} />;
       case "notifications": return <NotificationsModule />;
+      case "parent-meetings": return <AppointmentsModule />;
       case "school-calendar": return <SchoolCalendarModule />;
       case "academic-calendar": return <AcademicCalendarModule />;
       case "holidays": return <HolidaysCalendarModule caps={caps} />;

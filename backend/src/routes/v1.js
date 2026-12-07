@@ -31,5 +31,6 @@ router.use('/datasheets', datasheetRoutes);
 router.use('/notifications', notificationRoutes);
 router.use('/ai-attendance', require('./aiAttendanceRoutes'));
 router.use('/academic-calendar', require('./academicCalendarRoutes'));
+router.use('/appointments', require('./appointmentRoutes'));
 
 module.exports = router;

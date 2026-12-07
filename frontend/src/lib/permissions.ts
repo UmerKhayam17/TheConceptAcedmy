@@ -526,6 +526,7 @@ export const DEFAULT_PERMISSIONS: Record<Role, Record<ModuleKey, PermLevel>> = {
     "academic-calendar": "view",
     settings: "view",
     contact: "view",
+    "parent-meetings": "view",
   }),
   student: modulePermMatrix({
     dashboard: "view",
@@ -837,6 +838,12 @@ export function resolveModuleCaps(
     return capsFromPermLevel("view");
   }
 
+  // Parent ↔ teacher meeting booking: always on for parents and teachers
+  // (the API authorises each action by role and ownership).
+  if (moduleKey === "parent-meetings" && (role === "parent" || role === "teacher")) {
+    return capsFromPermLevel(role === "teacher" ? "grade" : "view");
+  }
+
   const expanded = expandBackendModulePermissions(backendPerms);
 
   // Secondary admins always use their dynamic matrix (empty = no access).
@@ -982,6 +989,12 @@ export function applyBackendModulePermissions(
   }
   if (role === "parent" && (!next.contact || next.contact === "none")) {
     next.contact = "view";
+  }
+  if (role === "parent" && (!next["parent-meetings"] || next["parent-meetings"] === "none")) {
+    next["parent-meetings"] = "view";
+  }
+  if (role === "teacher" && (!next["parent-meetings"] || next["parent-meetings"] === "none")) {
+    next["parent-meetings"] = "grade";
   }
 
   return next;
