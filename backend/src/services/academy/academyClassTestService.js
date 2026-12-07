@@ -9,7 +9,8 @@ const AcademyClass = require('../../models/academy/AcademyClass');
 const AcademySection = require('../../models/academy/AcademySection');
 const assessmentService = require('./academyAssessmentService');
 const { buildSeriesPlan } = require('./classTestSeries');
-const { hasAnySubjectEnrollment, isEnrolledInSubject } = require('./studentEnrollment');
+const { isEnrolledInSubject } = require('./studentEnrollment');
+const { sortStudentsByRollAsc } = require('../../utils/academyStudentSort');
 const {
   isTeacherRole,
   getTeacherScopeCombos,
@@ -48,6 +49,7 @@ async function populateTestQuery(query) {
   return query
     .populate('classId', 'className')
     .populate('sectionId', 'sectionName')
+    .populate('disciplineId', 'name code')
     .populate('subjectId', 'subjectName subjectCode')
     .populate('teacherId', 'name email')
     .populate('createdBy', 'name email')
@@ -132,9 +134,10 @@ async function listClassTests({ classId, seriesId, sessionId } = {}, actor) {
     Object.assign(q, scopeFilter);
   }
 
-  return populateTestQuery(
+  const tests = await populateTestQuery(
     AcademyClassTest.find(q).sort({ examDate: -1, seriesId: -1, occurrenceIndex: 1, createdAt: -1 })
   );
+  return require('../exam/marksProgressService').attachClassTestProgress(tests);
 }
 
 async function getClassTestById(id, actor, sessionId) {
@@ -150,22 +153,23 @@ async function getClassTestMarksEntry(testId, actor, sessionId) {
   const test = await getClassTestById(testId, actor, sessionId);
   const classId = test.classId?._id || test.classId;
   const sectionId = test.sectionId?._id || test.sectionId;
-
-  const subjectId = String(test.subjectId?._id || test.subjectId);
+  const disciplineId = test.disciplineId?._id || test.disciplineId;
 
   const studentQ = { classId, status: 'active' };
   if (sectionId) studentQ.sectionId = sectionId;
+  if (disciplineId) studentQ.disciplineId = disciplineId;
 
-  const students = await AcademyStudent.find(studentQ)
+  const subjectId = test.subjectId?._id || test.subjectId;
+  // Award list / marks: only students enrolled in this subject (full package or selectedSubjects)
+  const studentsRaw = await AcademyStudent.find(studentQ)
     .select(
-      'studentId studentName fatherName rollNumber sectionId isFullPackage selectedSubjects'
+      'studentId studentName fatherName rollNumber phone contactPhoneRes sectionId isFullPackage selectedSubjects disciplineId'
     )
     .populate('sectionId', 'sectionName')
-    .sort({ studentName: 1 })
+    .populate('disciplineId', 'name code')
     .lean();
-
-  const enrolledStudents = students.filter(
-    (s) => hasAnySubjectEnrollment(s) && isEnrolledInSubject(s, subjectId)
+  const students = sortStudentsByRollAsc(
+    subjectId ? studentsRaw.filter((s) => isEnrolledInSubject(s, subjectId)) : studentsRaw
   );
 
   const assessments = await AcademyAssessment.find({ classTestId: testId })
@@ -188,17 +192,27 @@ async function getClassTestMarksEntry(testId, actor, sessionId) {
   return {
     test,
     series: seriesSiblings,
-    students: enrolledStudents.map((student) => ({
+    students: students.map((student) => ({
       student: {
         _id: student._id,
         studentId: student.studentId,
         studentName: student.studentName,
         fatherName: student.fatherName,
         rollNumber: student.rollNumber,
+        phone: student.phone || '',
+        contactPhoneRes: student.contactPhoneRes || '',
         sectionName:
           typeof student.sectionId === 'object' && student.sectionId
             ? student.sectionId.sectionName
             : undefined,
+        disciplineName:
+          typeof student.disciplineId === 'object' && student.disciplineId
+            ? student.disciplineId.name
+            : undefined,
+        disciplineId:
+          typeof student.disciplineId === 'object' && student.disciplineId
+            ? student.disciplineId._id
+            : student.disciplineId || undefined,
       },
       assessment: byStudent[String(student._id)] || null,
     })),
@@ -219,13 +233,21 @@ async function saveClassTestMarks(testId, entries, userId, actor, sessionId) {
 
   const classId = String(test.classId);
   const sectionId = test.sectionId ? String(test.sectionId) : '';
+  const disciplineId = test.disciplineId ? String(test.disciplineId) : '';
   const saved = [];
 
   for (const row of entries) {
-    if (row.obtainedMarks === '' || row.obtainedMarks == null) continue;
-    const obtained = Number(row.obtainedMarks);
-    if (Number.isNaN(obtained) || obtained < 0) continue;
-    if (obtained > test.totalMarks) {
+    if (row.obtainedMarks === '' || row.obtainedMarks == null) {
+      if (!row.isAbsent) continue;
+    }
+    const rawObtained = Number(row.obtainedMarks);
+    const isAbsent =
+      Boolean(row.isAbsent) ||
+      rawObtained === -1 ||
+      /absent/i.test(String(row.remarks || ''));
+    const obtained = isAbsent ? 0 : rawObtained;
+    if (!isAbsent && (Number.isNaN(obtained) || obtained < 0)) continue;
+    if (!isAbsent && obtained > test.totalMarks) {
       throw new ApiError(400, `Obtained marks cannot exceed ${test.totalMarks}`);
     }
 
@@ -236,11 +258,10 @@ async function saveClassTestMarks(testId, entries, userId, actor, sessionId) {
     if (sectionId && String(student.sectionId || '') !== sectionId) {
       throw new ApiError(400, 'Invalid student for this section');
     }
-    const testSubjectId = String(test.subjectId);
-    if (!hasAnySubjectEnrollment(student) || !isEnrolledInSubject(student, testSubjectId)) {
-      throw new ApiError(400, `${student.studentName} is not enrolled in this test subject`);
+    if (disciplineId && String(student.disciplineId || '') !== disciplineId) {
+      throw new ApiError(400, 'Invalid student for this discipline');
     }
-
+    const remarksRaw = String(row.remarks || '').trim();
     const payload = {
       classTestId: testId,
       subjectId: test.subjectId,
@@ -249,7 +270,12 @@ async function saveClassTestMarks(testId, entries, userId, actor, sessionId) {
       examDate: test.examDate,
       totalMarks: test.totalMarks,
       obtainedMarks: obtained,
-      remarks: row.remarks || '',
+      isAbsent,
+      remarks: isAbsent
+        ? remarksRaw && !/absent/i.test(remarksRaw)
+          ? remarksRaw
+          : remarksRaw || 'Absent'
+        : remarksRaw,
       testPaperImage: row.testPaperImage || '',
     };
 
@@ -289,9 +315,8 @@ async function uploadStudentTestPaper(testId, studentId, file, actor, sessionId)
   if (test.sectionId && String(student.sectionId || '') !== String(test.sectionId)) {
     throw new ApiError(400, 'Student not in this test section');
   }
-  const testSubjectId = String(test.subjectId);
-  if (!hasAnySubjectEnrollment(student) || !isEnrolledInSubject(student, testSubjectId)) {
-    throw new ApiError(400, 'Student is not enrolled in this test subject');
+  if (test.disciplineId && String(student.disciplineId || '') !== String(test.disciplineId)) {
+    throw new ApiError(400, 'Student not in this test discipline');
   }
   const url = saveTestPaperFile(testId, studentId, file);
   const existing = await AcademyAssessment.findOne({ classTestId: testId, studentId });

@@ -1,6 +1,15 @@
 const { Router } = require('express');
 const { protect } = require('../middleware/auth');
-const { requirePermission, requireAnyPermission, requireFeeReadAccess } = require('../middleware/permissions');
+const {
+  requirePermission,
+  requireAnyPermission,
+  requireFeeReadAccess,
+  requireModulePermission,
+  hasLegacyOrModulePermission,
+} = require('../middleware/permissions');
+const { hasModulePermission } = require('../modules');
+const { isSystemAdmin } = require('../utils/systemAdmin');
+const ApiError = require('../utils/ApiError');
 const { validate } = require('../middleware/validate');
 const schemas = require('../validators/academySchemas');
 
@@ -12,6 +21,8 @@ const studentCtrl = require('../controllers/academy/academyStudentController');
 const feeCtrl = require('../controllers/academy/academyFeeController');
 const salaryCtrl = require('../controllers/academy/academySalaryController');
 const expenseCtrl = require('../controllers/academy/academyExpenseController');
+const advanceCtrl = require('../controllers/academy/academyStaffAdvanceController');
+const concessionCategoryCtrl = require('../controllers/academy/academyConcessionCategoryController');
 const attendanceCtrl = require('../controllers/academy/academyAttendanceController');
 const assessmentCtrl = require('../controllers/academy/academyAssessmentController');
 const classTestCtrl = require('../controllers/academy/academyClassTestController');
@@ -33,6 +44,15 @@ function normalizeFeePayBody(req, _res, next) {
       req.body.feeRecordIds = trimmed ? [trimmed] : [];
     }
   }
+  const rawAdjustments = req.body?.adjustments;
+  if (typeof rawAdjustments === 'string') {
+    try {
+      const parsed = JSON.parse(rawAdjustments || '[]');
+      req.body.adjustments = Array.isArray(parsed) ? parsed : [];
+    } catch {
+      req.body.adjustments = [];
+    }
+  }
   next();
 }
 
@@ -48,6 +68,42 @@ router.get(
     'manage_users'
   ),
   dashboardCtrl.overview
+);
+
+router.get(
+  '/dashboard/finance',
+  requireAnyPermission(
+    'view_academy_fee_reports',
+    'manage_academy_fees',
+    'view_attendance',
+    'manage_users'
+  ),
+  dashboardCtrl.finance
+);
+
+router.get(
+  '/finance/balance-sheet.pdf',
+  requireAnyPermission('view_academy_fee_reports', 'manage_academy_fees'),
+  dashboardCtrl.balanceSheetPdf
+);
+
+router.get(
+  '/finance/balance-sheet',
+  requireAnyPermission('view_academy_fee_reports', 'manage_academy_fees'),
+  dashboardCtrl.balanceSheet
+);
+
+router.get(
+  '/finance/opening-balance',
+  requireAnyPermission('view_academy_fee_reports', 'manage_academy_fees'),
+  dashboardCtrl.openingBalance
+);
+
+router.put(
+  '/finance/opening-balance',
+  requireAnyPermission('manage_academy_fees'),
+  validate(schemas.openingBalanceBody),
+  dashboardCtrl.saveOpeningBalance
 );
 
 // Classes
@@ -144,6 +200,11 @@ router.post(
   '/classes/:classId/subjects/defaults',
   requirePermission('manage_academy_subjects'),
   subjectCtrl.createDefaults
+);
+router.post(
+  '/classes/:classId/subjects/apply-salary-weights',
+  requirePermission('manage_academy_subjects'),
+  subjectCtrl.applySalaryWeights
 );
 router.get(
   '/classes/:classId/enrollment-subjects',
@@ -326,6 +387,16 @@ router.get(
   requireAnyPermission('view_academy_students', 'enter_exam_marks', 'view_results'),
   classTestCtrl.getEntry
 );
+router.get(
+  '/class-tests/:id/award-list.pdf',
+  requireAnyPermission('view_academy_students', 'enter_exam_marks', 'view_results'),
+  classTestCtrl.awardListPdf
+);
+router.get(
+  '/class-tests/:id/marks-report.pdf',
+  requireAnyPermission('view_academy_students', 'enter_exam_marks', 'view_results'),
+  classTestCtrl.marksReportPdf
+);
 router.post(
   '/class-tests/:id/students/:studentId/test-paper',
   requireAnyPermission('enter_exam_marks', 'manage_academy_students'),
@@ -397,6 +468,12 @@ router.post(
   studentCtrl.assignSection
 );
 router.post(
+  '/students/:id/change-section',
+  requirePermission('manage_academy_students'),
+  validate(schemas.academyChangeSection),
+  studentCtrl.changeSection
+);
+router.post(
   '/students/:id/photo',
   requirePermission('manage_academy_students'),
   uploadImage.single('photo'),
@@ -437,6 +514,30 @@ router.get(
   feeCtrl.defaulters
 );
 router.get(
+  '/fees/paid/export',
+  requireAnyPermission('view_academy_fee_reports', 'manage_academy_fees'),
+  validate(schemas.feePaidExportQuery),
+  feeCtrl.exportPaidFees
+);
+router.get(
+  '/fees/paid/export-report',
+  requireAnyPermission('view_academy_fee_reports', 'manage_academy_fees'),
+  validate(schemas.feePaidExportQuery),
+  feeCtrl.exportPaidFeesReport
+);
+router.get(
+  '/fees/class-accounts/export-report',
+  requireAnyPermission('view_academy_fee_reports', 'manage_academy_fees'),
+  validate(schemas.feeClassAccountsExportQuery, 'query'),
+  feeCtrl.exportClassAccountsReport
+);
+router.get(
+  '/fees/class-collection/export-report',
+  requireAnyPermission('view_academy_fee_reports', 'manage_academy_fees'),
+  validate(schemas.feeClassCollectionExportQuery, 'query'),
+  feeCtrl.exportClassCollectionReport
+);
+router.get(
   '/fees',
   requireFeeReadAccess(),
   feeCtrl.list
@@ -453,10 +554,22 @@ router.post(
   validate(schemas.academyFeeStationery),
   feeCtrl.addStationery
 );
+router.post(
+  '/fees/resync-charges',
+  requirePermission('manage_academy_fees'),
+  validate(schemas.academyFeeResyncCharges),
+  feeCtrl.resyncCharges
+);
 router.get(
   '/fees/challan/:studentId',
   requireFeeReadAccess(),
   feeCtrl.challan
+);
+router.post(
+  '/fees/apply-charges',
+  requirePermission('manage_academy_fees'),
+  validate(schemas.academyFeeApplyCharges),
+  feeCtrl.applyCharges
 );
 router.get(
   '/fees/:id/receipt',
@@ -477,6 +590,43 @@ router.patch(
   validate(schemas.academyFeePay),
   feeCtrl.pay
 );
+router.post(
+  '/fees/:id/reverse',
+  requirePermission('manage_academy_fees'),
+  validate(schemas.academyFeeReverse),
+  feeCtrl.reverse
+);
+router.post(
+  '/fees/:id/waive',
+  requirePermission('manage_academy_fees'),
+  validate(schemas.academyFeeWaive),
+  feeCtrl.waive
+);
+router.post(
+  '/fees/:id/unwaive',
+  requirePermission('manage_academy_fees'),
+  validate(schemas.academyFeeUnwaive),
+  feeCtrl.unwaive
+);
+router.post(
+  '/fees/:id/refund',
+  requirePermission('manage_academy_fees'),
+  validate(schemas.academyFeeReverse),
+  feeCtrl.refund
+);
+router.post(
+  '/fees/:id/transfer',
+  requirePermission('manage_academy_fees'),
+  validate(schemas.academyFeeTransfer),
+  feeCtrl.transfer
+);
+router.patch(
+  '/fees/:id',
+  requirePermission('manage_academy_fees'),
+  uploadPaymentSlip.single('slip'),
+  validate(schemas.academyFeePatch),
+  feeCtrl.update
+);
 router.get(
   '/fees/student/:studentId',
   requireFeeReadAccess(),
@@ -494,11 +644,49 @@ router.get(
   requireAnyPermission('view_academy_salaries', 'manage_academy_salaries'),
   salaryCtrl.list
 );
+router.get(
+  '/salaries/export-report',
+  requireAnyPermission('view_academy_salaries', 'manage_academy_salaries'),
+  salaryCtrl.exportReport
+);
+router.get(
+  '/salaries/export-slips',
+  requireAnyPermission('view_academy_salaries', 'manage_academy_salaries'),
+  salaryCtrl.exportSlips
+);
+router.get(
+  '/salaries/:id',
+  requireAnyPermission('view_academy_salaries', 'manage_academy_salaries'),
+  salaryCtrl.getOne
+);
+router.get(
+  '/salaries/:id/slip',
+  requireAnyPermission('view_academy_salaries', 'manage_academy_salaries'),
+  salaryCtrl.exportSlip
+);
 router.post(
   '/salaries/generate',
   requirePermission('manage_academy_salaries'),
   validate(schemas.academySalaryGenerate),
   salaryCtrl.generate
+);
+router.post(
+  '/salaries/recalculate',
+  requirePermission('manage_academy_salaries'),
+  validate(schemas.academySalaryGenerate),
+  salaryCtrl.recalculate
+);
+router.patch(
+  '/salaries/:id/amount',
+  requirePermission('manage_academy_salaries'),
+  validate(schemas.academySalaryAmount),
+  salaryCtrl.updateAmount
+);
+router.post(
+  '/salaries/pay-bulk',
+  requirePermission('manage_academy_salaries'),
+  validate(schemas.academySalaryPayBulk),
+  salaryCtrl.payBulk
 );
 router.patch(
   '/salaries/:id/pay',
@@ -506,12 +694,135 @@ router.patch(
   validate(schemas.academySalaryPay),
   salaryCtrl.pay
 );
+router.patch(
+  '/salaries/:id/deduction',
+  requirePermission('manage_academy_salaries'),
+  validate(schemas.academySalaryDeduction),
+  advanceCtrl.setVoucherDeduction
+);
+
+// Staff advances & loans (recovered from salary vouchers)
+router.get(
+  '/staff-advances/summary',
+  requireModulePermission('staffAdvance', ['view', 'create', 'edit', 'delete', 'record']),
+  advanceCtrl.summary
+);
+router.get(
+  '/staff-advances',
+  requireModulePermission('staffAdvance', ['view', 'create', 'edit', 'delete', 'record']),
+  advanceCtrl.list
+);
+router.get(
+  '/staff-advances/export-report',
+  requireModulePermission('staffAdvance', ['view', 'create', 'edit', 'delete', 'record']),
+  advanceCtrl.exportReport
+);
+router.get(
+  '/staff-advances/:id',
+  requireModulePermission('staffAdvance', ['view', 'create', 'edit', 'delete', 'record']),
+  advanceCtrl.getOne
+);
+router.post(
+  '/staff-advances',
+  requireModulePermission('staffAdvance', 'create'),
+  validate(schemas.staffAdvanceCreate),
+  advanceCtrl.create
+);
+router.patch(
+  '/staff-advances/:id',
+  requireModulePermission('staffAdvance', 'edit'),
+  validate(schemas.staffAdvancePatch),
+  advanceCtrl.update
+);
+router.post(
+  '/staff-advances/:id/repay',
+  requireModulePermission('staffAdvance', 'record'),
+  validate(schemas.staffAdvanceRepay),
+  advanceCtrl.repay
+);
+router.post(
+  '/staff-advances/:id/cancel',
+  requireModulePermission('staffAdvance', 'delete'),
+  advanceCtrl.cancel
+);
+
+function canReadExpenseCategories(req, res, next) {
+  if (isSystemAdmin(req.user)) return next();
+  if (hasModulePermission(req.user, 'expenseCategories', 'view')) return next();
+  if (hasModulePermission(req.user, 'academyExpense', 'view')) return next();
+  if (hasLegacyOrModulePermission(req.user, 'view_academy_expenses')) return next();
+  if (hasLegacyOrModulePermission(req.user, 'manage_academy_expenses')) return next();
+  return next(new ApiError(403, 'You do not have permission for this action'));
+}
+
+// Expense categories (configured in Academic Setup, used by Academy Expenses)
+router.get('/expense-categories', canReadExpenseCategories, expenseCtrl.listCategories);
+router.post(
+  '/expense-categories/seed',
+  requireModulePermission('expenseCategories', 'create'),
+  expenseCtrl.seedCategories
+);
+router.post(
+  '/expense-categories',
+  requireModulePermission('expenseCategories', 'create'),
+  validate(schemas.expenseCategoryBody),
+  expenseCtrl.createCategory
+);
+router.patch(
+  '/expense-categories/:id',
+  requireModulePermission('expenseCategories', 'edit'),
+  validate(schemas.expenseCategoryPatch),
+  expenseCtrl.updateCategory
+);
+router.delete(
+  '/expense-categories/:id',
+  requireModulePermission('expenseCategories', 'delete'),
+  expenseCtrl.removeCategory
+);
+
+function canReadConcessionCategories(req, res, next) {
+  if (isSystemAdmin(req.user)) return next();
+  if (hasModulePermission(req.user, 'concessionCategories', 'view')) return next();
+  if (hasLegacyOrModulePermission(req.user, 'manage_academy_fees')) return next();
+  if (hasLegacyOrModulePermission(req.user, 'view_academy_fee_reports')) return next();
+  return next(new ApiError(403, 'You do not have permission for this action'));
+}
+
+// Concession discount categories (Academic Setup — fee concession types + %)
+router.get('/concession-categories', canReadConcessionCategories, concessionCategoryCtrl.listCategories);
+router.post(
+  '/concession-categories/seed',
+  requireModulePermission('concessionCategories', 'create'),
+  concessionCategoryCtrl.seedCategories
+);
+router.post(
+  '/concession-categories',
+  requireModulePermission('concessionCategories', 'create'),
+  validate(schemas.concessionCategoryBody),
+  concessionCategoryCtrl.createCategory
+);
+router.patch(
+  '/concession-categories/:id',
+  requireModulePermission('concessionCategories', 'edit'),
+  validate(schemas.concessionCategoryPatch),
+  concessionCategoryCtrl.updateCategory
+);
+router.delete(
+  '/concession-categories/:id',
+  requireModulePermission('concessionCategories', 'delete'),
+  concessionCategoryCtrl.removeCategory
+);
 
 // Academy expenses
 router.get(
   '/expenses/summary',
   requireAnyPermission('view_academy_expenses', 'manage_academy_expenses'),
   expenseCtrl.summary
+);
+router.get(
+  '/expenses/export-report',
+  requireAnyPermission('view_academy_expenses', 'manage_academy_expenses'),
+  expenseCtrl.exportReport
 );
 router.get(
   '/expenses',
@@ -543,9 +854,19 @@ router.get(
   attendanceCtrl.summary
 );
 router.get(
+  '/attendance/student/:studentId',
+  requirePermission('view_attendance'),
+  attendanceCtrl.studentMonth
+);
+router.get(
   '/attendance/export',
   requireAnyPermission('view_attendance', 'mark_attendance'),
   attendanceCtrl.exportAttendance
+);
+router.get(
+  '/attendance/absent',
+  requireAnyPermission('view_attendance', 'mark_attendance'),
+  attendanceCtrl.listAbsent
 );
 router.get(
   '/attendance',
@@ -557,6 +878,12 @@ router.post(
   requirePermission('mark_attendance'),
   validate(schemas.academyAttendanceMark),
   attendanceCtrl.mark
+);
+router.post(
+  '/attendance/confirm-absent-notify',
+  requirePermission('mark_attendance'),
+  validate(schemas.academyAttendanceConfirmAbsent),
+  attendanceCtrl.confirmAbsentNotify
 );
 
 module.exports = router;

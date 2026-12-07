@@ -5,13 +5,21 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Plus, Pencil, Trash2 } from "lucide-react";
+import { DoorOpen, Plus, Pencil, Trash2 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import type { ModuleActionCaps } from "@/lib/permissions";
 import { fetchClasses, classDisplayName } from "@/lib/configApi";
 import { createRoom, deleteRoom, fetchRooms, updateRoom, type Room } from "@/lib/timetableApi";
+import FilterToolbar, { FilterToolbarActions } from "@/components/modules/FilterToolbar";
 import PanelSearchBar from "@/components/modules/PanelSearchBar";
 import { usePanelListSearch } from "@/hooks/usePanelListSearch";
+
+const ROOM_TYPES = [
+  { value: "classroom", label: "Classroom" },
+  { value: "lab", label: "Lab" },
+  { value: "hall", label: "Hall" },
+  { value: "computer", label: "Computer Lab" },
+] as const;
 
 const QK = (sid: string) => ["timetable-rooms", sid] as const;
 
@@ -30,6 +38,7 @@ export default function RoomsTab({ sessionId, caps }: { sessionId: string; caps:
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
   const [edit, setEdit] = useState<Room | null>(null);
+  const [typeFilter, setTypeFilter] = useState("");
   const [form, setForm] = useState({
     name: "",
     code: "",
@@ -57,7 +66,9 @@ export default function RoomsTab({ sessionId, caps }: { sessionId: string; caps:
       .filter(Boolean),
   );
 
-  const { search, setSearch, filtered: roomsFiltered } = usePanelListSearch(rooms, (r) => [
+  const roomsByType = typeFilter ? rooms.filter((r) => r.type === typeFilter) : rooms;
+
+  const { search, setSearch, filtered: roomsFiltered } = usePanelListSearch(roomsByType, (r) => [
     r.code,
     r.name,
     r.type,
@@ -99,25 +110,72 @@ export default function RoomsTab({ sessionId, caps }: { sessionId: string; caps:
   }
 
   return (
-    <div className="px-4 sm:px-6 lg:px-8 py-6 space-y-4">
-      <p className="text-sm text-muted-foreground">
-        Assign each room to at most one class. A class can only use its own room on the timetable.
-      </p>
-      <div className="flex flex-wrap items-center gap-2 justify-between">
-        <PanelSearchBar value={search} onChange={setSearch} placeholder="Search code, name, class…" className="max-w-md" />
-        {caps.canCreate && (
-          <Button
-            className="gap-2 shrink-0"
-            onClick={() => {
-              setEdit(null);
-              setForm({ name: "", code: "", capacity: 35, type: "classroom", assignedClass: "" });
-              setOpen(true);
-            }}
-          >
-            <Plus className="h-4 w-4" /> Add room
-          </Button>
-        )}
+    <div className="min-h-full bg-slate-50 px-4 sm:px-6 lg:px-8 py-6 space-y-4">
+      <div className="rounded-xl border-0 bg-white px-4 py-3 sm:px-5 sm:py-3.5 shadow-sm ring-1 ring-black/[0.04]">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex min-w-0 items-center gap-3">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary">
+              <DoorOpen className="h-5 w-5 text-primary-foreground" strokeWidth={2.25} />
+            </span>
+            <div className="min-w-0">
+              <h2 className="text-lg sm:text-xl font-bold tracking-tight text-[#1a2b4b] leading-tight">
+                Rooms
+              </h2>
+              <p className="mt-0.5 text-xs sm:text-sm leading-snug text-slate-500 max-w-xl">
+                Assign each room to at most one class. A class can only use its own room on the timetable.
+              </p>
+            </div>
+          </div>
+          <div className="shrink-0 rounded-lg bg-primary/10 px-3 py-2 max-w-[15rem]">
+            <p className="text-xs sm:text-sm italic leading-snug text-[#1a2b4b]/80">
+              <span className="mr-1 text-primary not-italic font-serif text-base leading-none">
+                &ldquo;
+              </span>
+              A great school builds great futures.
+              <span className="ml-0.5 text-primary not-italic font-serif text-base leading-none">
+                &rdquo;
+              </span>
+            </p>
+          </div>
+        </div>
       </div>
+      <Card className="p-3 sm:p-4 shadow-sm border-border/80">
+        <FilterToolbar>
+          <select
+            className="h-10 rounded-md border border-input bg-background px-3 text-sm w-[10rem] shrink-0"
+            value={typeFilter}
+            onChange={(e) => setTypeFilter(e.target.value)}
+            aria-label="Room type filter"
+          >
+            <option value="">All Types</option>
+            {ROOM_TYPES.map((type) => (
+              <option key={type.value} value={type.value}>
+                {type.label}
+              </option>
+            ))}
+          </select>
+          <PanelSearchBar
+            value={search}
+            onChange={setSearch}
+            placeholder="Search code, name, class…"
+            className="min-w-[12rem] flex-1 max-w-md"
+          />
+          {caps.canCreate && (
+            <FilterToolbarActions>
+              <Button
+                className="h-10 gap-2"
+                onClick={() => {
+                  setEdit(null);
+                  setForm({ name: "", code: "", capacity: 35, type: "classroom", assignedClass: "" });
+                  setOpen(true);
+                }}
+              >
+                <Plus className="h-4 w-4" /> Add room
+              </Button>
+            </FilterToolbarActions>
+          )}
+        </FilterToolbar>
+      </Card>
       <Card className="overflow-hidden">
         <table className="w-full text-sm">
           <thead className="bg-muted/50 border-b">
@@ -141,7 +199,7 @@ export default function RoomsTab({ sessionId, caps }: { sessionId: string; caps:
             {!isLoading && roomsFiltered.length === 0 && (
               <tr>
                 <td colSpan={6} className="p-6 text-center text-muted-foreground">
-                  {rooms.length === 0 ? "No rooms" : "No rooms match your search."}
+                  {rooms.length === 0 ? "No rooms" : "No rooms match your filters."}
                 </td>
               </tr>
             )}
@@ -214,10 +272,11 @@ export default function RoomsTab({ sessionId, caps }: { sessionId: string; caps:
                 value={form.type}
                 onChange={(e) => setForm((f) => ({ ...f, type: e.target.value }))}
               >
-                <option value="classroom">Classroom</option>
-                <option value="lab">Lab</option>
-                <option value="hall">Hall</option>
-                <option value="computer">Computer lab</option>
+                {ROOM_TYPES.map((type) => (
+                  <option key={type.value} value={type.value}>
+                    {type.label}
+                  </option>
+                ))}
               </select>
             </div>
             <div>
@@ -227,7 +286,7 @@ export default function RoomsTab({ sessionId, caps }: { sessionId: string; caps:
                 value={form.assignedClass}
                 onChange={(e) => setForm((f) => ({ ...f, assignedClass: e.target.value }))}
               >
-                <option value="">Not assigned</option>
+                <option value="">Not Assigned</option>
                 {classes.map((c) => {
                   const taken = assignedClassIds.has(c._id) && form.assignedClass !== c._id;
                   return (

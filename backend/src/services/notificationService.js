@@ -56,7 +56,7 @@ async function sendEmail(to, subject, text) {
     // Prefer nodemailer when installed; otherwise skip silently
     let nodemailer;
     try {
-      // eslint-disable-next-line global-require, import/no-extraneous-dependencies
+      // eslint-disable-next-line global-require
       nodemailer = require('nodemailer');
     } catch {
       return { sent: false, channel: 'email', reason: 'nodemailer not installed' };
@@ -72,32 +72,6 @@ async function sendEmail(to, subject, text) {
     return { sent: true, channel: 'email' };
   } catch (err) {
     return { sent: false, channel: 'email', reason: err.message };
-  }
-}
-
-async function sendFcm(fcmToken, title, body) {
-  if (!fcmToken) {
-    return { sent: false, channel: 'fcm', reason: 'No FCM token' };
-  }
-  const saPath = process.env.FIREBASE_SERVICE_ACCOUNT_PATH;
-  if (!saPath) {
-    return { sent: false, channel: 'fcm', reason: 'FIREBASE_SERVICE_ACCOUNT_PATH not set' };
-  }
-  try {
-    // eslint-disable-next-line global-require, import/no-extraneous-dependencies
-    const admin = require('firebase-admin');
-    if (!admin.apps.length) {
-      // eslint-disable-next-line import/no-dynamic-require, global-require
-      const serviceAccount = require(require('path').resolve(saPath));
-      admin.initializeApp({ credential: admin.credential.cert(serviceAccount) });
-    }
-    await admin.messaging().send({
-      token: fcmToken,
-      notification: { title, body },
-    });
-    return { sent: true, channel: 'fcm' };
-  } catch (err) {
-    return { sent: false, channel: 'fcm', reason: err.message };
   }
 }
 
@@ -131,7 +105,6 @@ async function sendAttendanceAbsentNotification({
     if (parent) {
       results.push(await sendSms(parent.phone, `${title}: ${body}`));
       results.push(await sendEmail(parent.email, title, body));
-      results.push(await sendFcm(parent.fcmToken, title, body));
     }
   } else {
     results.push({ sent: false, channel: 'in_app', reason: 'No parentUserId' });
@@ -161,7 +134,6 @@ async function sendGenericPush(userId, title, body) {
     if (user) {
       results.push(await sendSms(user.phone, `${title}: ${body}`));
       results.push(await sendEmail(user.email, title, body));
-      results.push(await sendFcm(user.fcmToken, title, body));
     }
   }
   if (process.env.NODE_ENV !== 'production') {

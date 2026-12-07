@@ -39,6 +39,12 @@ router.delete('/setup/period-templates/:id', canManage, setup.deletePeriodTempla
 
 // ─── Setup: Teacher profiles ────────────────────────────────────
 router.get('/setup/teacher-profiles', canView, setup.listTeacherProfiles);
+router.post(
+  '/setup/teacher-profiles/sync-all',
+  canManage,
+  validate(schemas.teacherProfileSyncAllBody),
+  setup.syncAllTeacherProfiles
+);
 router.get('/setup/teacher-profiles/:id', canView, setup.getTeacherProfile);
 router.post(
   '/setup/teacher-profiles',
@@ -124,6 +130,56 @@ router.patch(
   tt.moveSlot
 );
 router.delete('/slots/:slotId', canManage, tt.deleteSlot);
+router.post(
+  '/versions/:versionId/clear-slots',
+  canManage,
+  validate(schemas.clearVersionSlotsBody),
+  tt.clearVersionSlots
+);
+
+// ─── Auto Generate All Timetables (scheduler → draft slots) ─────
+router.post(
+  '/generate',
+  canManage,
+  validate(schemas.autoGenerateAllBody),
+  tt.autoGenerateAll
+);
+
+// ─── Section Dashboard (all classes incl. 1st/2nd Year) ─────────
+router.get(
+  '/section-dashboard',
+  canView,
+  validate(schemas.sectionDashboardQuery, 'query'),
+  tt.getSectionDashboard
+);
+
+// ─── Class board (sections × periods) ───────────────────────────
+router.get('/class-board', canView, validate(schemas.classBoardQuery, 'query'), tt.getClassBoard);
+router.post(
+  '/class-board/shared-lesson',
+  canManage,
+  validate(schemas.sharedLessonBody),
+  tt.upsertSharedLesson
+);
+router.delete('/class-board/combined/:combinedGroupId', canManage, tt.deleteCombinedGroup);
+router.post(
+  '/class-board/clear',
+  canManage,
+  validate(schemas.clearClassBoardBody),
+  tt.clearClassBoard
+);
+router.post(
+  '/class-board/publish',
+  canPublish,
+  validate(schemas.publishClassDraftsBody),
+  tt.publishClassDrafts
+);
+router.post(
+  '/class-board/move',
+  canManage,
+  validate(schemas.classBoardMoveBody),
+  tt.moveClassBoardLesson
+);
 
 // ─── Role-based views ───────────────────────────────────────────
 router.get(

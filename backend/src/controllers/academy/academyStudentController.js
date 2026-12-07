@@ -1,7 +1,7 @@
 const catchAsync = require('../../utils/catchAsync');
 const ApiError = require('../../utils/ApiError');
-const AcademyStudent = require('../../models/academy/AcademyStudent');
 const AcademyClass = require('../../models/academy/AcademyClass');
+const AcademySection = require('../../models/academy/AcademySection');
 const Session = require('../../models/Session');
 const studentService = require('../../services/academy/academyStudentService');
 const recordService = require('../../services/academy/academyStudentRecordService');
@@ -9,6 +9,7 @@ const feeStructureService = require('../../services/academy/academyFeeStructureS
 const {
   renderStudentsExcel,
   renderStudentsPdf,
+  normalizeReportType,
 } = require('../../services/academy/academyStudentExportService');
 const rt = require('../../services/realtime/academyRealtime');
 const {
@@ -19,21 +20,12 @@ const {
   sanitizeStudentForTeacher,
   sanitizeStudentRecordForTeacher,
 } = require('../../services/academy/teacherTestScope');
-
-async function assertParentOwnsStudent(req, studentId) {
-  const roleName = req.user?.roleDoc?.name || req.user?.role?.name || req.user?.role;
-  if (String(roleName) !== 'parent') return;
-
-  const student = await AcademyStudent.findById(studentId).select('guardianEmail');
-  if (!student) throw new ApiError(404, 'Student not found');
-
-  const guardianEmail = String(student.guardianEmail || '').trim().toLowerCase();
-  const userEmail = String(req.user?.email || '').trim().toLowerCase();
-
-  if (!guardianEmail || guardianEmail !== userEmail) {
-    throw new ApiError(403, 'Access denied');
-  }
-}
+const {
+  roleNameOf,
+  linkedStudentIdsForParent,
+  assertParentOwnsStudent,
+  assertNotParent,
+} = require('../../utils/parentScope');
 
 const register = catchAsync(async (req, res) => {
   const data = await studentService.registerStudent(req.body, req.user._id);
@@ -71,6 +63,17 @@ const assignSection = catchAsync(async (req, res) => {
   res.json({ success: true, data: result.student, credentials: result.credentials });
 });
 
+const changeSection = catchAsync(async (req, res) => {
+  const result = await studentService.changeStudentSection(req.params.id, req.body);
+  rt.studentUpdated(result.student);
+  res.json({
+    success: true, data: result.student, meta: {
+      previousSectionId: result.previousSectionId,
+      newSectionId: result.newSectionId,
+    }
+  });
+});
+
 const registerDirect = catchAsync(async (req, res) => {
   const result = await studentService.registerDirectStudent(req.body, req.user._id);
   rt.studentActivated(result.student);
@@ -80,6 +83,11 @@ const registerDirect = catchAsync(async (req, res) => {
 const update = catchAsync(async (req, res) => {
   const data = await studentService.updateStudent(req.params.id, req.body);
   rt.studentUpdated(data);
+  const warnings = data?.$locals?.feeWarnings || [];
+  if (warnings.length) {
+    const json = typeof data.toJSON === 'function' ? data.toJSON() : { ...data };
+    return res.json({ success: true, data: { ...json, feeWarnings: warnings }, warnings });
+  }
   res.json({ success: true, data });
 });
 
@@ -104,8 +112,11 @@ const getRecord = catchAsync(async (req, res) => {
 });
 
 const list = catchAsync(async (req, res) => {
-  const roleName = req.user?.roleDoc?.name || req.user?.role?.name || req.user?.role;
-  const guardianEmail = String(roleName) === 'parent' ? String(req.user?.email || '').trim().toLowerCase() : undefined;
+  const isParent = roleNameOf(req) === 'parent';
+  let studentIds = null;
+  if (isParent) {
+    studentIds = await linkedStudentIdsForParent(req);
+  }
   const teacherScope = await resolveTeacherScope(req, req.query.sessionId);
   if (teacherScope) {
     ensureClassInTeacherScope(teacherScope, req.query.classId);
@@ -114,14 +125,15 @@ const list = catchAsync(async (req, res) => {
     page: Number(req.query.page) || 1,
     limit: Number(req.query.limit) || 20,
     search: req.query.search,
-    classId: req.query.classId,
-    sectionId: req.query.sectionId,
+    classId: isParent ? undefined : req.query.classId,
+    sectionId: isParent ? undefined : req.query.sectionId,
     status: req.query.status,
-    sessionId: req.query.sessionId,
+    sessionId: isParent ? undefined : req.query.sessionId,
     sort: req.query.sort,
-    guardianEmail,
+    pendingFirst: req.query.pendingFirst === '1' || req.query.pendingFirst === 'true',
+    studentIds,
     scopeFilter: teacherScope?.scopeFilter || null,
-    hidePhoneSearch: Boolean(teacherScope),
+    hidePhoneSearch: Boolean(teacherScope) || isParent,
   });
   const items = teacherScope
     ? result.items.map((s) => sanitizeStudentForTeacher(s))
@@ -131,6 +143,7 @@ const list = catchAsync(async (req, res) => {
 
 async function resolveExportMeta(req) {
   let className = '';
+  let sectionName = '';
   let sessionName = '';
   if (req.query.classId) {
     const cls = await AcademyClass.findById(req.query.classId)
@@ -138,6 +151,10 @@ async function resolveExportMeta(req) {
       .populate('sessionId', 'name');
     className = cls?.className || '';
     sessionName = cls?.sessionId?.name || '';
+  }
+  if (req.query.sectionId) {
+    const sec = await AcademySection.findById(req.query.sectionId).select('sectionName');
+    sectionName = sec?.sectionName || '';
   }
   if (!sessionName && req.query.sessionId) {
     const session = await Session.findById(req.query.sessionId).select('name');
@@ -147,6 +164,7 @@ async function resolveExportMeta(req) {
     search: req.query.search || '',
     status: req.query.status || '',
     className,
+    sectionName,
     sessionName,
     generatedAt: new Date(),
     generatedBy: req.user?.name || req.user?.email || '',
@@ -154,9 +172,13 @@ async function resolveExportMeta(req) {
 }
 
 const exportStudents = catchAsync(async (req, res) => {
+  assertNotParent(req, 'Parents cannot export students');
   const format = String(req.query.format || 'xlsx').toLowerCase();
   if (!['xlsx', 'pdf', 'csv'].includes(format)) {
     throw new ApiError(400, 'Export format must be xlsx, pdf, or csv');
+  }
+  if (!req.query.classId || !req.query.sectionId) {
+    throw new ApiError(400, 'Select both class and section to export the student list');
   }
 
   const teacherScope = await resolveTeacherScope(req, req.query.sessionId);
@@ -164,44 +186,70 @@ const exportStudents = catchAsync(async (req, res) => {
     ensureClassInTeacherScope(teacherScope, req.query.classId);
   }
 
+  const reportType = normalizeReportType(req.query.reportType || req.query.report);
+  const enrolledOnly = reportType === 'enrolled';
   const result = await studentService.listStudents({
     page: 1,
     limit: 10000,
     search: req.query.search,
     classId: req.query.classId,
-    status: req.query.status,
+    sectionId: req.query.sectionId,
+    status: enrolledOnly ? 'active' : req.query.status,
     sessionId: req.query.sessionId,
     forExport: true,
     scopeFilter: teacherScope?.scopeFilter || null,
     hidePhoneSearch: Boolean(teacherScope),
   });
   const meta = await resolveExportMeta(req);
+  if (enrolledOnly) meta.status = 'active';
   const omitSensitive = Boolean(teacherScope);
+  const renderOpts = { omitSensitive, reportType };
+
+  const safeToken = (value, fallback = 'All') => {
+    const cleaned = String(value || fallback)
+      .replace(/[^a-z0-9]+/gi, '-')
+      .replace(/^-|-$/g, '');
+    return cleaned || fallback;
+  };
+  const fileBase = [
+    reportType === 'contact'
+      ? 'Contact-List'
+      : reportType === 'enrolled'
+        ? 'Enrolled-Students-List'
+        : 'Student-List',
+    meta.sessionName ? safeToken(meta.sessionName) : null,
+    meta.className ? safeToken(meta.className) : null,
+    meta.sectionName ? safeToken(meta.sectionName) : null,
+    meta.status ? safeToken(meta.status) : null,
+  ]
+    .filter(Boolean)
+    .join('_');
 
   if (format === 'pdf') {
-    const buffer = await renderStudentsPdf(result.items, meta, { omitSensitive });
+    const buffer = await renderStudentsPdf(result.items, meta, renderOpts);
     res.setHeader('Content-Type', 'application/pdf');
-    res.setHeader('Content-Disposition', 'attachment; filename="academy-students.pdf"');
+    res.setHeader('Content-Disposition', `inline; filename="${fileBase}.pdf"`);
     return res.send(buffer);
   }
 
   if (format === 'xlsx') {
-    const buffer = await renderStudentsExcel(result.items, meta, { omitSensitive });
+    const buffer = await renderStudentsExcel(result.items, meta, renderOpts);
     res.setHeader(
       'Content-Type',
       'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
     );
-    res.setHeader('Content-Disposition', 'attachment; filename="academy-students.xlsx"');
+    res.setHeader('Content-Disposition', `attachment; filename="${fileBase}.xlsx"`);
     return res.send(Buffer.from(buffer));
   }
 
-  const csv = studentService.studentsToCsv(result.items, { omitSensitive });
+  const csv = studentService.studentsToCsv(result.items, { omitSensitive, reportType });
   res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-  res.setHeader('Content-Disposition', 'attachment; filename="academy-students.csv"');
+  res.setHeader('Content-Disposition', `attachment; filename="${fileBase}.csv"`);
   res.send(csv);
 });
 
 const previewFees = catchAsync(async (req, res) => {
+  assertNotParent(req, 'Parents cannot preview fees');
   const data = await feeStructureService.previewFees(req.body);
   res.json({ success: true, data });
 });
@@ -220,6 +268,8 @@ const discountReport = catchAsync(async (req, res) => {
     search: req.query.search,
     from: req.query.from,
     to: req.query.to,
+    reliefType: req.query.reliefType,
+    concessionCategory: req.query.concessionCategory,
   });
   res.json({ success: true, data: result.items, summary: result.summary, pagination: result.pagination });
 });
@@ -243,6 +293,7 @@ module.exports = {
   activate,
   prepareEnrollmentVoucher,
   assignSection,
+  changeSection,
   update,
   getById,
   getRecord,

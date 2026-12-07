@@ -3,7 +3,13 @@ const ApiError = require('../utils/ApiError');
 const Result = require('../models/Result');
 const examService = require('../services/exam/examService');
 const { renderResultCardPdf } = require('../services/pdfService');
-const { roleNameOf, assertParentOwnsStudent } = require('../utils/parentScope');
+const { renderExamAwardListPdf } = require('../services/academy/academyAwardListService');
+const { renderExamMarksReportPdf } = require('../services/academy/academyMarksReportService');
+const {
+  roleNameOf,
+  assertParentOwnsStudent,
+  assertNotParent,
+} = require('../utils/parentScope');
 
 const createExam = catchAsync(async (req, res) => {
   const exam = await examService.createExam(req.body, req.user._id);
@@ -11,11 +17,14 @@ const createExam = catchAsync(async (req, res) => {
 });
 
 const listExams = catchAsync(async (req, res) => {
+  // Parents use /results/student/:id — not the full exam catalog.
+  assertNotParent(req, 'Parents cannot list all exams');
   const exams = await examService.listExams({ classId: req.query.classId });
   res.json({ success: true, data: exams });
 });
 
 const getExam = catchAsync(async (req, res) => {
+  assertNotParent(req, 'Parents cannot open exam setup');
   const exam = await examService.getExamById(req.params.id);
   res.json({ success: true, data: exam });
 });
@@ -26,6 +35,7 @@ const updateExam = catchAsync(async (req, res) => {
 });
 
 const getExamStudents = catchAsync(async (req, res) => {
+  assertNotParent(req, 'Parents cannot open exam student lists');
   const data = await examService.getExamStudents(req.params.id);
   res.json({ success: true, data });
 });
@@ -35,7 +45,19 @@ const enterMarks = catchAsync(async (req, res) => {
   res.json({ success: true, data: saved });
 });
 
+const uploadExamPaper = catchAsync(async (req, res) => {
+  assertNotParent(req, 'Parents cannot upload exam papers');
+  const data = await examService.uploadStudentExamPaper(
+    req.params.id,
+    req.params.studentId,
+    req.params.subjectId,
+    req.file
+  );
+  res.status(201).json({ success: true, data });
+});
+
 const getExamResults = catchAsync(async (req, res) => {
+  assertNotParent(req, 'Parents cannot open class-wide exam results');
   const results = await examService.getExamResults(req.params.id);
   res.json({ success: true, data: results });
 });
@@ -64,10 +86,48 @@ const publishAll = catchAsync(async (req, res) => {
   res.json({ success: true, data });
 });
 
+const awardListPdf = catchAsync(async (req, res) => {
+  assertNotParent(req, 'Parents cannot download award lists');
+  const subjectId = req.query.subjectId ? String(req.query.subjectId) : undefined;
+  const buffer = await renderExamAwardListPdf(req.params.id, subjectId);
+  const filename = subjectId
+    ? `award-list-exam-${req.params.id}-${subjectId}.pdf`
+    : `award-list-exam-${req.params.id}.pdf`;
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Disposition', `inline; filename="${filename}"`);
+  res.send(buffer);
+});
+
+const marksReportPdf = catchAsync(async (req, res) => {
+  assertNotParent(req, 'Parents cannot download class marks reports');
+  const view = String(req.query.view || 'exam').toLowerCase();
+  const subjectId = req.query.subjectId ? String(req.query.subjectId) : undefined;
+  const studentId = req.query.studentId ? String(req.query.studentId) : undefined;
+  const buffer = await renderExamMarksReportPdf(req.params.id, { view, subjectId, studentId });
+  const filename = `marks-report-${view}-${req.params.id}.pdf`;
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Disposition', `inline; filename="${filename}"`);
+  res.send(buffer);
+});
+
 const resultPdf = catchAsync(async (req, res) => {
   const result = await Result.findById(req.params.id)
-    .populate('exam')
-    .populate('academyStudent', 'studentId studentName fatherName guardianEmail phone');
+    .populate({
+      path: 'exam',
+      populate: [
+        { path: 'academyClass', select: 'className' },
+        { path: 'sectionId', select: 'sectionName' },
+      ],
+    })
+    .populate({
+      path: 'academyStudent',
+      select: 'studentId studentName fatherName rollNumber phone classId sectionId',
+      populate: [
+        { path: 'classId', select: 'className' },
+        { path: 'sectionId', select: 'sectionName' },
+      ],
+    })
+    .populate('subjectMarks.subject', 'subjectName subjectCode');
   if (!result) throw new ApiError(404, 'Result not found');
 
   const role = roleNameOf(req);
@@ -82,8 +142,14 @@ const resultPdf = catchAsync(async (req, res) => {
   }
 
   const buf = await renderResultCardPdf(result);
+  const safeName = String(result.academyStudent?.studentId || result._id)
+    .replace(/[^\w.-]+/g, '_')
+    .slice(0, 40);
   res.setHeader('Content-Type', 'application/pdf');
-  res.setHeader('Content-Disposition', `attachment; filename="result-${result._id}.pdf"`);
+  res.setHeader(
+    'Content-Disposition',
+    `inline; filename="result-card-${safeName}.pdf"`
+  );
   res.send(buf);
 });
 
@@ -94,9 +160,12 @@ module.exports = {
   updateExam,
   getExamStudents,
   enterMarks,
+  uploadExamPaper,
   getExamResults,
   studentResults,
   publishResult,
   publishAll,
+  awardListPdf,
+  marksReportPdf,
   resultPdf,
 };

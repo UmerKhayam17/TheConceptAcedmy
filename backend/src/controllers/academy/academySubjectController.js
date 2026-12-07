@@ -1,6 +1,9 @@
 const catchAsync = require('../../utils/catchAsync');
 const subjectService = require('../../services/academy/academySubjectService');
-const { getEnrollmentLayout } = require('../../services/academy/academyEnrollmentSubjectService');
+const {
+  getEnrollmentLayout,
+  getAllowedSubjects,
+} = require('../../services/academy/academyEnrollmentSubjectService');
 const rt = require('../../services/realtime/academyRealtime');
 const {
   resolveTeacherScope,
@@ -14,10 +17,17 @@ const listByClass = catchAsync(async (req, res) => {
   if (teacherScope) {
     ensureClassInTeacherScope(teacherScope, req.params.classId);
   }
-  let data = await subjectService.listByClass(req.params.classId, {
-    status: req.query.status,
-    sectionId: req.query.sectionId,
-  });
+  let data = req.query.disciplineId
+    ? await getAllowedSubjects(
+        req.params.classId,
+        req.query.sectionId,
+        req.query.status || 'active',
+        req.query.disciplineId
+      )
+    : await subjectService.listByClass(req.params.classId, {
+        status: req.query.status,
+        sectionId: req.query.sectionId,
+      });
   if (teacherScope) {
     const allowed = new Set(
       subjectIdsForClassFromCombos(
@@ -28,7 +38,15 @@ const listByClass = catchAsync(async (req, res) => {
     );
     data = data.filter((s) => allowed.has(idStr(s._id)));
   }
-  res.json({ success: true, data });
+  // Discipline layout path skips listByClass — attach enrolled counts here.
+  if (req.query.disciplineId) {
+    data = await subjectService.attachEnrolledStudentCounts(data, req.params.classId);
+  }
+  res.json({
+    success: true,
+    data,
+    meta: { shareBalance: subjectService.computeSubjectShareBalance(data) },
+  });
 });
 
 const listChoiceGroups = catchAsync(async (req, res) => {
@@ -76,9 +94,22 @@ const createDefaults = catchAsync(async (req, res) => {
   res.status(201).json({ success: true, data });
 });
 
+const applySalaryWeights = catchAsync(async (req, res) => {
+  const data = await subjectService.applySalaryWeights(req.params.classId, req.user._id);
+  rt.subjectCrud('updated', req.params.classId);
+  if (data.salariesRecalculated > 0) {
+    rt.salaryCrud('updated', 'batch');
+  }
+  res.json({ success: true, data });
+});
+
 const update = catchAsync(async (req, res) => {
+  const weightsTouched = req.body?.tuitionSharePercent !== undefined;
   const data = await subjectService.updateSubject(req.params.id, req.body, req.user._id);
   rt.subjectCrud('updated', data._id);
+  if (weightsTouched) {
+    rt.salaryCrud('updated', 'batch');
+  }
   res.json({ success: true, data });
 });
 
@@ -95,6 +126,7 @@ module.exports = {
   create,
   createBulkChoice,
   createDefaults,
+  applySalaryWeights,
   update,
   remove,
 };

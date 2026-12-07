@@ -12,9 +12,11 @@ import {
   Clock,
   SlidersHorizontal,
   LayoutGrid,
+  Table2,
   UserPlus,
   ClipboardList,
   CalendarDays,
+  CalendarClock,
   Calendar,
   Award,
   Wallet,
@@ -23,12 +25,19 @@ import {
   MessageSquare,
   Bell,
   ScanFace,
-  BarChart3,
-  FileText,
+  // BarChart3, FileText — used by the Reports group (hidden for now)
+  FileBadge,
   Users,
   UserCog,
-  KeyRound,
+  Shield,
+  // KeyRound, // Permissions panel temporarily hidden
   Route,
+  ArrowLeftRight,
+  Tags,
+  BadgePercent,
+  Phone,
+  HandCoins,
+  DatabaseBackup,
 } from "lucide-react";
 import type { Role } from "./auth";
 import type { ModuleKey } from "./permissions";
@@ -92,21 +101,21 @@ export const SIDEBAR_NAV: SidebarNavGroup[] = [
         id: "sessions",
         label: "Sessions",
         icon: GraduationCap,
-        moduleKey: "system-config",
+        moduleKey: "sessions",
         href: (role) => systemConfigHref(role, "academic"),
       },
       {
         id: "session-history",
         label: "Session History",
         icon: History,
-        moduleKey: "system-config",
+        moduleKey: "session-history",
         href: (role) => systemConfigHref(role, "history"),
       },
       {
         id: "classes",
         label: "Classes",
         icon: School,
-        moduleKey: "student-management",
+        moduleKey: "classes",
         href: (role) => studentManagementHref(role, "classes"),
         isActive: (pathname, role) =>
           pathname.startsWith(`${p(role)}/student-management/classes`),
@@ -115,21 +124,21 @@ export const SIDEBAR_NAV: SidebarNavGroup[] = [
         id: "sections",
         label: "Sections",
         icon: Layers,
-        moduleKey: "student-management",
+        moduleKey: "sections",
         href: (role) => studentManagementHref(role, "sections"),
       },
       {
         id: "subjects",
         label: "Subjects",
         icon: BookOpen,
-        moduleKey: "student-management",
+        moduleKey: "subjects",
         href: (role) => studentManagementHref(role, "subjects"),
       },
       {
         id: "disciplines",
         label: "Disciplines",
         icon: Route,
-        moduleKey: "student-management",
+        moduleKey: "disciplines",
         href: (role) => studentManagementHref(role, "disciplines"),
         isActive: (pathname, role) =>
           pathname.startsWith(`${p(role)}/student-management/disciplines`),
@@ -138,7 +147,7 @@ export const SIDEBAR_NAV: SidebarNavGroup[] = [
         id: "assessments-config",
         label: "Assessment Catalog",
         icon: ClipboardList,
-        moduleKey: "system-config",
+        moduleKey: "test-catalog",
         href: (role) => systemConfigHref(role, "test-catalog"),
         isActive: (pathname, role) =>
           pathname.startsWith(`${p(role)}/system-config/test-catalog`) ||
@@ -149,14 +158,14 @@ export const SIDEBAR_NAV: SidebarNavGroup[] = [
             id: "test-catalog",
             label: "Tests",
             icon: ClipboardList,
-            moduleKey: "system-config",
+            moduleKey: "test-catalog",
             href: (role) => systemConfigHref(role, "test-catalog"),
           },
           {
             id: "exam-catalog",
             label: "Exams",
             icon: Award,
-            moduleKey: "system-config",
+            moduleKey: "exam-catalog",
             href: (role) => systemConfigHref(role, "exam-catalog"),
           },
         ],
@@ -165,51 +174,52 @@ export const SIDEBAR_NAV: SidebarNavGroup[] = [
         id: "rooms",
         label: "Rooms",
         icon: DoorOpen,
-        moduleKey: "system-config",
+        moduleKey: "rooms",
         href: (role) => systemConfigHref(role, "rooms"),
-      },
-      {
-        id: "teachers",
-        label: "Teachers",
-        icon: UserCircle,
-        moduleKey: "system-config",
-        href: (role) => systemConfigHref(role, "teachers"),
-      },
-      {
-        id: "subject-teachers",
-        label: "Subject Teachers",
-        icon: Link2,
-        moduleKey: "system-config",
-        href: (role) => systemConfigHref(role, "subject-teachers"),
       },
       {
         id: "periods",
         label: "Academy Time Configuration",
         icon: Clock,
-        moduleKey: "system-config",
+        moduleKey: "periods",
         href: (role) => systemConfigHref(role, "periods"),
-      },
-      {
-        id: "timetable-sections",
-        label: "Timetable Sections",
-        icon: Layers,
-        moduleKey: "system-config",
-        href: (role) => systemConfigHref(role, "sections"),
       },
       {
         id: "timetable-rules",
         label: "Timetable Rules",
         icon: SlidersHorizontal,
-        moduleKey: "system-config",
+        moduleKey: "timetable-rules",
         href: (role) => systemConfigHref(role, "timetable-rules"),
+      },
+      {
+        id: "expense-categories",
+        label: "Expense Categories",
+        icon: Tags,
+        moduleKey: "expense-categories",
+        href: (role) => systemConfigHref(role, "expense-categories"),
+      },
+      {
+        id: "concession-categories",
+        label: "Concession Discount Categories",
+        icon: BadgePercent,
+        moduleKey: "concession-categories",
+        href: (role) => systemConfigHref(role, "concession-categories"),
       },
       {
         id: "timetable-builder",
         label: "Timetable Builder",
         icon: LayoutGrid,
-        moduleKey: "timetable",
+        moduleKey: "timetable-builder",
         requireManage: true,
         href: (role) => timetableHref(role, "builder"),
+      },
+      {
+        id: "timetable-board",
+        label: "Class Board",
+        icon: Table2,
+        moduleKey: "timetable-board",
+        href: (role) => timetableHref(role, "board"),
+        isActive: (pathname, role) => pathname.startsWith(`${p(role)}/timetable/board`),
       },
     ],
   },
@@ -223,7 +233,7 @@ export const SIDEBAR_NAV: SidebarNavGroup[] = [
         id: "register-student",
         label: "Register Student",
         icon: UserPlus,
-        moduleKey: "student-management",
+        moduleKey: "student-registration",
         href: (role) => studentManagementHref(role, "registration"),
         isActive: (pathname, role) =>
           pathname.startsWith(`${p(role)}/student-management/registration`),
@@ -241,6 +251,10 @@ export const SIDEBAR_NAV: SidebarNavGroup[] = [
         icon: ClipboardList,
         moduleKey: "attendance",
         href: (role) => moduleHref(role, "attendance"),
+        isActive: (pathname, role) => {
+          const base = moduleHref(role, "attendance");
+          return pathname === base || pathname.startsWith(`${base}/`);
+        },
       },
       {
         id: "ai-attendance",
@@ -250,55 +264,100 @@ export const SIDEBAR_NAV: SidebarNavGroup[] = [
         href: (role) => moduleHref(role, "ai-attendance"),
       },
       {
+        id: "change-section",
+        label: "Change Section",
+        icon: ArrowLeftRight,
+        moduleKey: "change-section",
+        requireManage: true,
+        href: (role) => studentManagementHref(role, "change-section"),
+        isActive: (pathname, role) =>
+          pathname.startsWith(`${p(role)}/student-management/change-section`),
+      },
+      {
         id: "student-timetable",
         label: "Student Timetable",
         icon: CalendarDays,
-        moduleKey: "timetable",
+        moduleKey: "timetable-view",
         href: (role) => timetableHref(role, "view"),
       },
     ],
   },
   {
-    id: "teaching",
-    label: "Teaching",
-    icon: BookOpen,
+    id: "teacher-management",
+    label: "Teacher Management",
+    icon: UserCog,
     collapsible: true,
     items: [
       {
-        id: "class-view",
-        label: "Class View",
-        icon: CalendarDays,
-        moduleKey: "timetable",
-        href: (role) => timetableHref(role, "view"),
+        id: "teachers",
+        label: "Teachers",
+        icon: UserCircle,
+        moduleKey: "teachers",
+        href: (role) => systemConfigHref(role, "teachers"),
+        isActive: (pathname, role) =>
+          pathname.startsWith(`${p(role)}/system-config/teachers`),
       },
       {
-        id: "my-schedule",
-        label: "My Schedule",
-        icon: Calendar,
-        moduleKey: "timetable",
-        href: (role) => timetableHref(role, "mine"),
-        isActive: (pathname, role) => pathname.startsWith(`${p(role)}/timetable/mine`),
+        id: "subject-teachers",
+        label: "Subject Teachers",
+        icon: Link2,
+        moduleKey: "subject-teachers",
+        href: (role) => systemConfigHref(role, "subject-teachers"),
+        isActive: (pathname, role) =>
+          pathname.startsWith(`${p(role)}/system-config/subject-teachers`),
       },
       {
-        id: "teaching-attendance",
-        label: "Attendance",
-        icon: ClipboardList,
-        moduleKey: "attendance",
-        href: (role) => moduleHref(role, "attendance"),
+        id: "staff-attendance",
+        label: "Staff Attendance",
+        icon: Clock,
+        moduleKey: "staff-attendance",
+        href: (role) => moduleHref(role, "staff-attendance"),
+        isActive: (pathname, role) => {
+          const base = moduleHref(role, "staff-attendance");
+          return (
+            pathname === base ||
+            pathname.startsWith(`${base}/`) ||
+            pathname.includes("/staff-attendance") ||
+            pathname.includes("/teacher-attendance")
+          );
+        },
       },
     ],
   },
   {
+    id: "calendar-holidays",
+    label: "Calendar & Holidays",
+    icon: Calendar,
+    collapsible: true,
+    items: [
+      {
+        id: "academic-calendar",
+        label: "Academic Calendar",
+        icon: Calendar,
+        moduleKey: "academic-calendar",
+        href: (role) => moduleHref(role, "academic-calendar"),
+      },
+      {
+        id: "holidays",
+        label: "Holidays",
+        icon: CalendarDays,
+        moduleKey: "holidays",
+        href: (role) => moduleHref(role, "holidays"),
+      },
+    ],
+  },
+  // Teaching group is for the teacher portal only (see TEACHER_SIDEBAR_NAV).
+  {
     id: "examinations",
-    label: "Assessments",
+    label: "Examination",
     icon: Award,
     collapsible: true,
     items: [
       {
         id: "class-tests",
-        label: "Tests",
+        label: "Test Scheduling",
         icon: ClipboardList,
-        moduleKey: "exams",
+        moduleKey: "exam-tests",
         href: (role) => testExamsHref(role, "enter-tests"),
         isActive: (pathname, role) =>
           pathname.startsWith(`${p(role)}/exams/enter-tests`),
@@ -307,15 +366,26 @@ export const SIDEBAR_NAV: SidebarNavGroup[] = [
         id: "term-results",
         label: "Exams",
         icon: Award,
-        moduleKey: "exams",
+        moduleKey: "exam-term",
         href: (role) => testExamsHref(role, "term-exams"),
       },
       {
         id: "date-sheet",
         label: "Date sheet",
         icon: CalendarDays,
-        moduleKey: "exams",
+        moduleKey: "exam-date-sheet",
         href: (role) => testExamsHref(role, "date-sheet"),
+        isActive: (pathname, role) =>
+          pathname.startsWith(`${p(role)}/exams/date-sheet`),
+      },
+      {
+        id: "report-card",
+        label: "Report Card",
+        icon: FileBadge,
+        moduleKey: "exam-report-card",
+        href: (role) => testExamsHref(role, "report-card"),
+        isActive: (pathname, role) =>
+          pathname.startsWith(`${p(role)}/exams/report-card`),
       },
     ],
   },
@@ -336,7 +406,7 @@ export const SIDEBAR_NAV: SidebarNavGroup[] = [
         id: "fee-structure",
         label: "Fee Structure",
         icon: Wallet,
-        moduleKey: "student-management",
+        moduleKey: "fee-structure",
         href: (role) => studentManagementHref(role, "fees-structure"),
       },
       {
@@ -352,6 +422,13 @@ export const SIDEBAR_NAV: SidebarNavGroup[] = [
         icon: DollarSign,
         moduleKey: "salary",
         href: (role) => moduleHref(role, "salary"),
+      },
+      {
+        id: "advances-loans",
+        label: "Advances & Loans",
+        icon: HandCoins,
+        moduleKey: "advances-loans",
+        href: (role) => moduleHref(role, "advances-loans"),
       },
       {
         id: "academy-expenses",
@@ -382,30 +459,39 @@ export const SIDEBAR_NAV: SidebarNavGroup[] = [
         moduleKey: "announcements",
         href: (role) => moduleHref(role, "announcements"),
       },
-    ],
-  },
-  {
-    id: "reports",
-    label: "Reports",
-    icon: BarChart3,
-    collapsible: true,
-    items: [
       {
-        id: "reports",
-        label: "Reports",
-        icon: BarChart3,
-        moduleKey: "reports",
-        href: (role) => moduleHref(role, "reports"),
-      },
-      {
-        id: "datasheets",
-        label: "Datasheets",
-        icon: FileText,
-        moduleKey: "datasheets",
-        href: (role) => moduleHref(role, "datasheets"),
+        id: "parent-meetings",
+        label: "Parent Meetings",
+        icon: CalendarClock,
+        moduleKey: "parent-meetings",
+        href: (role) => moduleHref(role, "parent-meetings"),
       },
     ],
   },
+  // Reporting module (Reports + Datasheets) hidden from sidebar for now
+  // {
+  //   id: "reports",
+  //   label: "Reports",
+  //   icon: BarChart3,
+  //   collapsible: true,
+  //   items: [
+      // Reports module hidden for now
+      // {
+      //   id: "reports",
+      //   label: "Reports",
+      //   icon: BarChart3,
+      //   moduleKey: "reports",
+      //   href: (role) => moduleHref(role, "reports"),
+      // },
+  //     {
+  //       id: "datasheets",
+  //       label: "Datasheets",
+  //       icon: FileText,
+  //       moduleKey: "datasheets",
+  //       href: (role) => moduleHref(role, "datasheets"),
+  //     },
+  //   ],
+  // },
   {
     id: "administration",
     label: "Administration",
@@ -413,11 +499,11 @@ export const SIDEBAR_NAV: SidebarNavGroup[] = [
     collapsible: true,
     items: [
       {
-        id: "users",
-        label: "Users",
+        id: "parents",
+        label: "Parents",
         icon: Users,
-        moduleKey: "users",
-        href: (role) => moduleHref(role, "users"),
+        moduleKey: "parents",
+        href: (role) => moduleHref(role, "parents"),
       },
       {
         id: "staff",
@@ -427,11 +513,27 @@ export const SIDEBAR_NAV: SidebarNavGroup[] = [
         href: (role) => moduleHref(role, "staff-management"),
       },
       {
-        id: "permissions",
-        label: "Permissions",
-        icon: KeyRound,
-        moduleKey: "permissions",
-        href: (role) => moduleHref(role, "permissions"),
+        id: "admins",
+        label: "Admins",
+        icon: Shield,
+        moduleKey: "admins",
+        href: (role) => moduleHref(role, "admins"),
+      },
+      // Permission panel temporarily hidden.
+      // {
+      //   id: "permissions",
+      //   label: "Permissions",
+      //   icon: KeyRound,
+      //   moduleKey: "permissions",
+      //   href: (role) => moduleHref(role, "permissions"),
+      // },
+      {
+        // Shown only to the main admin (resolveModuleCaps gates "backup").
+        id: "backup",
+        label: "Database Backup",
+        icon: DatabaseBackup,
+        moduleKey: "backup",
+        href: (role) => moduleHref(role, "backup"),
       },
     ],
   },
@@ -486,15 +588,22 @@ export const TEACHER_SIDEBAR_NAV: SidebarNavGroup[] = [
         id: "timetable-mine",
         label: "Timetable",
         icon: Calendar,
-        moduleKey: "timetable",
+        moduleKey: "timetable-view",
         href: (role) => timetableHref(role, "mine"),
       },
       {
         id: "class-view",
-        label: "Class View",
+        label: "Section Dashboard",
         icon: CalendarDays,
-        moduleKey: "timetable",
+        moduleKey: "timetable-view",
         href: (role) => timetableHref(role, "view"),
+      },
+      {
+        id: "academic-calendar",
+        label: "Academic Calendar",
+        icon: Calendar,
+        moduleKey: "academic-calendar",
+        href: (role) => moduleHref(role, "academic-calendar"),
       },
       // Coming-soon placeholders — hidden from teacher sidebar for now
       // {
@@ -518,13 +627,6 @@ export const TEACHER_SIDEBAR_NAV: SidebarNavGroup[] = [
       //   moduleKey: "lesson-plans",
       //   href: (role) => moduleHref(role, "lesson-plans"),
       // },
-      {
-        id: "exams",
-        label: "Assessments",
-        icon: Award,
-        moduleKey: "exams",
-        href: (role) => testExamsHref(role),
-      },
       // {
       //   id: "student-progress",
       //   label: "Student Progress",
@@ -538,6 +640,50 @@ export const TEACHER_SIDEBAR_NAV: SidebarNavGroup[] = [
         icon: ClipboardList,
         moduleKey: "attendance",
         href: (role) => moduleHref(role, "attendance"),
+      },
+    ],
+  },
+  {
+    id: "examinations",
+    label: "Examination",
+    icon: Award,
+    collapsible: true,
+    items: [
+      {
+        id: "class-tests",
+        label: "Test Scheduling",
+        icon: ClipboardList,
+        moduleKey: "exam-tests",
+        href: (role) => testExamsHref(role, "enter-tests"),
+        isActive: (pathname, role) =>
+          pathname.startsWith(`${p(role)}/exams/enter-tests`),
+      },
+      {
+        id: "term-results",
+        label: "Exams",
+        icon: Award,
+        moduleKey: "exam-term",
+        href: (role) => testExamsHref(role, "term-exams"),
+        isActive: (pathname, role) =>
+          pathname.startsWith(`${p(role)}/exams/term-exams`),
+      },
+      {
+        id: "date-sheet",
+        label: "Date sheet",
+        icon: CalendarDays,
+        moduleKey: "exam-date-sheet",
+        href: (role) => testExamsHref(role, "date-sheet"),
+        isActive: (pathname, role) =>
+          pathname.startsWith(`${p(role)}/exams/date-sheet`),
+      },
+      {
+        id: "report-card",
+        label: "Report Card",
+        icon: FileBadge,
+        moduleKey: "exam-report-card",
+        href: (role) => testExamsHref(role, "report-card"),
+        isActive: (pathname, role) =>
+          pathname.startsWith(`${p(role)}/exams/report-card`),
       },
     ],
   },
@@ -569,13 +715,13 @@ export const TEACHER_SIDEBAR_NAV: SidebarNavGroup[] = [
       //   moduleKey: "behaviour",
       //   href: (role) => moduleHref(role, "behaviour"),
       // },
-      // {
-      //   id: "parent-meetings",
-      //   label: "Parent Meetings",
-      //   icon: Users,
-      //   moduleKey: "parent-meetings",
-      //   href: (role) => moduleHref(role, "parent-meetings"),
-      // },
+      {
+        id: "parent-meetings",
+        label: "Parent Meetings",
+        icon: Users,
+        moduleKey: "parent-meetings",
+        href: (role) => moduleHref(role, "parent-meetings"),
+      },
     ],
   },
   // Coming-soon placeholders — Resources group hidden until modules are built
@@ -641,12 +787,20 @@ export const TEACHER_SIDEBAR_NAV: SidebarNavGroup[] = [
         icon: Clock,
         moduleKey: "staff-attendance",
         href: (role) => moduleHref(role, "staff-attendance"),
+        isActive: (pathname, role) => {
+          const base = moduleHref(role, "staff-attendance");
+          return (
+            pathname === base ||
+            pathname.startsWith(`${base}/`) ||
+            pathname.includes("/staff-attendance")
+          );
+        },
       },
     ],
   },
 ];
 
-/** Parent portal sidebar — children, schedule, attendance, and messaging only. */
+/** Parent portal sidebar — children, schedule, exams, messaging. */
 export const PARENT_SIDEBAR_NAV: SidebarNavGroup[] = [
   {
     id: "dashboard",
@@ -688,8 +842,49 @@ export const PARENT_SIDEBAR_NAV: SidebarNavGroup[] = [
         id: "student-timetable",
         label: "Timetable",
         icon: CalendarDays,
-        moduleKey: "timetable",
+        moduleKey: "timetable-view",
         href: (role) => timetableHref(role, "view"),
+      },
+      {
+        id: "academic-calendar",
+        label: "Academic Calendar",
+        icon: Calendar,
+        moduleKey: "academic-calendar",
+        href: (role) => moduleHref(role, "academic-calendar"),
+      },
+    ],
+  },
+  {
+    id: "examinations",
+    label: "Exam and Results",
+    icon: Award,
+    collapsible: true,
+    items: [
+      {
+        id: "term-results",
+        label: "Exam and Results",
+        icon: Award,
+        moduleKey: "exam-term",
+        href: (role) => testExamsHref(role, "term-exams"),
+        isActive: (pathname, role) =>
+          pathname.startsWith(`${p(role)}/exams/term-exams`) ||
+          pathname.startsWith(`${p(role)}/exams/enter-tests`),
+      },
+      {
+        id: "date-sheet",
+        label: "Date Sheet",
+        icon: CalendarDays,
+        moduleKey: "exam-date-sheet",
+        href: (role) => testExamsHref(role, "date-sheet"),
+        isActive: (pathname, role) => pathname.startsWith(`${p(role)}/exams/date-sheet`),
+      },
+      {
+        id: "report-card",
+        label: "Report Card",
+        icon: FileBadge,
+        moduleKey: "exam-report-card",
+        href: (role) => testExamsHref(role, "report-card"),
+        isActive: (pathname, role) => pathname.startsWith(`${p(role)}/exams/report-card`),
       },
     ],
   },
@@ -720,20 +915,19 @@ export const PARENT_SIDEBAR_NAV: SidebarNavGroup[] = [
         moduleKey: "notifications",
         href: (role) => moduleHref(role, "notifications"),
       },
-    ],
-  },
-  {
-    id: "resources",
-    label: "School",
-    icon: Calendar,
-    collapsible: true,
-    items: [
       {
-        id: "school-calendar",
-        label: "School Calendar",
-        icon: CalendarDays,
-        moduleKey: "school-calendar",
-        href: (role) => moduleHref(role, "school-calendar"),
+        id: "parent-meetings",
+        label: "Meet a Teacher",
+        icon: CalendarClock,
+        moduleKey: "parent-meetings",
+        href: (role) => moduleHref(role, "parent-meetings"),
+      },
+      {
+        id: "contact",
+        label: "Contact Us",
+        icon: Phone,
+        moduleKey: "contact",
+        href: (role) => moduleHref(role, "contact"),
       },
     ],
   },
@@ -767,10 +961,20 @@ export const ACCOUNTANT_SIDEBAR_NAV: SidebarNavGroup[] = [
         id: "register-student",
         label: "Register Student",
         icon: UserPlus,
-        moduleKey: "student-management",
+        moduleKey: "student-registration",
         href: (role) => studentManagementHref(role, "registration"),
         isActive: (pathname, role) =>
           pathname.startsWith(`${p(role)}/student-management/registration`),
+      },
+      {
+        id: "change-section",
+        label: "Change Section",
+        icon: ArrowLeftRight,
+        moduleKey: "change-section",
+        requireManage: true,
+        href: (role) => studentManagementHref(role, "change-section"),
+        isActive: (pathname, role) =>
+          pathname.startsWith(`${p(role)}/student-management/change-section`),
       },
       {
         id: "students",
@@ -805,7 +1009,7 @@ export const ACCOUNTANT_SIDEBAR_NAV: SidebarNavGroup[] = [
         id: "fee-structure",
         label: "Fee Structure",
         icon: Wallet,
-        moduleKey: "student-management",
+        moduleKey: "fee-structure",
         href: (role) => studentManagementHref(role, "fees-structure"),
       },
       {
@@ -823,6 +1027,13 @@ export const ACCOUNTANT_SIDEBAR_NAV: SidebarNavGroup[] = [
         href: (role) => moduleHref(role, "salary"),
       },
       {
+        id: "advances-loans",
+        label: "Advances & Loans",
+        icon: HandCoins,
+        moduleKey: "advances-loans",
+        href: (role) => moduleHref(role, "advances-loans"),
+      },
+      {
         id: "academy-expenses",
         label: "Academy Expenses",
         icon: Receipt,
@@ -831,28 +1042,30 @@ export const ACCOUNTANT_SIDEBAR_NAV: SidebarNavGroup[] = [
       },
     ],
   },
-  {
-    id: "reports",
-    label: "Reports",
-    icon: BarChart3,
-    collapsible: true,
-    items: [
-      {
-        id: "reports",
-        label: "Reports",
-        icon: BarChart3,
-        moduleKey: "reports",
-        href: (role) => moduleHref(role, "reports"),
-      },
-      {
-        id: "datasheets",
-        label: "Datasheets",
-        icon: FileText,
-        moduleKey: "datasheets",
-        href: (role) => moduleHref(role, "datasheets"),
-      },
-    ],
-  },
+  // Reporting module (Reports + Datasheets) hidden from sidebar for now
+  // {
+  //   id: "reports",
+  //   label: "Reports",
+  //   icon: BarChart3,
+  //   collapsible: true,
+  //   items: [
+      // Reports module hidden for now
+      // {
+      //   id: "reports",
+      //   label: "Reports",
+      //   icon: BarChart3,
+      //   moduleKey: "reports",
+      //   href: (role) => moduleHref(role, "reports"),
+      // },
+  //     {
+  //       id: "datasheets",
+  //       label: "Datasheets",
+  //       icon: FileText,
+  //       moduleKey: "datasheets",
+  //       href: (role) => moduleHref(role, "datasheets"),
+  //     },
+  //   ],
+  // },
   {
     id: "communication",
     label: "Communication",
@@ -874,6 +1087,13 @@ export const ACCOUNTANT_SIDEBAR_NAV: SidebarNavGroup[] = [
     icon: Calendar,
     collapsible: true,
     items: [
+      {
+        id: "academic-calendar",
+        label: "Academic Calendar",
+        icon: Calendar,
+        moduleKey: "academic-calendar",
+        href: (role) => moduleHref(role, "academic-calendar"),
+      },
       {
         id: "school-calendar",
         label: "School Calendar",
@@ -916,6 +1136,14 @@ export const ACCOUNTANT_SIDEBAR_NAV: SidebarNavGroup[] = [
         icon: Clock,
         moduleKey: "staff-attendance",
         href: (role) => moduleHref(role, "staff-attendance"),
+        isActive: (pathname, role) => {
+          const base = moduleHref(role, "staff-attendance");
+          return (
+            pathname === base ||
+            pathname.startsWith(`${base}/`) ||
+            pathname.includes("/staff-attendance")
+          );
+        },
       },
     ],
   },
@@ -941,10 +1169,18 @@ export function groupIsOpen(group: SidebarNavGroup, pathname: string, role: Role
 /** Primary destinations for the mobile bottom tab bar (order matters).
  * Admin uses sidebar *group* ids (main menu). Other roles use item ids. */
 export const MOBILE_PRIMARY_NAV_IDS: Record<Role, string[]> = {
-  admin: ["dashboard", "academic-setup", "student-management", "finance", "administration"],
+  admin: [
+    "dashboard",
+    "academic-setup",
+    "student-management",
+    "teacher-management",
+    "finance",
+    "administration",
+  ],
   accountant: ["dashboard", "students", "fee-management", "academy-expenses", "chat"],
-  teacher: ["dashboard", "my-classes", "attendance", "chat", "exams"],
-  parent: ["dashboard", "students", "student-attendance", "chat", "announcements"],
+  teacher: ["dashboard", "my-classes", "attendance", "chat", "class-tests"],
+  non_teaching_staff: ["dashboard"],
+  parent: ["dashboard", "students", "student-attendance", "term-results", "chat"],
   student: ["dashboard", "student-timetable", "exams", "chat", "announcements"],
 };
 
@@ -953,6 +1189,7 @@ export const ADMIN_MOBILE_GROUP_IDS = [
   "dashboard",
   "academic-setup",
   "student-management",
+  "teacher-management",
   "finance",
   "administration",
 ] as const;

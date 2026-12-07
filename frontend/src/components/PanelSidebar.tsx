@@ -1,7 +1,10 @@
+import { useEffect, useMemo, useState } from "react";
 import { Link, NavLink, useLocation } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
 import {
   ShieldCheck,
   Calculator,
+  BriefcaseBusiness,
   GraduationCap,
   Users,
   LogOut,
@@ -9,6 +12,8 @@ import {
   School,
   ChevronDown,
 } from "lucide-react";
+import { fetchAcademyStudents } from "@/lib/studentManagementApi";
+import { injectParentChildrenIntoSidebar } from "@/lib/parentSidebarChildren";
 import {
   Sidebar,
   SidebarContent,
@@ -26,6 +31,15 @@ import {
   SidebarSeparator,
   useSidebar,
 } from "@/components/ui/sidebar";
+import {
+  Sheet,
+  SheetDescription,
+  SheetHeader,
+  SheetOverlay,
+  SheetPortal,
+  SheetTitle,
+} from "@/components/ui/sheet";
+import * as SheetPrimitive from "@radix-ui/react-dialog";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Role, SessionUser, logout, panelPathFor } from "@/lib/auth";
 import { usePermissions } from "@/hooks/usePermissions";
@@ -39,28 +53,93 @@ import {
 } from "@/lib/sidebarNav";
 import { cn } from "@/lib/utils";
 import logo from "@/assets/logo.png";
+import ParentMobileSidebar from "@/components/modules/parent/ParentMobileSidebar";
 
 const roleHeader: Record<Role, { title: string; Icon: React.ComponentType<{ className?: string }> }> = {
   admin: { title: "Administrator", Icon: ShieldCheck },
   accountant: { title: "Accountant", Icon: Calculator },
   teacher: { title: "Teacher", Icon: GraduationCap },
+  non_teaching_staff: { title: "Staff", Icon: BriefcaseBusiness },
   parent: { title: "Parent", Icon: Users },
   student: { title: "Student", Icon: School },
 };
 
+function activeCollapsibleGroupId(
+  groups: SidebarNavGroup[],
+  pathname: string,
+  role: Role,
+): string | null {
+  const match = groups.find((group) => group.collapsible && groupIsOpen(group, pathname, role));
+  return match?.id ?? null;
+}
+
+/**
+ * Picks the sidebar variant. Kept as a separate wrapper so each variant has a fixed set of
+ * hooks: `isMobile` flips after the first render, and an early return inside one component
+ * would change its hook count ("Rendered fewer hooks than expected").
+ */
 const PanelSidebar = ({ user }: { user: SessionUser }) => {
-  const { state } = useSidebar();
+  const { isMobile } = useSidebar();
+  if (user.role === "parent" && isMobile) return <ParentMobileSidebarSheet user={user} />;
+  return <PanelSidebarMain user={user} />;
+};
+
+const ParentMobileSidebarSheet = ({ user }: { user: SessionUser }) => {
+  const { openMobile, setOpenMobile } = useSidebar();
+  return (
+      <Sheet open={openMobile} onOpenChange={setOpenMobile}>
+        <SheetPortal>
+          <SheetOverlay className="bg-[#4B5563]/45" />
+          <SheetPrimitive.Content
+            className={cn(
+              "fixed inset-y-0 left-0 z-[60] flex h-dvh max-h-dvh w-[min(22rem,86vw)] min-h-0 flex-col overflow-hidden border-0 p-0 shadow-xl outline-none",
+              "bg-transparent data-[state=closed]:animate-out data-[state=open]:animate-in",
+              "data-[state=closed]:slide-out-to-left data-[state=open]:slide-in-from-left",
+              "data-[state=closed]:duration-300 data-[state=open]:duration-500",
+            )}
+          >
+            <SheetHeader className="sr-only">
+              <SheetTitle>Account menu</SheetTitle>
+              <SheetDescription>Parent account and preferences</SheetDescription>
+            </SheetHeader>
+            <ParentMobileSidebar
+              user={user}
+              onClose={() => {
+                setOpenMobile(false);
+              }}
+            />
+          </SheetPrimitive.Content>
+        </SheetPortal>
+      </Sheet>
+  );
+};
+
+const PanelSidebarMain = ({ user }: { user: SessionUser }) => {
+  const { state, isMobile, openMobile, setOpenMobile } = useSidebar();
   const collapsed = state === "collapsed";
   const { pathname } = useLocation();
   const head = roleHeader[user.role];
   const HeadIcon = head.Icon;
   const { perms } = usePermissions();
-  const rolePerms = applyBackendModulePermissions(perms[user.role], user.modulePermissions, user.role);
+  const rolePerms = applyBackendModulePermissions(
+    perms[user.role],
+    user.modulePermissions,
+    user.role,
+    user.isSystemAdmin,
+  );
   const rootPath = panelPathFor(user.role);
+  /** Accordion: only one top-level sidebar section open at a time. */
+  const [openGroupId, setOpenGroupId] = useState<string | null>(null);
 
   const canView = (item: SidebarNavItem) => {
     if (item.moduleKey === "dashboard") return true;
-    const caps = resolveModuleCaps(item.moduleKey, rolePerms[item.moduleKey], user.modulePermissions, user.role);
+    const caps = resolveModuleCaps(
+      item.moduleKey,
+      rolePerms[item.moduleKey],
+      user.modulePermissions,
+      user.role,
+      user.isSystemAdmin,
+    );
     if (!caps.canView) return false;
     if (item.requireManage && !(caps.canEdit || caps.canCreate)) return false;
     // My Schedule is mainly for teachers (and managers who teach)
@@ -70,15 +149,44 @@ const PanelSidebar = ({ user }: { user: SessionUser }) => {
     return true;
   };
 
-  const visibleGroups = sidebarNavForRole(user.role)
-    .map((group) => ({
-      ...group,
-      items: group.items.filter(canView).map((item) => ({
-        ...item,
-        children: item.children?.filter(canView),
-      })),
-    }))
-    .filter((group) => group.items.length > 0);
+  const { data: parentStudents = [] } = useQuery({
+    queryKey: ["parent-dashboard-children", user.id],
+    queryFn: async () => {
+      const { students } = await fetchAcademyStudents({ limit: 100 });
+      return students;
+    },
+    enabled: user.role === "parent",
+    staleTime: 60_000,
+  });
+
+  const visibleGroups = useMemo(() => {
+    let groups: SidebarNavGroup[] = sidebarNavForRole(user.role)
+      .map((group) => ({
+        ...group,
+        items: group.items.filter(canView).map((item) => ({
+          ...item,
+          children: item.children?.filter(canView),
+        })),
+      }))
+      .filter((group) => group.items.length > 0);
+
+    if (user.role === "parent") {
+      groups = injectParentChildrenIntoSidebar(
+        groups,
+        parentStudents.map((s) => ({ _id: s._id, studentName: s.studentName })),
+      );
+    }
+    return groups;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user.role, user.modulePermissions, user.isSystemAdmin, perms, parentStudents]);
+
+  // Only sync the open accordion section when the route changes.
+  // Do not depend on `visibleGroups` — its identity changes often and would
+  // snap the menu back to the route-matched section, blocking other modules.
+  useEffect(() => {
+    setOpenGroupId(activeCollapsibleGroupId(visibleGroups, pathname, user.role));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- pathname/role only
+  }, [pathname, user.role]);
 
   const activeLinkClass =
     "!bg-primary !text-primary-foreground font-semibold shadow-sm hover:!bg-primary hover:!text-primary-foreground [&>svg]:!text-primary-foreground data-[active=true]:!bg-primary data-[active=true]:!text-primary-foreground";
@@ -92,7 +200,7 @@ const PanelSidebar = ({ user }: { user: SessionUser }) => {
       return (
         <SidebarMenuSubItem key={`${item.id}-${childActive ? "on" : "off"}`}>
           <Collapsible defaultOpen={childActive} className="group/nested">
-            <CollapsibleTrigger className="flex h-7 w-full min-w-0 items-center gap-2 overflow-hidden rounded-md px-2 text-xs text-sidebar-foreground outline-none hover:bg-sidebar-accent hover:text-sidebar-accent-foreground">
+            <CollapsibleTrigger className="flex h-8 w-full min-w-0 items-center gap-2 overflow-hidden rounded-md px-2 text-sm text-sidebar-foreground outline-none hover:bg-sidebar-accent hover:text-sidebar-accent-foreground">
               <Icon className="h-3.5 w-3.5 shrink-0" />
               <span className="truncate">{item.label}</span>
               <ChevronDown className="ml-auto h-3 w-3 shrink-0 transition-transform group-data-[state=open]/nested:rotate-180" />
@@ -112,7 +220,7 @@ const PanelSidebar = ({ user }: { user: SessionUser }) => {
           <SidebarMenuSubButton
             asChild
             isActive={active}
-            className={cn("h-7 text-xs", active && activeLinkClass)}
+            className={cn("h-8 text-sm", active && activeLinkClass)}
           >
             <NavLink to={href} end={item.id === "dashboard"}>
               <Icon className="h-3.5 w-3.5 shrink-0" />
@@ -128,11 +236,11 @@ const PanelSidebar = ({ user }: { user: SessionUser }) => {
           asChild
           isActive={active}
           tooltip={item.label}
-          className={cn("h-8", active && activeLinkClass)}
+          className={cn("h-9", active && activeLinkClass)}
         >
           <NavLink to={href} end={item.id === "dashboard"}>
             <Icon className="h-4 w-4 shrink-0" />
-            <span className="text-sm truncate">{item.label}</span>
+            <span className="text-[15px] truncate">{item.label}</span>
           </NavLink>
         </SidebarMenuButton>
       </SidebarMenuItem>
@@ -140,16 +248,21 @@ const PanelSidebar = ({ user }: { user: SessionUser }) => {
   };
 
   const renderCollapsibleGroup = (group: SidebarNavGroup) => {
-    const routeOpen = groupIsOpen(group, pathname, user.role);
     const GroupIcon = group.icon;
+    const isOpen = openGroupId === group.id;
     return (
-      <Collapsible key={group.id} defaultOpen={routeOpen} className="group/collapsible">
+      <Collapsible
+        key={group.id}
+        open={isOpen}
+        onOpenChange={(nextOpen) => setOpenGroupId(nextOpen ? group.id : null)}
+        className="group/collapsible"
+      >
         <SidebarMenuItem>
           <CollapsibleTrigger asChild>
             <SidebarMenuButton
               tooltip={group.label}
               className={cn(
-                "!h-8 min-h-8 py-1.5 items-center overflow-hidden [&>span]:truncate [&>span]:text-sm",
+                "!h-9 min-h-9 py-1.5 items-center overflow-hidden [&>span]:truncate [&>span]:text-[15px]",
                 "group-data-[state=open]/collapsible:bg-sidebar-accent/50",
               )}
             >

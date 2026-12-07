@@ -5,6 +5,8 @@ const Notification = require('../../models/Notification');
 const User = require('../../models/User');
 const { SYSTEM_MODULES } = require('../../config/systemModules');
 const { hasModuleAccess } = require('../../modules/moduleUtils');
+const { isSystemAdmin } = require('../../utils/systemAdmin');
+const { sendPushToUser } = require('../pushService');
 
 function getNotificationsNsp() {
   try {
@@ -35,6 +37,8 @@ async function createNotificationForUser(userId, doc) {
   if (nsp) {
     nsp.to(`user:${userId}`).emit('notification:new', formatNotification(saved));
   }
+  // Also to the phone's notification bar (Android app); runs in the background, never throws.
+  void sendPushToUser(userId, saved);
   return saved;
 }
 
@@ -71,8 +75,8 @@ function collectPermissionNames(user) {
 }
 
 function userMatchesAccess(user, { roles = [], permissions = [], moduleKey, moduleAction }) {
+  if (isSystemAdmin(user)) return true;
   const roleName = roleNameOf(user);
-  if (roleName === 'admin') return true;
   if (roles.length && roles.includes(roleName)) return true;
   if (permissions.length) {
     const names = collectPermissionNames(user);
@@ -171,7 +175,7 @@ function getModuleRoomsForUser(user) {
   const rooms = [`user:${user._id}`];
   const roleName = roleNameOf(user);
   if (roleName) rooms.push(`role:${roleName}`);
-  if (roleName === 'admin') {
+  if (isSystemAdmin(user)) {
     SYSTEM_MODULES.forEach((m) => rooms.push(`mod:${m.key}`));
     return rooms;
   }

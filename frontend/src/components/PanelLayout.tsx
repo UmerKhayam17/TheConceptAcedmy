@@ -13,6 +13,10 @@ import {
   usePanelSession,
 } from "@/components/panel-header/PanelSessionContext";
 import SessionScopeBanner from "@/components/panel-header/SessionScopeBanner";
+import { hideBootSplash } from "@/lib/bootSplash";
+import AcademyLoader from "@/components/AcademyLoader";
+import OfflineBanner from "@/components/OfflineBanner";
+import ParentOfflineSync from "@/components/modules/parent/ParentOfflineSync";
 
 function PanelChrome({ user }: { user: NonNullable<ReturnType<typeof useAuth>["user"]> }) {
   const { pathname } = useLocation();
@@ -22,7 +26,7 @@ function PanelChrome({ user }: { user: NonNullable<ReturnType<typeof useAuth>["u
     section?: string;
     action?: string;
   }>();
-  const { setAllowAllSessions, setHeaderSearch } = usePanelSession();
+  const { setAllowAllSessions, setHeaderSearch, apiSessionId } = usePanelSession();
 
   const meta = useMemo(
     () => resolvePanelPageMeta((role as Role) || user.role, pathname, { slug, section, action }),
@@ -39,7 +43,9 @@ function PanelChrome({ user }: { user: NonNullable<ReturnType<typeof useAuth>["u
   }, [pathname, setHeaderSearch]);
 
   return (
-    <>
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+      <OfflineBanner />
+      {user.role === "parent" && <ParentOfflineSync userId={user.id} panelSessionId={apiSessionId} />}
       <PanelPageHeader
         user={user}
         title={meta.title}
@@ -50,11 +56,11 @@ function PanelChrome({ user }: { user: NonNullable<ReturnType<typeof useAuth>["u
         allowAllSessions={meta.allowAllSessions}
       />
       {meta.showSession && <SessionScopeBanner />}
-      <main className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain">
+      <main className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain">
         <Outlet />
       </main>
       <PanelMobileNav user={user} />
-    </>
+    </div>
   );
 }
 
@@ -63,26 +69,61 @@ const PanelLayout = () => {
 
   useEffect(() => {
     document.body.classList.add("cms-active");
+    // Outer document scroll would hide the panel header under the browser chrome.
+    window.scrollTo(0, 0);
+    document.documentElement.scrollTop = 0;
+    document.body.scrollTop = 0;
     return () => document.body.classList.remove("cms-active");
+  }, []);
+
+  // Hide the bottom tab bar while the soft keyboard is open (otherwise
+  // adjustResize lifts the nav up and it sits on top of the keyboard).
+  useEffect(() => {
+    const vv = window.visualViewport;
+    if (!vv) return;
+
+    const sync = () => {
+      const covered = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
+      if (covered > 120) document.body.dataset.keyboardOpen = "1";
+      else delete document.body.dataset.keyboardOpen;
+    };
+
+    sync();
+    vv.addEventListener("resize", sync);
+    vv.addEventListener("scroll", sync);
+    return () => {
+      vv.removeEventListener("resize", sync);
+      vv.removeEventListener("scroll", sync);
+      delete document.body.dataset.keyboardOpen;
+    };
   }, []);
 
   usePanelRealtime(Boolean(user));
 
+  useEffect(() => {
+    if (!loading && user) hideBootSplash();
+  }, [loading, user]);
+
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-secondary/30 text-muted-foreground text-sm">
-        Loading portal…
-      </div>
+      <AcademyLoader
+        web={
+          <div className="min-h-screen flex flex-col items-center justify-center gap-2 bg-white text-muted-foreground text-sm">
+            <span>Restoring your session…</span>
+            <span className="text-xs text-muted-foreground/80">Please wait — do not refresh</span>
+          </div>
+        }
+      />
     );
   }
 
   if (!user) return <Navigate to="/login" replace />;
 
   return (
-    <SidebarProvider className="h-dvh max-h-dvh min-h-0 overflow-hidden !min-h-0">
-      <div className="cms-root flex h-full max-h-full w-full overflow-hidden bg-secondary/30">
+    <SidebarProvider className="h-full max-h-full min-h-0 overflow-hidden !min-h-0">
+      <div className="cms-root flex h-full max-h-full w-full overflow-hidden bg-white">
         <PanelSidebar user={user} />
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
           <PanelSessionProvider>
             <PanelChrome user={user} />
           </PanelSessionProvider>

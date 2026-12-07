@@ -82,7 +82,12 @@ const teacherProfileBody = Joi.object({
 
 const teacherProfilePatch = teacherProfileBody
   .fork(['user', 'session'], (s) => s.optional())
+  .prefs({ noDefaults: true })
   .min(1);
+
+const teacherProfileSyncAllBody = Joi.object({
+  session: objectId.required(),
+});
 
 const teacherAssignmentBody = Joi.object({
   session: objectId.required(),
@@ -211,6 +216,84 @@ const substitutionBody = Joi.object({
   substituteTeacherId: objectId.required(),
 });
 
+const classBoardQuery = Joi.object({
+  sessionId: objectId.required(),
+  classId: objectId.allow('', null),
+  day: Joi.string().valid(...WEEKDAYS).required(),
+  /** draft = prefer draft for review; published = official sheet only */
+  versionMode: Joi.string().valid('draft', 'published').default('draft'),
+});
+
+const sharedLessonBody = Joi.object({
+  sessionId: objectId.required(),
+  classId: objectId.required(),
+  day: Joi.string().valid(...WEEKDAYS).required(),
+  days: Joi.array().items(Joi.string().valid(...WEEKDAYS)).min(1).max(7),
+  applyToFullWeek: Joi.boolean(),
+  periodId: objectId.required(),
+  sectionIds: Joi.array().items(objectId).min(1).max(40).required(),
+  subject: objectId,
+  teacher: objectId,
+  entries: Joi.array()
+    .items(
+      Joi.object({
+        subject: objectId.required(),
+        teacher: objectId.required(),
+      })
+    )
+    .min(1)
+    .max(10),
+  room: objectId.allow(null),
+  combinedGroupId: objectId.allow(null),
+})
+  .xor('entries', 'subject')
+  .and('subject', 'teacher');
+
+const publishClassDraftsBody = Joi.object({
+  sessionId: objectId.required(),
+  classId: objectId.allow('', null),
+});
+
+/** Clear Class Board / timetable lessons (draft + published). */
+const clearClassBoardBody = Joi.object({
+  sessionId: objectId.required(),
+  classId: objectId.allow('', null),
+  /** Default true — full empty board including locked lessons. */
+  includeLocked: Joi.boolean().default(true),
+});
+
+const clearVersionSlotsBody = Joi.object({
+  /** Default true — full empty section sheet including locked lessons. */
+  includeLocked: Joi.boolean().default(true),
+});
+
+const classBoardMoveBody = Joi.object({
+  slotId: objectId.required(),
+  toSectionId: objectId.required(),
+  toPeriodId: objectId.required(),
+  day: Joi.string().valid(...WEEKDAYS).required(),
+});
+
+/** Auto Generate All Timetables (scheduling engine → draft ScheduleSlots). */
+const autoGenerateAllBody = Joi.object({
+  sessionId: objectId.required(),
+  classIds: Joi.array().items(objectId).max(40),
+  defaultWeeklyPeriods: Joi.number().integer().min(1).max(14).default(4),
+  balanceSubjects: Joi.boolean().default(true),
+  preventTeacherConflicts: Joi.boolean().default(true),
+  preventRoomConflicts: Joi.boolean().default(true),
+  applyParallel: Joi.boolean().default(true),
+  allowSharedLessons: Joi.boolean().default(false),
+  replaceUnlocked: Joi.boolean().default(true),
+  propagateAssignments: Joi.boolean().default(true),
+});
+
+const sectionDashboardQuery = Joi.object({
+  sessionId: objectId.required(),
+  classId: objectId.allow('', null),
+  program: Joi.string().valid('all', 'school', 'college', 'other').default('all'),
+});
+
 const sessionBodyExtended = Joi.object({
   name: Joi.string().required(),
   startDate: Joi.date().required(),
@@ -227,6 +310,7 @@ module.exports = {
   periodTemplatePatch,
   teacherProfileBody,
   teacherProfilePatch,
+  teacherProfileSyncAllBody,
   teacherAssignmentBody,
   teacherAssignmentPatch,
   teacherAssignmentBulkBody,
@@ -237,5 +321,13 @@ module.exports = {
   scheduleSlotBody,
   scheduleSlotMove,
   substitutionBody,
+  classBoardQuery,
+  sharedLessonBody,
+  publishClassDraftsBody,
+  clearClassBoardBody,
+  clearVersionSlotsBody,
+  classBoardMoveBody,
+  autoGenerateAllBody,
+  sectionDashboardQuery,
   sessionBodyExtended,
 };

@@ -10,8 +10,15 @@ const {
   verifyRefreshToken,
   hashToken,
 } = require('../utils/tokenService');
-const { setRefreshCookie, clearRefreshCookie, setAccessCookie, clearAccessCookie } = require('../utils/authCookies');
+const {
+  setRefreshCookie,
+  clearRefreshCookie,
+  setAccessCookie,
+  clearAccessCookie,
+} = require('../utils/authCookies');
 const MODULES = require('../modules/moduleConfig');
+const { isSystemAdmin, isAdminRole } = require('../utils/systemAdmin');
+const { expandModulePermissions } = require('../modules/expandModulePermissions');
 
 const otpStore = new Map();
 
@@ -32,7 +39,7 @@ function hasExplicitModulePermissions(plain) {
   );
 }
 
-/** Every module from systemModules with all actions — used for admin sessions. */
+/** Every module from systemModules with all actions — used for the seeded system admin only. */
 function allModulesFullPermissions() {
   const out = {};
   Object.keys(MODULES).forEach((key) => {
@@ -41,30 +48,78 @@ function allModulesFullPermissions() {
   return out;
 }
 
+function sessionUserPayload(user, modulePermissions) {
+  return {
+    id: user._id,
+    name: user.name,
+    email: user.email,
+    role: (user.role && typeof user.role === 'object' && user.role.name) || user.roleDoc?.name || user.role,
+    profileImage: user.profileImage || null,
+    modulePermissions,
+    /** Bootstrap admin (SEED_ADMIN_EMAIL) — full access; other admins use dynamic perms. */
+    isSystemAdmin: isSystemAdmin(user),
+  };
+}
+
 /** Session module map for the panel: role baseline, unless the user has their own module rows (then use user only — no union with role). */
 function collectSessionModulePermissions(user) {
-  const roleName =
-    (user.role && typeof user.role === 'object' && user.role.name) ||
-    String(user.role || '');
-  // Admin always receives every module (including ones added after account creation).
-  if (String(roleName).toLowerCase() === 'admin') {
+  // Only the seeded system admin bypasses the matrix with every module.
+  if (isSystemAdmin(user)) {
     return allModulesFullPermissions();
   }
   const userModulePermissions = toPlainModulePermissions(user.modulePermissions);
-  const roleModulePermissions = toPlainModulePermissions(user.role?.modulePermissions);
-  if (hasExplicitModulePermissions(userModulePermissions)) {
-    return userModulePermissions;
+  // Secondary admins always use their own dynamic matrix (empty = no modules until granted).
+  if (isAdminRole(user)) {
+    return expandModulePermissions(userModulePermissions);
   }
-  return roleModulePermissions;
+  const roleModulePermissions = toPlainModulePermissions(
+    user.roleDoc?.modulePermissions || user.role?.modulePermissions,
+  );
+  if (hasExplicitModulePermissions(userModulePermissions)) {
+    return expandModulePermissions(userModulePermissions);
+  }
+  return expandModulePermissions(roleModulePermissions);
+}
+
+/** How long a just-replaced refresh token still works (covers concurrent tabs / in-flight requests). */
+const REFRESH_GRACE_MS = 2 * 60_000;
+/**
+ * Replace the refresh token at most this often. Refreshes in between only mint a new
+ * access JWT, so multiple tabs sharing the cookie never invalidate each other.
+ */
+const REFRESH_ROTATE_AFTER_MS = 24 * 60 * 60_000;
+const ACCESS_EXPIRES = () => process.env.JWT_ACCESS_EXPIRES || '15m';
+
+function accessPayload(user) {
+  const roleObj = user.role && typeof user.role === 'object' ? user.role : null;
+  const roleName = roleObj?.name || String(user.role || '');
+  return { sub: user._id.toString(), role: roleName };
 }
 
 function issueTokens(user) {
-  const roleObj = user.role && typeof user.role === 'object' ? user.role : null;
-  const roleName = roleObj?.name || String(user.role || '');
-  const payload = { sub: user._id.toString(), role: roleName };
-  const accessToken = signAccessToken(payload);
+  const accessToken = signAccessToken(accessPayload(user));
   const refreshToken = signRefreshToken({ sub: user._id.toString() });
   return { accessToken, refreshToken };
+}
+
+/**
+ * Start a fresh session for `user` (new tokens + cookies) and return the login payload.
+ * Used after a database restore, which replaces the stored refresh tokens.
+ */
+async function startSessionFor(req, res, user) {
+  if (!user.populated?.('role') && user.populate) await user.populate('role');
+  const { accessToken, refreshToken } = issueTokens(user);
+  user.refreshToken = hashToken(refreshToken);
+  user.refreshTokenPrev = undefined;
+  user.refreshTokenRotatedAt = new Date();
+  await user.save();
+  setRefreshCookie(res, req, refreshToken);
+  setAccessCookie(res, req, accessToken);
+  return {
+    accessToken,
+    expiresIn: ACCESS_EXPIRES(),
+    user: sessionUserPayload(user, collectSessionModulePermissions(user)),
+  };
 }
 
 const login = catchAsync(async (req, res) => {
@@ -72,7 +127,7 @@ const login = catchAsync(async (req, res) => {
   const user = await User.findOne({ email: String(email).toLowerCase().trim() })
     .select('+password')
     .populate('role');
-  if (!user || !user.isActive) {
+  if (!user || !user.isActive || user.canLogin === false) {
     throw new ApiError(401, 'Invalid credentials');
   }
   if (!user.password) {
@@ -100,101 +155,99 @@ const login = catchAsync(async (req, res) => {
     success: true,
     data: {
       accessToken,
-      expiresIn: process.env.JWT_ACCESS_EXPIRES || '12h',
-      user: {
-        id: user._id,
-        name: user.name,
-        email: user.email,
-        role: user.role?.name,
-        profileImage: user.profileImage || null,
-        modulePermissions,
-      },
+      expiresIn: ACCESS_EXPIRES(),
+      user: sessionUserPayload(user, modulePermissions),
     },
   });
 });
 
 const me = catchAsync(async (req, res) => {
-  const roleName = req.user.roleDoc?.name || req.user.role?.name;
   const modulePermissions = collectSessionModulePermissions(req.user);
-
   res.json({
     success: true,
-    data: {
-      id: req.user._id,
-      name: req.user.name,
-      email: req.user.email,
-      role: roleName,
-      profileImage: req.user.profileImage || null,
-      modulePermissions,
-    },
+    data: sessionUserPayload(req.user, modulePermissions),
   });
 });
 
+/**
+ * Issue a new access JWT from the httpOnly refresh cookie. The refresh token itself is
+ * replaced at most once per REFRESH_ROTATE_AFTER_MS (atomically, so only one concurrent
+ * request rotates); the previous token keeps working for REFRESH_GRACE_MS.
+ */
 const refresh = catchAsync(async (req, res) => {
   const token = req.cookies?.refreshToken || req.body?.refreshToken;
   if (!token) throw new ApiError(401, 'Refresh token required');
+
   let decoded;
   try {
     decoded = verifyRefreshToken(token);
   } catch {
     throw new ApiError(401, 'Invalid refresh token');
   }
-  const user = await User.findById(decoded.sub)
-    .select('+refreshToken +refreshTokenPrev +refreshTokenRotatedAt')
-    .populate('role');
-  if (!user || !user.isActive) {
-    throw new ApiError(401, 'Invalid refresh token');
-  }
 
+  const userId = decoded.sub;
   const presented = hashToken(token);
-  const current = user.refreshToken;
-  const prev = user.refreshTokenPrev;
-  const rotatedAt = user.refreshTokenRotatedAt ? new Date(user.refreshTokenRotatedAt).getTime() : 0;
-  const withinGrace = prev && rotatedAt && Date.now() - rotatedAt < 30_000;
-  const matchesCurrent = current && current === presented;
-  const matchesPrev = withinGrace && prev === presented;
+  const graceCutoff = new Date(Date.now() - REFRESH_GRACE_MS);
 
-  if (!matchesCurrent && !matchesPrev) {
-    throw new ApiError(401, 'Invalid refresh token');
-  }
+  const user = await User.findOne({
+    _id: userId,
+    isActive: true,
+    canLogin: { $ne: false },
+    $or: [
+      { refreshToken: presented },
+      { refreshTokenPrev: presented, refreshTokenRotatedAt: { $gte: graceCutoff } },
+    ],
+  })
+    .select('+refreshToken +refreshTokenRotatedAt')
+    .populate('role');
 
-  // Concurrent tab reused the previous token within the grace window — return a fresh
-  // pair without rotating again (keeps both tabs in sync).
-  if (matchesPrev && !matchesCurrent) {
-    const { accessToken, refreshToken } = issueTokens(user);
-    user.refreshTokenPrev = user.refreshToken;
-    user.refreshToken = hashToken(refreshToken);
-    user.refreshTokenRotatedAt = new Date();
-    await user.save();
-    setRefreshCookie(res, req, refreshToken);
+  if (user) {
+    const isCurrent = user.refreshToken === presented;
+    const rotatedAt = user.refreshTokenRotatedAt ? user.refreshTokenRotatedAt.getTime() : 0;
+    if (isCurrent && Date.now() - rotatedAt >= REFRESH_ROTATE_AFTER_MS) {
+      const newRefresh = signRefreshToken({ sub: userId });
+      const rotated = await User.updateOne(
+        { _id: userId, refreshToken: presented },
+        {
+          $set: {
+            refreshToken: hashToken(newRefresh),
+            refreshTokenPrev: presented,
+            refreshTokenRotatedAt: new Date(),
+          },
+        },
+      );
+      // Lost the race to another tab: its Set-Cookie wins, this request stays in grace.
+      if (rotated.modifiedCount === 1) setRefreshCookie(res, req, newRefresh);
+    }
+
+    const accessToken = signAccessToken(accessPayload(user));
     setAccessCookie(res, req, accessToken);
     const modulePermissions = collectSessionModulePermissions(user);
     return res.json({
       success: true,
       data: {
         accessToken,
-        expiresIn: process.env.JWT_ACCESS_EXPIRES || '12h',
+        expiresIn: ACCESS_EXPIRES(),
         modulePermissions,
       },
     });
   }
 
-  const { accessToken, refreshToken } = issueTokens(user);
-  user.refreshTokenPrev = user.refreshToken;
-  user.refreshToken = hashToken(refreshToken);
-  user.refreshTokenRotatedAt = new Date();
-  await user.save();
-  setRefreshCookie(res, req, refreshToken);
-  setAccessCookie(res, req, accessToken);
-  const modulePermissions = collectSessionModulePermissions(user);
-  res.json({
-    success: true,
-    data: {
-      accessToken,
-      expiresIn: process.env.JWT_ACCESS_EXPIRES || '12h',
-      modulePermissions,
-    },
-  });
+  // Reuse of a previous token outside the grace window → revoke family (possible theft).
+  const reused = await User.findOne({
+    _id: userId,
+    refreshTokenPrev: presented,
+  }).select('_id');
+  if (reused) {
+    await User.updateOne(
+      { _id: userId },
+      { $unset: { refreshToken: 1, refreshTokenPrev: 1, refreshTokenRotatedAt: 1 } },
+    );
+    clearRefreshCookie(res);
+    clearAccessCookie(res);
+  }
+
+  throw new ApiError(401, 'Invalid refresh token');
 });
 
 const logout = catchAsync(async (req, res) => {
@@ -210,7 +263,8 @@ const logout = catchAsync(async (req, res) => {
 
   if (userId) {
     await User.findByIdAndUpdate(userId, {
-      $unset: { refreshToken: 1, refreshTokenPrev: 1, refreshTokenRotatedAt: 1 },
+      // fcmToken: a signed-out phone must stop getting this user's notifications.
+      $unset: { refreshToken: 1, refreshTokenPrev: 1, refreshTokenRotatedAt: 1, fcmToken: 1 },
     });
   }
   clearRefreshCookie(res);
@@ -294,6 +348,9 @@ const verifyOtp = catchAsync(async (req, res) => {
   const parentRole = await Role.findOne({ name: 'parent' });
   if (!parentRole) throw new ApiError(500, 'Roles not initialized');
   let user = await User.findOne({ phone }).populate('role');
+  if (user && user.canLogin === false) {
+    throw new ApiError(403, 'This account does not have system login');
+  }
   if (!user) {
     // Prefer linking via student guardianEmail if a matching guardian phone student exists later;
     // email uses phone placeholder only when no real guardian email is known.
@@ -318,16 +375,13 @@ const verifyOtp = catchAsync(async (req, res) => {
     success: true,
     data: {
       accessToken,
+      expiresIn: ACCESS_EXPIRES(),
       user: {
-        id: user._id,
-        name: user.name,
-        role: user.role?.name,
+        ...sessionUserPayload(user, modulePermissions),
         phone: user.phone,
-        email: user.email,
-        modulePermissions,
       },
     },
   });
 });
 
-module.exports = { login, me, refresh, logout, sendOtp, verifyOtp };
+module.exports = { login, me, refresh, logout, sendOtp, verifyOtp, startSessionFor };

@@ -1,5 +1,38 @@
 const ApiError = require('../utils/ApiError');
 const { hasModulePermission } = require('../modules');
+const { isSystemAdmin } = require('../utils/systemAdmin');
+const { isStaffRoleName } = require('../config/staffRoles');
+
+/** Separate Administration account panels (Parents / Staff / Admins). */
+const ACCOUNT_MODULE_KEYS = ['parentUsers', 'staffUsers', 'adminUsers'];
+
+function accountModuleForRoleName(roleName) {
+  const n = String(roleName || '').toLowerCase();
+  if (n === 'parent') return 'parentUsers';
+  if (isStaffRoleName(n)) return 'staffUsers';
+  if (n === 'admin') return 'adminUsers';
+  return null;
+}
+
+function accountModuleForListScope(scope) {
+  const s = String(scope || '').toLowerCase().trim();
+  if (s === 'parents' || s === 'parent') return 'parentUsers';
+  if (s === 'staff') return 'staffUsers';
+  if (s === 'admins' || s === 'admin') return 'adminUsers';
+  return null;
+}
+
+function hasAccountModulePermission(user, moduleName, action) {
+  if (!moduleName) return false;
+  return hasModulePermission(user, moduleName, action);
+}
+
+function hasAnyAccountModulePermission(user, action) {
+  // Prefer the split modules. Coarse legacy `user` expands onto these three via LEGACY_MODULE_EXPANSION.
+  if (ACCOUNT_MODULE_KEYS.some((m) => hasModulePermission(user, m, action))) return true;
+  // Named API permission document only (not module-matrix expansion of manage_users).
+  return collectPermissionNames(user).has('manage_users');
+}
 
 /**
  * Legacy Permission.name → module RBAC.
@@ -77,7 +110,7 @@ function roleNameOf(user) {
 
 function requirePermission(...permissionNames) {
   return (req, res, next) => {
-    if (roleNameOf(req.user) === 'admin') return next();
+    if (isSystemAdmin(req.user)) return next();
 
     const allowed = permissionNames.some((p) => hasLegacyOrModulePermission(req.user, p));
     if (!allowed) {
@@ -92,12 +125,17 @@ function requireAnyPermission(...permissionNames) {
 }
 
 /**
- * Staff fee-report access, or parent (controllers must scope to linked children).
+ * Fee read access for staff reports and parent portal views.
+ * Parents are allowed through; controllers must scope to linked children
+ * (assertParentOwnsStudent / linkedStudentIdsForParent).
  */
 function requireFeeReadAccess() {
   return (req, res, next) => {
-    if (roleNameOf(req.user) === 'admin') return next();
-    if (String(roleNameOf(req.user) || '').toLowerCase() === 'parent') return next();
+    if (isSystemAdmin(req.user)) return next();
+    // Parent portal: view own children's vouchers, challans, and receipts.
+    if (String(roleNameOf(req.user) || '').toLowerCase() === 'parent') {
+      return next();
+    }
     const allowed = ['view_academy_fee_reports', 'manage_academy_fees'].some((p) =>
       hasLegacyOrModulePermission(req.user, p)
     );
@@ -115,7 +153,7 @@ function requireFeeReadAccess() {
  */
 function requireModulePermission(moduleName, action) {
   return (req, res, next) => {
-    if (roleNameOf(req.user) === 'admin') return next();
+    if (isSystemAdmin(req.user)) return next();
 
     const actions = Array.isArray(action) ? action : [action];
     const hasPermission = actions.some((a) => hasModulePermission(req.user, moduleName, a));
@@ -132,12 +170,21 @@ function requireModulePermission(moduleName, action) {
 /** Face enrollment photos: staff managers or AI Attendance operators — not general view_attendance. */
 function requireFaceImageAccess() {
   return (req, res, next) => {
-    if (roleNameOf(req.user) === 'admin') return next();
+    if (isSystemAdmin(req.user)) return next();
     if (hasLegacyOrModulePermission(req.user, 'manage_users')) return next();
     if (hasLegacyOrModulePermission(req.user, 'manage_academy_students')) return next();
     if (['view', 'create', 'edit'].some((a) => hasModulePermission(req.user, 'aiAttendance', a))) {
       return next();
     }
+    return next(new ApiError(403, 'You do not have permission for this action'));
+  };
+}
+
+/** Any Parents / Staff / Admins module permission (or legacy manage_users). */
+function requireAnyAccountModule(action = 'view') {
+  return (req, res, next) => {
+    if (isSystemAdmin(req.user)) return next();
+    if (hasAnyAccountModulePermission(req.user, action)) return next();
     return next(new ApiError(403, 'You do not have permission for this action'));
   };
 }
@@ -148,7 +195,13 @@ module.exports = {
   requireModulePermission,
   requireFeeReadAccess,
   requireFaceImageAccess,
+  requireAnyAccountModule,
   collectPermissionNames,
   hasLegacyOrModulePermission,
+  hasAnyAccountModulePermission,
+  hasAccountModulePermission,
+  accountModuleForRoleName,
+  accountModuleForListScope,
+  ACCOUNT_MODULE_KEYS,
   LEGACY_PERMISSION_MODULE,
 };

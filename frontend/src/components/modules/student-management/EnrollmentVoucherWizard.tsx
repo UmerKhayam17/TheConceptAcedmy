@@ -15,10 +15,13 @@ import { useToast } from "@/hooks/use-toast";
 import {
   assignSectionAfterPayment,
   fetchAcademyStudents,
+  fetchConcessionCategories,
   fetchDisciplinesByClassWithMeta,
   fetchEnrollmentSubjects,
   fetchSectionsByClass,
   getAcademyStudent,
+  applyFeeCharges,
+  fetchAdditionalCharges,
   prepareEnrollmentVoucher,
   payAcademyFees,
   previewFees,
@@ -27,15 +30,31 @@ import {
   type AcademyStudent,
   type FeePreview,
 } from "@/lib/studentManagementApi";
+import {
+  applicableChargesForFees,
+  feeAmountWithCharges,
+} from "@/lib/additionalCharges";
 import { formatPkr } from "./studentDisplayUtils";
 import { cn } from "@/lib/utils";
+import { AdditionalChargesChecklist } from "./AdditionalChargesChecklist";
+import {
+  FeeModeSelector,
+  FreeStudentBadge,
+  type FeeMode,
+} from "./FeeModeSelector";
+import { ExemptionRemarksInput } from "./ExemptionRemarksInput";
+import { indicativePercent, studentFeeRelief, type FeeReliefKind } from "./registerStudentForm";
+import {
+  ChallanPrintDialog,
+  type ChallanPrintRequest,
+} from "./ChallanPrintDialog";
 
 type Step = "student" | "subjects" | "voucher" | "pay" | "section";
 
 function studentLabel(s: AcademyStudent) {
   const className =
     typeof s.classId === "object" && s.classId?.className ? s.classId.className : "";
-  const ref = s.registrationNumber || s.studentId || s.rollNumber || "";
+  const ref = s.rollNumber || s.studentId || s.registrationNumber || "";
   return [s.studentName, className, ref].filter(Boolean).join(" · ");
 }
 
@@ -64,10 +83,18 @@ export function EnrollmentVoucherWizard({
   const [disciplineId, setDisciplineId] = useState("");
   const [monthlyDiscount, setMonthlyDiscount] = useState("0");
   const [admissionDiscount, setAdmissionDiscount] = useState("0");
+  const [feeMode, setFeeMode] = useState<FeeMode>("normal");
+  /** Tuition relief behind the monthly discount: concession (category %) or exemption (reason). */
+  const [reliefType, setReliefType] = useState<FeeReliefKind>("");
+  const [concessionCategory, setConcessionCategory] = useState("");
+  const [concessionPercent, setConcessionPercent] = useState(0);
+  const [exemptionRemarks, setExemptionRemarks] = useState("");
   const [voucher, setVoucher] = useState<AcademyFeeRecord | null>(null);
   const [fees, setFees] = useState<FeePreview | null>(null);
   const [paymentMethod, setPaymentMethod] = useState("cash");
   const [paymentNotes, setPaymentNotes] = useState("");
+  const [selectedChargeIds, setSelectedChargeIds] = useState<string[]>([]);
+  const [challanPrint, setChallanPrint] = useState<ChallanPrintRequest | null>(null);
   const [sectionId, setSectionId] = useState("");
   const [gender, setGender] = useState("");
 
@@ -81,10 +108,17 @@ export function EnrollmentVoucherWizard({
     setDisciplineId("");
     setMonthlyDiscount("0");
     setAdmissionDiscount("0");
+    setFeeMode("normal");
+    setReliefType("");
+    setConcessionCategory("");
+    setConcessionPercent(0);
+    setExemptionRemarks("");
     setVoucher(null);
     setFees(null);
     setPaymentMethod("cash");
     setPaymentNotes("");
+    setSelectedChargeIds([]);
+    setChallanPrint(null);
     setSectionId("");
     setGender("");
   }, [open, initialStudentId]);
@@ -104,9 +138,31 @@ export function EnrollmentVoucherWizard({
 
   const classId = classIdOf(student);
 
+  const { data: concessionCategories = [] } = useQuery({
+    queryKey: ["concession-categories"],
+    queryFn: fetchConcessionCategories,
+    enabled: open && step === "subjects",
+  });
+  const activeConcessionCategories = concessionCategories.filter(
+    (c) => c.isActive || c.key === concessionCategory,
+  );
+
   useEffect(() => {
     if (student?.gender) setGender(student.gender);
   }, [student?.gender]);
+
+  // Re-opening a student who already has a relief (e.g. voucher regenerated) keeps it.
+  useEffect(() => {
+    if (!student) return;
+    const relief = studentFeeRelief(student);
+    if (!relief) return;
+    setReliefType(relief);
+    setConcessionCategory(relief === "concession" ? student.concessionCategory || "" : "");
+    setConcessionPercent(relief === "concession" ? Number(student.concessionPercent) || 0 : 0);
+    setExemptionRemarks(relief === "exemption" ? student.exemptionRemarks || "" : "");
+    setMonthlyDiscount(String(Number(student.monthlyFeeDiscount) || 0));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [student?._id]);
 
   useEffect(() => {
     if (!student?.disciplineId) return;
@@ -159,6 +215,14 @@ export function EnrollmentVoucherWizard({
       (isFullPackage || selectedSubjects.length > 0),
   });
 
+  useEffect(() => {
+    if (feeMode !== "waiver" || !preview) return;
+    const monthly = String(preview.monthlyFee || 0);
+    const admission = String(preview.admissionFee || 0);
+    if (monthlyDiscount !== monthly) setMonthlyDiscount(monthly);
+    if (admissionDiscount !== admission) setAdmissionDiscount(admission);
+  }, [feeMode, preview, monthlyDiscount, admissionDiscount]);
+
   const { data: sections = [], isLoading: sectionsLoading } = useQuery({
     queryKey: ["enrollment-sections", classId],
     queryFn: () => fetchSectionsByClass(classId, { status: "active" }),
@@ -187,6 +251,15 @@ export function EnrollmentVoucherWizard({
         monthlyFeeDiscount: Number(monthlyDiscount) || 0,
         admissionFeeDiscount: Number(admissionDiscount) || 0,
         gender: gender || undefined,
+        // A legacy discount goes through as-is: only its amount, no relief type / category.
+        ...(reliefType === "legacy"
+          ? {}
+          : {
+              feeReliefType: reliefType,
+              concessionCategory: reliefType === "concession" ? concessionCategory : "",
+              concessionPercent: reliefType === "concession" ? concessionPercent : 0,
+              exemptionRemarks: reliefType === "exemption" ? exemptionRemarks.trim() : "",
+            }),
       }),
     onSuccess: (result) => {
       setVoucher(result.voucher);
@@ -194,19 +267,48 @@ export function EnrollmentVoucherWizard({
       setStep("voucher");
       qc.invalidateQueries({ queryKey: ["academy-fees"] });
       qc.invalidateQueries({ queryKey: ["academy-students"] });
+      const free =
+        result.voucher &&
+        (Number(result.voucher.amount) || 0) === 0 &&
+        (result.voucher.status === "paid" || result.voucher.status === "waived");
       toast({
-        title: "Unpaid voucher generated",
+        title: free ? "Free student voucher created" : "Unpaid voucher generated",
         description: result.voucher
-          ? `Challan ${result.voucher.receiptNumber || result.voucher._id} · ${formatPkr(result.voucher.amount)}`
+          ? `Challan ${result.voucher.receiptNumber || result.voucher._id} · ${formatPkr(result.voucher.amount)}${
+              free ? " · Paid (full waiver)" : ""
+            }`
           : "Enrollment fee locked for this student.",
       });
     },
     onError: (e: Error) => toast({ title: "Error", description: e.message, variant: "destructive" }),
   });
 
+  const { data: allCharges = [] } = useQuery({
+    queryKey: ["additional-charges"],
+    queryFn: fetchAdditionalCharges,
+    enabled: open && (step === "pay" || step === "voucher"),
+  });
+
+  const enrollmentApplicableCharges = useMemo(
+    () =>
+      voucher && student
+        ? applicableChargesForFees(allCharges, student, [voucher])
+        : [],
+    [allCharges, student, voucher]
+  );
+
+  const enrollmentPayTotal = useMemo(() => {
+    if (!voucher) return 0;
+    return feeAmountWithCharges(voucher, student, allCharges, selectedChargeIds);
+  }, [voucher, student, allCharges, selectedChargeIds]);
+
   const payMut = useMutation({
-    mutationFn: () => {
+    mutationFn: async () => {
       if (!voucher?._id) throw new Error("No voucher to pay");
+      await applyFeeCharges({
+        feeRecordIds: [voucher._id],
+        chargeIds: selectedChargeIds,
+      });
       return payAcademyFees({
         feeRecordIds: [voucher._id],
         paymentMethod,
@@ -243,13 +345,20 @@ export function EnrollmentVoucherWizard({
   });
 
   const printMut = useMutation({
-    mutationFn: () => printFeeChallan(studentId, "a4"),
+    mutationFn: (chargeIds: string[]) => printFeeChallan(studentId, "a4", undefined, chargeIds),
+    onSuccess: () => setChallanPrint(null),
     onError: (e: Error) =>
       toast({ title: "Could not print", description: e.message, variant: "destructive" }),
   });
 
+  const reliefInvalid =
+    (reliefType === "concession" && !concessionCategory) ||
+    (reliefType === "exemption" && !exemptionRemarks.trim()) ||
+    (Boolean(reliefType) && feeMode !== "waiver" && !(Number(monthlyDiscount) > 0));
+
   const canGenerate =
     Boolean(studentId && classId) &&
+    !reliefInvalid &&
     (!requiresDiscipline || Boolean(disciplineId)) &&
     (isFullPackage || selectedSubjects.length > 0) &&
     !generateMut.isPending;
@@ -272,6 +381,7 @@ export function EnrollmentVoucherWizard({
   }, [step]);
 
   return (
+    <>
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
         <DialogHeader>
@@ -462,13 +572,141 @@ export function EnrollmentVoucherWizard({
                   ) : null}
                 </div>
 
+                <FeeModeSelector
+                  value={feeMode}
+                  onChange={(mode) => {
+                    setFeeMode(mode);
+                    setConcessionCategory("");
+                    setConcessionPercent(0);
+                    if (mode === "waiver" && preview) {
+                      // Full waiver = full tuition exemption (same as Register Student).
+                      setReliefType("exemption");
+                      setExemptionRemarks("Full Fee Waiver");
+                      setMonthlyDiscount(String(preview.monthlyFee || 0));
+                      setAdmissionDiscount(String(preview.admissionFee || 0));
+                    } else if (mode === "normal") {
+                      setReliefType("");
+                      setExemptionRemarks("");
+                      setMonthlyDiscount("0");
+                      setAdmissionDiscount("0");
+                    }
+                  }}
+                  relief={{
+                    value: feeMode === "waiver" ? "" : reliefType,
+                    onChange: (type) => {
+                      if (feeMode === "waiver") setAdmissionDiscount("0");
+                      setFeeMode("normal");
+                      setReliefType(type);
+                      setConcessionCategory("");
+                      setConcessionPercent(0);
+                      setExemptionRemarks("");
+                      setMonthlyDiscount("0");
+                    },
+                  }}
+                  disabled={!preview}
+                />
+
+                {reliefType && feeMode !== "waiver" ? (
+                  <div className="space-y-2 rounded-md border p-3">
+                    {reliefType === "concession" ? (
+                      <div>
+                        <Label>Concession category</Label>
+                        <select
+                          className="mt-1 h-9 w-full rounded-md border px-2 text-sm"
+                          value={concessionCategory}
+                          onChange={(e) => {
+                            const key = e.target.value;
+                            const pct =
+                              Number(concessionCategories.find((c) => c.key === key)?.discountPercent) || 0;
+                            setConcessionCategory(key);
+                            setConcessionPercent(pct);
+                            setMonthlyDiscount(
+                              String(key ? Math.round(((preview?.monthlyFee || 0) * pct) / 100) : 0),
+                            );
+                          }}
+                        >
+                          <option value="">-- Select Category --</option>
+                          {activeConcessionCategories.map((c) => (
+                            <option key={c._id} value={c.key}>
+                              {c.name} ({Number(c.discountPercent) || 0}%){c.isActive ? "" : " (inactive)"}
+                            </option>
+                          ))}
+                        </select>
+                        {concessionCategories.length > 0 &&
+                        !concessionCategories.some((c) => c.isActive) ? (
+                          <p className="mt-1 text-xs text-amber-700">
+                            No active concession categories. Add them in System Config &rarr; Concession Discount
+                            Categories.
+                          </p>
+                        ) : null}
+                      </div>
+                    ) : reliefType === "legacy" ? (
+                      <div className="text-sm space-y-1">
+                        <p className="font-medium">
+                          Legacy discount: {formatPkr(Number(monthlyDiscount) || 0)} / month
+                          {preview && indicativePercent(Number(monthlyDiscount) || 0, preview.monthlyFee)
+                            ? ` (\u2248${indicativePercent(Number(monthlyDiscount) || 0, preview.monthlyFee)}% of this fee)`
+                            : ""}
+                        </p>
+                        <p className="text-xs text-muted-foreground">
+                          Kept as is (no category needed). Choose Concession or Exemption above to convert it.
+                        </p>
+                        {preview && (Number(monthlyDiscount) || 0) > (preview.monthlyFee || 0) ? (
+                          <p className="text-xs text-destructive">
+                            More than the monthly fee ({formatPkr(preview.monthlyFee)}). It will be capped at the fee.
+                          </p>
+                        ) : null}
+                      </div>
+                    ) : (
+                      <div>
+                        <Label>Exemption remarks</Label>
+                        <div className="mt-1">
+                          <ExemptionRemarksInput
+                            className="h-9"
+                            value={exemptionRemarks}
+                            onChange={setExemptionRemarks}
+                          />
+                        </div>
+                      </div>
+                    )}
+                    {reliefType === "concession" && !concessionCategory ? (
+                      <p className="text-xs text-destructive">Choose a concession category.</p>
+                    ) : null}
+                    {reliefType === "exemption" && !exemptionRemarks.trim() ? (
+                      <p className="text-xs text-destructive">Enter or choose exemption remarks.</p>
+                    ) : null}
+                  </div>
+                ) : null}
+
+                {feeMode === "waiver" && (
+                  <div className="flex items-center gap-2 rounded-md border border-emerald-600/30 bg-emerald-500/10 px-3 py-2">
+                    <FreeStudentBadge />
+                    <span className="text-xs text-emerald-900">Full waiver — first voucher ₨ 0 (Paid)</span>
+                  </div>
+                )}
+
                 <div className="grid grid-cols-2 gap-2">
                   <div>
-                    <Label>Monthly discount</Label>
+                    <Label>
+                      {reliefType === "exemption" && feeMode !== "waiver"
+                        ? "Exemption (PKR / month)"
+                        : reliefType === "concession"
+                          ? "Concession (PKR / month)"
+                          : reliefType === "legacy"
+                            ? "Legacy discount (PKR / month)"
+                            : "Monthly discount"}
+                    </Label>
                     <Input
                       type="number"
                       min={0}
                       value={monthlyDiscount}
+                      disabled={
+                        feeMode === "waiver" ||
+                        !reliefType ||
+                        reliefType === "legacy" ||
+                        (reliefType === "concession" && !concessionCategory)
+                      }
+                      title={!reliefType ? "Choose Concession or Exemption to give a monthly discount" : undefined}
                       onChange={(e) => setMonthlyDiscount(e.target.value)}
                       className="mt-1"
                     />
@@ -479,7 +717,11 @@ export function EnrollmentVoucherWizard({
                       type="number"
                       min={0}
                       value={admissionDiscount}
-                      onChange={(e) => setAdmissionDiscount(e.target.value)}
+                      disabled={feeMode === "waiver"}
+                      onChange={(e) => {
+                        setFeeMode("normal");
+                        setAdmissionDiscount(e.target.value);
+                      }}
                       className="mt-1"
                     />
                   </div>
@@ -497,7 +739,17 @@ export function EnrollmentVoucherWizard({
                     </div>
                     <div className="flex justify-between font-semibold">
                       <span>First voucher</span>
-                      <span>{formatPkr((preview.monthlyFee || 0) + (preview.admissionFee || 0))}</span>
+                      <span>
+                        {formatPkr(
+                          Math.max(
+                            0,
+                            (preview.monthlyFee || 0) +
+                              (preview.admissionFee || 0) -
+                              (Number(monthlyDiscount) || 0) -
+                              (Number(admissionDiscount) || 0),
+                          ),
+                        )}
+                      </span>
                     </div>
                   </div>
                 ) : null}
@@ -509,34 +761,80 @@ export function EnrollmentVoucherWizard({
         {step === "voucher" ? (
           <div className="space-y-3 text-sm">
             {student ? <p className="font-medium">{studentLabel(student)}</p> : null}
-            <div className="rounded-md border bg-amber-50 border-amber-100 px-3 py-3 space-y-1">
-              <p className="text-xs font-semibold uppercase tracking-wide text-amber-800">Unpaid</p>
-              <p className="text-lg font-bold text-[#0B2347]">
-                {formatPkr(voucher?.amount ?? fees?.totalFee ?? 0)}
-              </p>
-              {voucher?.receiptNumber ? (
-                <p className="text-xs text-slate-500">Receipt {voucher.receiptNumber}</p>
-              ) : null}
-            </div>
+            {voucher &&
+            (Number(voucher.amount) || 0) === 0 &&
+            (voucher.status === "paid" || voucher.status === "waived") ? (
+              <div className="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-3 space-y-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <FreeStudentBadge />
+                  <p className="text-xs font-semibold uppercase tracking-wide text-emerald-800">
+                    Paid — full waiver
+                  </p>
+                </div>
+                <p className="text-lg font-bold text-[#0B2347]">{formatPkr(0)}</p>
+                {voucher.receiptNumber ? (
+                  <p className="text-xs text-slate-500">Receipt {voucher.receiptNumber}</p>
+                ) : null}
+              </div>
+            ) : (
+              <div className="rounded-md border bg-amber-50 border-amber-100 px-3 py-3 space-y-1">
+                <p className="text-xs font-semibold uppercase tracking-wide text-amber-800">Unpaid</p>
+                <p className="text-lg font-bold text-[#0B2347]">
+                  {formatPkr(voucher?.amount ?? fees?.totalFee ?? 0)}
+                </p>
+                {voucher?.receiptNumber ? (
+                  <p className="text-xs text-slate-500">Receipt {voucher.receiptNumber}</p>
+                ) : null}
+              </div>
+            )}
             <div className="flex flex-wrap gap-2">
               <Button
                 type="button"
                 variant="outline"
                 disabled={!studentId || printMut.isPending}
-                onClick={() => printMut.mutate()}
+                onClick={() => setChallanPrint({ studentId, size: "a4" })}
               >
                 {printMut.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
                 Print challan
               </Button>
-              <Button type="button" onClick={() => setStep("pay")} disabled={!voucher}>
-                Mark as paid
-              </Button>
+              {voucher &&
+              (Number(voucher.amount) || 0) === 0 &&
+              (voucher.status === "paid" || voucher.status === "waived") ? (
+                <Button type="button" disabled={!voucher} onClick={() => setStep("section")}>
+                  Continue to section
+                </Button>
+              ) : (
+                <Button
+                  type="button"
+                  onClick={() => {
+                    setSelectedChargeIds([]);
+                    setStep("pay");
+                  }}
+                  disabled={!voucher}
+                >
+                  Mark as paid
+                </Button>
+              )}
             </div>
           </div>
         ) : null}
 
         {step === "pay" ? (
           <div className="space-y-3">
+            <div className="rounded-md border">
+              <div className="px-3 py-2 border-b text-xs font-medium text-muted-foreground">
+                Additional charges (optional)
+              </div>
+              <AdditionalChargesChecklist
+                charges={enrollmentApplicableCharges}
+                selectedIds={selectedChargeIds}
+                onChange={setSelectedChargeIds}
+              />
+              <div className="flex items-center justify-between px-3 py-2 border-t bg-muted/30 text-sm">
+                <span className="text-muted-foreground">Total due</span>
+                <span className="font-semibold">{formatPkr(enrollmentPayTotal)}</span>
+              </div>
+            </div>
             <div>
               <Label>Payment method</Label>
               <select
@@ -545,7 +843,7 @@ export function EnrollmentVoucherWizard({
                 onChange={(e) => setPaymentMethod(e.target.value)}
               >
                 <option value="cash">Cash</option>
-                <option value="bank_transfer">Bank transfer</option>
+                <option value="bank_transfer">Bank Transfer</option>
                 <option value="online">Online</option>
                 <option value="other">Other</option>
               </select>
@@ -559,9 +857,6 @@ export function EnrollmentVoucherWizard({
                 placeholder="Optional"
               />
             </div>
-            <p className="text-sm text-muted-foreground">
-              Amount: <span className="font-semibold text-foreground">{formatPkr(voucher?.amount || 0)}</span>
-            </p>
           </div>
         ) : null}
 
@@ -593,7 +888,7 @@ export function EnrollmentVoucherWizard({
                   value={sectionId}
                   onChange={(e) => setSectionId(e.target.value)}
                 >
-                  <option value="">Select section…</option>
+                  <option value="">Select Section…</option>
                   {sections.map((s) => (
                     <option key={s._id} value={s._id}>
                       {s.sectionName}
@@ -623,7 +918,7 @@ export function EnrollmentVoucherWizard({
           {step === "subjects" ? (
             <Button type="button" disabled={!canGenerate} onClick={() => generateMut.mutate()}>
               {generateMut.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-              Generate unpaid voucher
+              {feeMode === "waiver" ? "Generate free voucher" : "Generate unpaid voucher"}
             </Button>
           ) : null}
 
@@ -647,6 +942,14 @@ export function EnrollmentVoucherWizard({
         </DialogFooter>
       </DialogContent>
     </Dialog>
+
+    <ChallanPrintDialog
+      request={challanPrint}
+      onClose={() => setChallanPrint(null)}
+      confirming={printMut.isPending}
+      onConfirm={(chargeIds) => printMut.mutate(chargeIds)}
+    />
+    </>
   );
 }
 
@@ -741,7 +1044,7 @@ export function AssignSectionDialog({
                 value={sectionId}
                 onChange={(e) => setSectionId(e.target.value)}
               >
-                <option value="">Select section…</option>
+                <option value="">Select Section…</option>
                 {sections.map((s) => (
                   <option key={s._id} value={s._id}>
                     {s.sectionName}

@@ -7,6 +7,9 @@ import { ArrowLeft, CalendarClock, ChevronRight, Repeat } from "lucide-react";
 import type { Role } from "@/lib/auth";
 import type { ModuleActionCaps } from "@/lib/permissions";
 import { classTestMarksHref, testExamsHref } from "@/lib/testExamsMenus";
+import AwardListButton from "@/components/modules/exams/AwardListButton";
+import MarksReportButton from "@/components/modules/exams/MarksReportButton";
+import { MarksProgressCell } from "@/components/modules/exams/MarksProgress";
 import {
   ASSESSMENT_TYPE_LABELS,
   fetchClassTests,
@@ -110,14 +113,14 @@ export default function ClassTestSeriesPage({
 
       <Card className="overflow-hidden">
         <div className="px-4 py-3 border-b font-semibold text-sm text-primary bg-secondary/30">
-          Full test schedule — click a date to enter marks
+          Full test schedule — click a date to enter marks. Progress shows how many students have marks entered.
         </div>
         <ul className="divide-y">
           {sorted.map((test) => (
-            <li key={test._id}>
+            <li key={test._id} className="flex items-center gap-2 px-4 py-3 hover:bg-muted/40 transition-colors">
               <Link
                 to={classTestMarksHref(role, test._id)}
-                className="flex items-center gap-3 px-4 py-4 hover:bg-muted/40 transition-colors"
+                className="flex items-center gap-3 flex-1 min-w-0"
               >
                 <div className="h-9 w-9 rounded-full bg-muted flex items-center justify-center text-sm font-semibold text-primary shrink-0">
                   {test.occurrenceIndex ?? "—"}
@@ -129,11 +132,21 @@ export default function ClassTestSeriesPage({
                     {formatClassTestSchedule(test)}
                   </div>
                 </div>
+                <div className="hidden w-48 shrink-0 sm:block">
+                  <MarksProgressCell list={[test.marksProgress]} single />
+                </div>
                 <Badge variant={test.status === "closed" ? "secondary" : "outline"} className="text-[10px] shrink-0">
                   {test.status === "closed" ? "Closed" : "Open"}
                 </Badge>
                 <ChevronRight className="h-5 w-5 text-muted-foreground shrink-0" />
               </Link>
+              <MarksReportButton
+                testId={test._id}
+                iconOnly
+                className="shrink-0"
+                title="Print test marks report"
+              />
+              <AwardListButton testId={test._id} className="shrink-0" />
             </li>
           ))}
         </ul>

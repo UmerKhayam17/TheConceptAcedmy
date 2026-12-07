@@ -12,6 +12,16 @@ import { usePermissions } from "@/hooks/usePermissions";
 import {
   applyBackendModulePermissions, ModuleKey, resolveModuleCaps,
 } from "@/lib/permissions";
+import {
+  EXAM_SECTION_MAP,
+  SYSTEM_CONFIG_SECTION_MAP,
+  STUDENT_MGMT_SECTION_MAP,
+  firstAccessibleSection,
+  resolveHubSectionModuleKey,
+} from "@/lib/sectionModuleKeys";
+import type { SystemConfigSection } from "@/lib/systemConfigMenus";
+import type { StudentManagementSection } from "@/lib/studentManagementMenus";
+import type { TestExamsSection } from "@/lib/testExamsMenus";
 import { Card } from "@/components/ui/card";
 import SEO from "@/components/SEO";
 import { fetchExams } from "@/lib/examApi";
@@ -27,6 +37,8 @@ import { localTodayYmd } from "@/lib/localDate";
 
 const StudentsRecordsModule = lazy(() => import("@/components/modules/StudentsRecordsModule"));
 const UsersModule = lazy(() => import("@/components/modules/UsersModule"));
+const UserFormPage = lazy(() => import("@/components/modules/UserFormPage"));
+const UserDetailPage = lazy(() => import("@/components/modules/UserDetailPage"));
 const AttendanceModule = lazy(() => import("@/components/modules/AttendanceModule"));
 const TimetableModule = lazy(() => import("@/components/modules/TimetableModule"));
 const SystemConfigModule = lazy(() => import("@/components/modules/SystemConfigModule"));
@@ -34,20 +46,31 @@ const ExamsModule = lazy(() => import("@/components/modules/ExamsModule"));
 const FeesModule = lazy(() => import("@/components/modules/FeesModule"));
 const SalaryModule = lazy(() => import("@/components/modules/SalaryModule"));
 const ExpensesModule = lazy(() => import("@/components/modules/ExpensesModule"));
+const StaffAdvancesTab = lazy(() => import("@/components/modules/student-management/StaffAdvancesTab"));
+const StaffAdvanceDetailPage = lazy(() => import("@/components/modules/student-management/StaffAdvanceDetailPage"));
 const ChatModule = lazy(() => import("@/components/modules/ChatModule"));
 const AnnouncementsModule = lazy(() => import("@/components/modules/AnnouncementsModule"));
-const ReportsModule = lazy(() => import("@/components/modules/ReportsModule"));
+// Reports module hidden for now
+// const ReportsModule = lazy(() => import("@/components/modules/ReportsModule"));
 const SettingsModule = lazy(() => import("@/components/modules/SettingsModule"));
+const BackupModule = lazy(() => import("@/components/modules/BackupModule"));
+const ContactModule = lazy(() => import("@/components/modules/ContactModule"));
 const DatasheetsModule = lazy(() => import("@/components/modules/DatasheetsModule"));
-const PermissionsModule = lazy(() => import("@/components/modules/PermissionsModule"));
+// Permission panels temporarily hidden.
+// const PermissionsModule = lazy(() => import("@/components/modules/PermissionsModule"));
 const StudentManagementModule = lazy(() => import("@/components/modules/StudentManagementModule"));
-const PermissionCatalogModule = lazy(() => import("@/components/modules/PermissionCatalogModule"));
+// const PermissionCatalogModule = lazy(() => import("@/components/modules/PermissionCatalogModule"));
 const AiAttendanceModule = lazy(() => import("@/components/modules/AiAttendanceModule"));
 const StaffAttendanceModule = lazy(() => import("@/components/modules/StaffAttendanceModule"));
-const StaffDetailPage = lazy(() => import("@/components/modules/staff/StaffDetailPage"));
 const TeacherFeatureModule = lazy(() => import("@/components/modules/TeacherFeatureModule"));
+const NotificationsModule = lazy(() => import("@/components/modules/NotificationsModule"));
+const AppointmentsModule = lazy(() => import("@/components/modules/AppointmentsModule"));
+const SchoolCalendarModule = lazy(() => import("@/components/modules/SchoolCalendarModule"));
+const AcademicCalendarModule = lazy(() => import("@/components/modules/AcademicCalendarModule"));
+const HolidaysCalendarModule = lazy(() => import("@/components/modules/HolidaysCalendarModule"));
 const AdminDashboard = lazy(() => import("@/components/modules/AdminDashboard"));
 const TeacherDashboard = lazy(() => import("@/components/modules/TeacherDashboard"));
+const ParentDashboard = lazy(() => import("@/components/modules/ParentDashboard"));
 const FinanceDashboard = lazy(() => import("@/components/modules/FinanceDashboard"));
 
 function ModuleFallback() {
@@ -70,11 +93,8 @@ const TEACHER_FEATURE_KEYS = new Set<ModuleKey>([
   "lesson-plans",
   "student-progress",
   "behaviour",
-  "parent-meetings",
   "online-classes",
   "library",
-  "school-calendar",
-  "notifications",
   "leave",
 ]);
 
@@ -82,19 +102,33 @@ const Dashboard = ({
   role,
   name,
   modulePermissions,
+  isSystemAdmin,
 }: {
   role: Role;
   name: string;
   modulePermissions?: Record<string, string[]>;
+  isSystemAdmin?: boolean;
 }) => {
   const { perms } = usePermissions();
-  const rolePerms = applyBackendModulePermissions(perms[role], modulePermissions, role);
-  const items = buildMenu(rolePerms, modulePermissions, role).filter((m) => m.key !== "dashboard");
+  const rolePerms = applyBackendModulePermissions(perms[role], modulePermissions, role, isSystemAdmin);
+  const items = buildMenu(rolePerms, modulePermissions, role, isSystemAdmin).filter((m) => m.key !== "dashboard");
 
   const today = localTodayYmd();
   const { data: termExams = [] } = useQuery({
     queryKey: ["dashboard-term-exams"],
     queryFn: () => fetchExams(),
+    enabled: role !== "parent",
+    retry: false,
+    staleTime: 60_000,
+  });
+
+  const { data: parentChildren = [] } = useQuery({
+    queryKey: ["dashboard-parent-children"],
+    queryFn: async () => {
+      const r = await fetchAcademyStudents({ limit: 100 });
+      return r.students;
+    },
+    enabled: role === "parent",
     retry: false,
     staleTime: 60_000,
   });
@@ -178,15 +212,35 @@ const Dashboard = ({
     ],
     teacher: [
       { label: "Present today", value: String(present), hint: today },
-      { label: "Unmarked today", value: String(todayAttendance?.summary?.unmarked ?? "—"), hint: "Academy attendance" },
+      { label: "Absent today", value: String(todayAttendance?.summary?.absent ?? "—"), hint: "Academy attendance" },
       { label: "Term exams", value: String(termExamCount), hint: "Mid / final terms" },
       { label: "Announcements", value: String(announcementCount), hint: "Published notices" },
     ],
+    non_teaching_staff: [
+      { label: "Announcements", value: String(announcementCount), hint: "School notices" },
+      { label: "Modules", value: String(items.length), hint: "Available in your portal" },
+    ],
     parent: [
-      { label: "Announcements", value: String(announcementCount), hint: "Published notices" },
-      { label: "Term exams", value: String(termExamCount), hint: "Published results in Exams" },
-      { label: "Fees outstanding", value: due ? `₨ ${due.toLocaleString()}` : "None", hint: "Academy fees" },
-      { label: "Fees collected", value: `₨ ${collected.toLocaleString()}`, hint: "All periods" },
+      {
+        label: "My children",
+        value: String(parentChildren.length),
+        hint: "Linked to your account",
+      },
+      {
+        label: "Announcements",
+        value: String(announcementCount),
+        hint: "School notices",
+      },
+      {
+        label: "Active",
+        value: String(parentChildren.filter((s) => s.status === "active").length),
+        hint: "Enrolled students",
+      },
+      {
+        label: "Modules",
+        value: String(items.length),
+        hint: "Available in your portal",
+      },
     ],
     student: [
       { label: "Term exams", value: String(termExamCount), hint: "See student profile" },
@@ -276,35 +330,107 @@ const Panel = () => {
               avatarUrl={session.profileImage}
             />
           </LazyModule>
+        ) : r === "parent" ? (
+          <LazyModule>
+            <ParentDashboard name={session.name} />
+          </LazyModule>
         ) : (
-          <Dashboard role={r} name={session.name} modulePermissions={session.modulePermissions} />
+          <Dashboard
+            role={r}
+            name={session.name}
+            modulePermissions={session.modulePermissions}
+            isSystemAdmin={session.isSystemAdmin}
+          />
         )}
       </>
     );
   }
 
+  // Keep Teacher Attendance on its own URL (not mixed with Student Attendance).
+  if (slug === "staff-attendance") {
+    return <Navigate to={moduleHref(r, "staff-attendance")} replace />;
+  }
+
+  // Legacy Administration "Users" list → Parents panel.
+  if (slug === "users") {
+    return <Navigate to={moduleHref(r, "parents")} replace />;
+  }
+
   const mod = findModule(slug);
   if (!mod) return <Navigate to={`/panel/${r}`} replace />;
 
-  const rolePerms = applyBackendModulePermissions(perms[r], session.modulePermissions, r);
-  const perm = rolePerms[mod.key as ModuleKey];
-  const caps = resolveModuleCaps(mod.key as ModuleKey, perm, session.modulePermissions, r);
+  const rolePerms = applyBackendModulePermissions(
+    perms[r],
+    session.modulePermissions,
+    r,
+    session.isSystemAdmin,
+  );
+
+  // Leaf key for nested hub sections (e.g. exams/date-sheet → exam-date-sheet)
+  const accessKey = resolveHubSectionModuleKey(mod.key as ModuleKey, section);
+  const perm = rolePerms[accessKey] ?? rolePerms[mod.key as ModuleKey];
+  const caps = resolveModuleCaps(
+    accessKey,
+    perm,
+    session.modulePermissions,
+    r,
+    session.isSystemAdmin,
+  );
+  // Hub shell caps (any leaf) used for default redirects when section is missing
+  const hubCaps = resolveModuleCaps(
+    mod.key as ModuleKey,
+    rolePerms[mod.key as ModuleKey],
+    session.modulePermissions,
+    r,
+    session.isSystemAdmin,
+  );
 
   if (mod.key === "system-config" && !section) {
-    return <Navigate to={systemConfigHref(r)} replace />;
+    const first =
+      (firstAccessibleSection(
+        SYSTEM_CONFIG_SECTION_MAP,
+        resolveModuleCaps,
+        rolePerms,
+        session.modulePermissions,
+        r,
+        session.isSystemAdmin,
+      ) as SystemConfigSection | undefined) || "academic";
+    return <Navigate to={systemConfigHref(r, first)} replace />;
+  }
+
+  if (mod.key === "student-management" && !section) {
+    const first =
+      (firstAccessibleSection(
+        STUDENT_MGMT_SECTION_MAP,
+        resolveModuleCaps,
+        rolePerms,
+        session.modulePermissions,
+        r,
+        session.isSystemAdmin,
+      ) as StudentManagementSection | undefined) || "classes";
+    return <Navigate to={studentManagementHref(r, first)} replace />;
   }
 
   if (mod.key === "timetable" && !section) {
     return (
       <Navigate
-        to={timetableHref(r, defaultTimetableSection({ caps, role: r }))}
+        to={timetableHref(r, defaultTimetableSection({ caps: hubCaps, role: r }))}
         replace
       />
     );
   }
 
   if (mod.key === "exams" && !section) {
-    return <Navigate to={testExamsHref(r)} replace />;
+    const first =
+      (firstAccessibleSection(
+        EXAM_SECTION_MAP,
+        resolveModuleCaps,
+        rolePerms,
+        session.modulePermissions,
+        r,
+        session.isSystemAdmin,
+      ) as TestExamsSection | undefined) || "enter-tests";
+    return <Navigate to={testExamsHref(r, first)} replace />;
   }
   if (!caps.canView) {
     return (
@@ -316,13 +442,44 @@ const Panel = () => {
   }
 
   const renderModule = () => {
-    switch (mod.key) {
-      case "users":         return <UsersModule perm={perm} caps={caps} scope="all" />;
-      case "staff-management":
-        if (section && /^[a-f0-9]{24}$/i.test(section)) {
-          return <StaffDetailPage staffId={section} />;
+    // Cast: "users" is a legacy key no longer in ModuleKey but old URLs may still use it.
+    switch (mod.key as string) {
+      case "users":
+        // Legacy URL — Administration now uses Parents / Staff / Admins.
+        return <Navigate to={moduleHref(r, "parents")} replace />;
+      case "parents":
+        if (section === "new") {
+          return <UserFormPage caps={caps} scope="parents" mode="create" />;
         }
-        return <UsersModule perm={perm} caps={caps} scope="staff" />;
+        if (section && /^[a-f0-9]{24}$/i.test(section) && action === "edit") {
+          return <UserFormPage caps={caps} scope="parents" mode="edit" userId={section} />;
+        }
+        if (section && /^[a-f0-9]{24}$/i.test(section)) {
+          return <UserDetailPage userId={section} scope="parents" caps={caps} />;
+        }
+        return <UsersModule key="parents" perm={perm} caps={caps} scope="parents" />;
+      case "staff-management":
+        if (section === "new") {
+          return <UserFormPage caps={caps} scope="staff" mode="create" />;
+        }
+        if (section && /^[a-f0-9]{24}$/i.test(section) && action === "edit") {
+          return <UserFormPage caps={caps} scope="staff" mode="edit" userId={section} />;
+        }
+        if (section && /^[a-f0-9]{24}$/i.test(section)) {
+          return <UserDetailPage userId={section} scope="staff" caps={caps} />;
+        }
+        return <UsersModule key="staff" perm={perm} caps={caps} scope="staff" />;
+      case "admins":
+        if (section === "new") {
+          return <UserFormPage caps={caps} scope="admins" mode="create" />;
+        }
+        if (section && /^[a-f0-9]{24}$/i.test(section) && action === "edit") {
+          return <UserFormPage caps={caps} scope="admins" mode="edit" userId={section} />;
+        }
+        if (section && /^[a-f0-9]{24}$/i.test(section)) {
+          return <UserDetailPage userId={section} scope="admins" caps={caps} />;
+        }
+        return <UsersModule key="admins" perm={perm} caps={caps} scope="admins" />;
       case "student-management": return (
         <StudentManagementModule perm={perm} caps={caps} section={section} action={action} subAction={subAction} />
       );
@@ -337,15 +494,30 @@ const Panel = () => {
       case "exams":         return <ExamsModule perm={perm} caps={caps} section={section} action={action} subAction={subAction} />;
       case "finance-dashboard": return <FinanceDashboard />;
       case "fees":          return <FeesModule perm={perm} caps={caps} />;
-      case "salary":        return <SalaryModule perm={perm} caps={caps} />;
+      case "salary":        return <SalaryModule perm={perm} caps={caps} section={section} action={action} />;
       case "expenses":      return <ExpensesModule perm={perm} caps={caps} />;
+      case "advances-loans":
+        // /panel/:role/advances-loans/:advanceId → one advance / loan
+        if (section && /^[a-f0-9]{24}$/i.test(section)) {
+          return <StaffAdvanceDetailPage advanceId={section} caps={caps} />;
+        }
+        return <StaffAdvancesTab caps={caps} />;
       case "chat":          return <ChatModule user={session} perm={perm} caps={caps} />;
       case "announcements": return <AnnouncementsModule perm={perm} caps={caps} />;
-      case "reports":       return <ReportsModule />;
+      case "notifications": return <NotificationsModule />;
+      case "parent-meetings": return <AppointmentsModule />;
+      case "school-calendar": return <SchoolCalendarModule />;
+      case "academic-calendar": return <AcademicCalendarModule />;
+      case "holidays": return <HolidaysCalendarModule caps={caps} />;
+      // Reports module hidden for now
+      // case "reports":       return <ReportsModule />;
       case "datasheets":    return <DatasheetsModule perm={perm} caps={caps} />;
-      case "permissions":   return <PermissionsModule perm={perm} caps={caps} />;
-      case "permission-catalog": return <PermissionCatalogModule role={r} />;
+      // Permission panels temporarily hidden.
+      // case "permissions":   return <PermissionsModule perm={perm} caps={caps} />;
+      // case "permission-catalog": return <PermissionCatalogModule role={r} />;
       case "settings":      return <SettingsModule />;
+      case "backup":        return <BackupModule />;
+      case "contact":       return <ContactModule />;
       default:
         if (TEACHER_FEATURE_KEYS.has(mod.key as ModuleKey)) {
           return <TeacherFeatureModule moduleKey={mod.key as ModuleKey} caps={caps} />;

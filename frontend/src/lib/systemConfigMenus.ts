@@ -1,19 +1,21 @@
 import type { ComponentType } from "react";
 import {
   Award,
+  BadgePercent,
   ClipboardList,
   Clock,
   DoorOpen,
   GraduationCap,
   History,
-  Layers,
   Link2,
   SlidersHorizontal,
+  Tags,
   UserCircle,
 } from "lucide-react";
 import type { Role } from "./auth";
 import { buildSidebarSubmenuGroups } from "./sidebarSubmenu";
 
+/** Legacy `sections` kept only so old /system-config/sections URLs type-check; UI redirects to Student Management. */
 export type SystemConfigSection =
   | "academic"
   | "test-catalog"
@@ -25,6 +27,8 @@ export type SystemConfigSection =
   | "teacher-assignments"
   | "subject-teachers"
   | "timetable-rules"
+  | "expense-categories"
+  | "concession-categories"
   | "history";
 
 export const SYSTEM_CONFIG_SECTIONS: {
@@ -36,20 +40,26 @@ export const SYSTEM_CONFIG_SECTIONS: {
     { key: "history", label: "Session History", icon: History },
     { key: "test-catalog", label: "Test Catalog", icon: ClipboardList },
     { key: "exam-catalog", label: "Exam Catalog", icon: Award },
-    { key: "sections", label: "Timetable Sections", icon: Layers },
     { key: "periods", label: "Academy Time Configuration", icon: Clock },
     { key: "rooms", label: "Rooms", icon: DoorOpen },
     { key: "teachers", label: "Teachers", icon: UserCircle },
     { key: "subject-teachers", label: "Subject Teachers", icon: Link2 },
     { key: "timetable-rules", label: "Timetable Rules", icon: SlidersHorizontal },
+    { key: "expense-categories", label: "Expense Categories", icon: Tags },
+    { key: "concession-categories", label: "Concession Discount Categories", icon: BadgePercent },
   ];
 
 export const SYSTEM_CONFIG_SIDEBAR_GROUPS = buildSidebarSubmenuGroups(SYSTEM_CONFIG_SECTIONS, [
   { label: "Academic year", keys: ["academic", "history", "test-catalog", "exam-catalog"] },
   {
     label: "Timetable setup",
-    keys: ["rooms", "teachers", "subject-teachers", "periods", "sections", "timetable-rules"],
+    keys: ["rooms", "periods", "timetable-rules"],
   },
+  {
+    label: "Teachers",
+    keys: ["teachers", "subject-teachers"],
+  },
+  { label: "Finance", keys: ["expense-categories", "concession-categories"] },
 ]);
 
 export const DEFAULT_SYSTEM_CONFIG_SECTION: SystemConfigSection = "academic";

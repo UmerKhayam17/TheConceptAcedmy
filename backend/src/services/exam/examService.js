@@ -1,3 +1,5 @@
+const fs = require('fs');
+const path = require('path');
 const ApiError = require('../../utils/ApiError');
 const Exam = require('../../models/Exam');
 const Result = require('../../models/Result');
@@ -6,6 +8,23 @@ const AcademySubject = require('../../models/academy/AcademySubject');
 const AcademyClass = require('../../models/academy/AcademyClass');
 const { computeResultTotals } = require('./examGrading');
 const { hasAnySubjectEnrollment, selectedSubjectIds } = require('../academy/studentEnrollment');
+const { sortStudentsByRollAsc } = require('../../utils/academyStudentSort');
+const parentNotify = require('../parentNotifyService');
+
+const EXAM_PAPER_DIR = path.join(__dirname, '../../../uploads/exam-papers');
+
+function saveExamPaperFile(examId, studentId, subjectId, file) {
+  if (!file?.buffer?.length) throw new ApiError(400, 'Image file required');
+  fs.mkdirSync(EXAM_PAPER_DIR, { recursive: true });
+  const ext = path.extname(file.originalname || '') || '.jpg';
+  const safeExt = ['.jpg', '.jpeg', '.png', '.gif', '.webp'].includes(ext.toLowerCase())
+    ? ext
+    : '.jpg';
+  const filename = `${examId}-${studentId}-${subjectId}-${Date.now()}${safeExt}`;
+  const dest = path.join(EXAM_PAPER_DIR, filename);
+  fs.writeFileSync(dest, file.buffer);
+  return `/uploads/exam-papers/${filename}`;
+}
 
 function resolveClassId(student) {
   const c = student.classId;
@@ -71,9 +90,14 @@ async function getExamStudents(examId) {
   const exam = await Exam.findById(examId).lean();
   if (!exam) throw new ApiError(404, 'Exam not found');
 
+  const studentQ = { classId: exam.academyClass, status: 'active' };
+  if (exam.sectionId) studentQ.sectionId = exam.sectionId;
+  if (exam.disciplineId) studentQ.disciplineId = exam.disciplineId;
+
   const [students, subjects, results] = await Promise.all([
-    AcademyStudent.find({ classId: exam.academyClass, status: 'active' })
+    AcademyStudent.find(studentQ)
       .populate('selectedSubjects', 'subjectName subjectCode')
+      .populate('sectionId', 'sectionName')
       .lean(),
     AcademySubject.find({ classId: exam.academyClass, status: 'active' }).sort({ subjectName: 1 }).lean(),
     Result.find({ exam: examId }).lean(),
@@ -84,24 +108,28 @@ async function getExamStudents(examId) {
     resultByStudent[String(r.academyStudent)] = r;
   });
 
-  const rows = students
-    .filter((student) => hasAnySubjectEnrollment(student))
-    .map((student) => {
-      const enrolled = enrolledSubjectIds(student, subjects);
-      const enrolledSubjects = subjects.filter((s) => enrolled.includes(String(s._id)));
-      const existing = resultByStudent[String(student._id)];
-      return {
-        student: {
-          _id: student._id,
-          studentId: student.studentId,
-          studentName: student.studentName,
-          fatherName: student.fatherName,
-          isFullPackage: student.isFullPackage,
-        },
-        subjects: enrolledSubjects,
-        result: existing || null,
-      };
-    });
+  const rows = sortStudentsByRollAsc(
+    students.filter((student) => hasAnySubjectEnrollment(student))
+  ).map((student) => {
+    const enrolled = enrolledSubjectIds(student, subjects);
+    const enrolledSubjects = subjects.filter((s) => enrolled.includes(String(s._id)));
+    const existing = resultByStudent[String(student._id)];
+    const section = student.sectionId;
+    return {
+      student: {
+        _id: student._id,
+        studentId: student.studentId,
+        studentName: student.studentName,
+        fatherName: student.fatherName,
+        rollNumber: student.rollNumber,
+        sectionName:
+          section && typeof section === 'object' ? section.sectionName || '' : '',
+        isFullPackage: student.isFullPackage,
+      },
+      subjects: enrolledSubjects,
+      result: existing || null,
+    };
+  });
 
   return { exam, subjects, students: rows };
 }
@@ -122,28 +150,69 @@ async function enterMarks(examId, marksRows, userId) {
       throw new ApiError(400, `${student.studentName} is not enrolled in any subject`);
     }
     const allowedIds = new Set(enrolledSubjectIds(student, subjects));
+    // eslint-disable-next-line no-await-in-loop
+    const existing = await Result.findOne({
+      academyStudent: row.studentId,
+      exam: exam._id,
+    }).lean();
+    const mergedBySubject = new Map();
+    for (const prev of existing?.subjectMarks || []) {
+      const pid = String(prev.subject?._id || prev.subject);
+      if (!pid) continue;
+      mergedBySubject.set(pid, {
+        subject: pid,
+        obtained: Number(prev.obtained) || 0,
+        total: Number(prev.total) || 0,
+        isAbsent: Boolean(prev.isAbsent),
+        remarks: prev.remarks || '',
+        grade: prev.grade,
+        paperImage: prev.paperImage || '',
+      });
+    }
+
     for (const sm of row.subjectMarks || []) {
       const sid = String(sm.subject || sm.subjectId);
       if (sid && !allowedIds.has(sid)) {
         throw new ApiError(400, `${student.studentName} is not enrolled in one or more marked subjects`);
       }
-      const obtained = Number(sm.obtained);
+      const rawObtained = Number(sm.obtained);
       const total = Number(sm.total);
-      if (!Number.isFinite(obtained) || !Number.isFinite(total) || total < 1) {
+      const isAbsent =
+        Boolean(sm.isAbsent) ||
+        rawObtained === -1 ||
+        /absent/i.test(String(sm.remarks || ''));
+      const obtained = isAbsent ? 0 : rawObtained;
+      if (!Number.isFinite(total) || total < 1) {
         throw new ApiError(400, `Invalid marks for ${student.studentName}`);
       }
-      if (obtained < 0) {
-        throw new ApiError(400, `Obtained marks cannot be negative for ${student.studentName}`);
+      if (!isAbsent && (!Number.isFinite(obtained) || obtained < 0)) {
+        throw new ApiError(400, `Invalid marks for ${student.studentName}`);
       }
-      if (obtained > total) {
+      if (!isAbsent && obtained > total) {
         throw new ApiError(
           400,
           `Obtained marks cannot exceed total marks (${total}) for ${student.studentName}`
         );
       }
+      const prev = mergedBySubject.get(sid) || {};
+      const paperImage =
+        sm.paperImage !== undefined && sm.paperImage !== null
+          ? String(sm.paperImage || '')
+          : prev.paperImage || '';
+      mergedBySubject.set(sid, {
+        subject: sid,
+        obtained,
+        total,
+        isAbsent,
+        remarks: isAbsent
+          ? String(sm.remarks || '').trim() || 'Absent'
+          : sm.remarks || '',
+        grade: sm.grade,
+        paperImage,
+      });
     }
 
-    const totals = computeResultTotals(row.subjectMarks);
+    const totals = computeResultTotals([...mergedBySubject.values()]);
     // eslint-disable-next-line no-await-in-loop
     const result = await Result.findOneAndUpdate(
       { academyStudent: row.studentId, exam: exam._id },
@@ -157,7 +226,7 @@ async function enterMarks(examId, marksRows, userId) {
           percentage: totals.percentage,
           grade: totals.grade,
           gpa: totals.gpa,
-          proofImages: row.proofImages || [],
+          ...(row.proofImages !== undefined ? { proofImages: row.proofImages || [] } : {}),
           enteredBy: userId,
           isPublished: false,
         },
@@ -170,9 +239,45 @@ async function enterMarks(examId, marksRows, userId) {
   return saved;
 }
 
+async function uploadStudentExamPaper(examId, studentId, subjectId, file) {
+  const exam = await Exam.findById(examId);
+  if (!exam) throw new ApiError(404, 'Exam not found');
+  const student = await AcademyStudent.findById(studentId);
+  if (!student || String(resolveClassId(student)) !== String(exam.academyClass)) {
+    throw new ApiError(400, 'Student not in this exam class');
+  }
+  const subjects = await AcademySubject.find({ classId: exam.academyClass, status: 'active' }).lean();
+  const allowedIds = new Set(enrolledSubjectIds(student, subjects));
+  const sid = String(subjectId || '');
+  if (!sid || !allowedIds.has(sid)) {
+    throw new ApiError(400, 'Student is not enrolled in this subject');
+  }
+  const subject = subjects.find((s) => String(s._id) === sid);
+  if (!subject) throw new ApiError(400, 'Subject not found for this exam class');
+
+  const url = saveExamPaperFile(examId, studentId, sid, file);
+  const existing = await Result.findOne({ academyStudent: studentId, exam: exam._id });
+  let savedToRecord = false;
+  if (existing) {
+    const marks = Array.isArray(existing.subjectMarks) ? existing.subjectMarks : [];
+    const idx = marks.findIndex((m) => String(m.subject) === sid);
+    if (idx >= 0) {
+      marks[idx].paperImage = url;
+      existing.subjectMarks = marks;
+      existing.markModified('subjectMarks');
+      await existing.save();
+      savedToRecord = true;
+    }
+  }
+  return { paperImage: url, studentId, subjectId: sid, savedToRecord };
+}
+
 async function getExamResults(examId) {
   const results = await Result.find({ exam: examId })
-    .populate('academyStudent', 'studentId studentName fatherName classId')
+    .populate(
+      'academyStudent',
+      'studentId studentName fatherName classId rollNumber phone contactPhoneRes'
+    )
     .populate('subjectMarks.subject', 'subjectName subjectCode')
     .sort({ percentage: -1 })
     .lean();
@@ -182,13 +287,17 @@ async function getExamResults(examId) {
   );
 
   return Result.find({ exam: examId })
-    .populate('academyStudent', 'studentId studentName fatherName classId')
+    .populate(
+      'academyStudent',
+      'studentId studentName fatherName classId rollNumber phone contactPhoneRes'
+    )
     .populate('subjectMarks.subject', 'subjectName subjectCode')
     .sort({ percentage: -1 })
     .lean();
 }
 
 async function publishResult(resultId) {
+  const before = await Result.findById(resultId).select('isPublished').lean();
   const result = await Result.findByIdAndUpdate(
     resultId,
     { isPublished: true },
@@ -197,14 +306,19 @@ async function publishResult(resultId) {
     .populate('exam')
     .populate('academyStudent', 'studentId studentName');
   if (!result) throw new ApiError(404, 'Result not found');
+  if (before && !before.isPublished) parentNotify.examResultsPublished([result]);
   return result;
 }
 
 async function publishAllForExam(examId) {
   const exam = await Exam.findById(examId);
   if (!exam) throw new ApiError(404, 'Exam not found');
+  const newlyPublished = await Result.find({ exam: examId, isPublished: { $ne: true } })
+    .select('_id academyStudent percentage')
+    .lean();
   const res = await Result.updateMany({ exam: examId }, { $set: { isPublished: true } });
   await Exam.findByIdAndUpdate(examId, { status: 'completed' });
+  parentNotify.examResultsPublished(newlyPublished.map((r) => ({ ...r, exam: { title: exam.title } })));
   return { modifiedCount: res.modifiedCount };
 }
 
@@ -223,6 +337,7 @@ module.exports = {
   updateExam,
   getExamStudents,
   enterMarks,
+  uploadStudentExamPaper,
   getExamResults,
   publishResult,
   publishAllForExam,

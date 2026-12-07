@@ -4,6 +4,7 @@ const ApiError = require('../../utils/ApiError');
 const { WEEKDAYS } = require('../../models/timetable/constants');
 const { validateSlot } = require('./timetableConflictService');
 const { assertSessionWritable } = require('../session/sessionGuard');
+const { sanitizeSlot, sanitizeSlots } = require('./scheduleSlotSanitize');
 
 /** School week used by “Apply to Full Week”. */
 const FULL_WEEK_DAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday'];
@@ -109,9 +110,10 @@ function resolveTargetDays(body) {
 }
 
 async function listSlots(timetableVersionId) {
-  return ScheduleSlot.find({ timetableVersion: timetableVersionId, cancelled: { $ne: true } })
+  const slots = await ScheduleSlot.find({ timetableVersion: timetableVersionId, cancelled: { $ne: true } })
     .populate(slotPopulate)
     .sort({ day: 1 });
+  return sanitizeSlots(slots);
 }
 
 /**
@@ -153,6 +155,7 @@ async function upsertSlot(timetableVersionId, body, { excludeSlotId, userId } = 
     teacher: primary.teacher,
     parallelEntries,
     room: body.room || null,
+    combinedGroupId: body.combinedGroupId || null,
     source: body.source || 'manual',
     locked: body.locked ?? false,
     isSubstitute: body.isSubstitute ?? false,
@@ -216,12 +219,14 @@ async function upsertSlot(timetableVersionId, body, { excludeSlotId, userId } = 
         roomId: basePayload.room,
         sectionId,
         excludeSlotId: excludeId,
+        combinedGroupId: basePayload.combinedGroupId,
       });
       if (!validation.valid) {
         validation.errors.forEach((e) => {
           let msg = e.message || 'schedule conflict';
           if (e.code === 'TEACHER_CONFLICT') {
-            msg = `teacher is already assigned in another class at this time`;
+            const who = e.teacherName || 'Teacher';
+            msg = `${who} is already assigned in another class at this time`;
           }
           conflictDetails.push({
             ...e,
@@ -250,20 +255,40 @@ async function upsertSlot(timetableVersionId, body, { excludeSlotId, userId } = 
         runValidators: true,
       }).populate(slotPopulate);
       if (!slot) throw new ApiError(404, 'Schedule slot not found');
-      return slot;
+      return sanitizeSlot(slot);
     }
     if (existing && (!multiDay || day === body.day)) {
-      return ScheduleSlot.findByIdAndUpdate(existing._id, payload, {
+      const slot = await ScheduleSlot.findByIdAndUpdate(existing._id, payload, {
         new: true,
         runValidators: true,
       }).populate(slotPopulate);
+      return sanitizeSlot(slot);
     }
     const created = await ScheduleSlot.create({ ...payload, createdBy: userId || undefined });
-    return ScheduleSlot.findById(created._id).populate(slotPopulate).populate('createdBy', 'name email');
+    const slot = await ScheduleSlot.findById(created._id).populate(slotPopulate).populate('createdBy', 'name email');
+    return sanitizeSlot(slot);
+  };
+
+  // Attendance starts from assignment date — ensure TeacherAssignment rows exist for slot teachers.
+  const { ensureAssignmentForSlot } = require('./teacherAssignmentService');
+  const ensureAssignments = async () => {
+    for (const entry of entries) {
+      // eslint-disable-next-line no-await-in-loop
+      await ensureAssignmentForSlot({
+        session: version.session,
+        class: classId,
+        section: sectionId,
+        subject: entry.subject,
+        teacher: entry.teacher,
+        userId,
+      });
+    }
   };
 
   if (!multiDay) {
-    return writeDay(targetDays[0]);
+    const slot = await writeDay(targetDays[0]);
+    await ensureAssignments();
+    return slot;
   }
 
   const slots = [];
@@ -271,6 +296,7 @@ async function upsertSlot(timetableVersionId, body, { excludeSlotId, userId } = 
     // eslint-disable-next-line no-await-in-loop
     slots.push(await writeDay(day));
   }
+  await ensureAssignments();
   return { days: targetDays, created: slots.length, slots };
 }
 
@@ -294,7 +320,8 @@ async function moveSlot(slotId, body) {
   const fromPeriodId = slot.periodId;
 
   if (toDay === fromDay && String(toPeriodId) === String(fromPeriodId)) {
-    return ScheduleSlot.findById(slotId).populate(slotPopulate);
+    const unchanged = await ScheduleSlot.findById(slotId).populate(slotPopulate);
+    return sanitizeSlot(unchanged);
   }
 
   const targetExisting = await ScheduleSlot.findOne({
@@ -323,6 +350,7 @@ async function moveSlot(slotId, body) {
       room: slot.room,
       source: slot.source,
       locked: slot.locked,
+      combinedGroupId: slot.combinedGroupId || null,
     });
 
     const swapped = await upsertSlot(versionId, {
@@ -332,6 +360,7 @@ async function moveSlot(slotId, body) {
       room: targetExisting.room,
       source: targetExisting.source,
       locked: targetExisting.locked,
+      combinedGroupId: targetExisting.combinedGroupId || null,
     });
 
     return swapped;
@@ -361,6 +390,7 @@ async function moveSlot(slotId, body) {
       room: body.room !== undefined ? body.room : slot.room,
       source: slot.source,
       locked: slot.locked,
+      combinedGroupId: slot.combinedGroupId || null,
     },
     { excludeSlotId: slotId }
   );
@@ -377,6 +407,30 @@ async function deleteSlot(slotId) {
 
   await ScheduleSlot.findByIdAndDelete(slotId);
   return { deleted: true };
+}
+
+/**
+ * Clear every lesson on a draft or published timetable version (section sheet).
+ * Locked lessons are kept unless includeLocked is true.
+ */
+async function clearVersionSlots(versionId, { includeLocked = true } = {}) {
+  const version = await TimetableVersion.findById(versionId);
+  if (!version) throw new ApiError(404, 'Timetable version not found');
+  if (version.status !== 'draft' && version.status !== 'published') {
+    throw new ApiError(400, 'Can only clear draft or published timetables');
+  }
+  await assertSessionWritable(version.session);
+
+  const slotQuery = { timetableVersion: versionId };
+  if (!includeLocked) slotQuery.locked = { $ne: true };
+
+  const result = await ScheduleSlot.deleteMany(slotQuery);
+  return {
+    deleted: result.deletedCount || 0,
+    versionId: String(versionId),
+    status: version.status,
+    includeLocked: Boolean(includeLocked),
+  };
 }
 
 function teacherInSlotQuery(teacherId) {
@@ -429,8 +483,7 @@ async function getTeacherSchedule(sessionId, teacherId, { status = 'published' }
     })
     .sort({ day: 1 });
 
-  const enriched = slots.map((slot) => {
-    const plain = typeof slot.toObject === 'function' ? slot.toObject() : { ...slot };
+  const enriched = sanitizeSlots(slots).map((plain) => {
     const versionId = String(plain.timetableVersion?._id || plain.timetableVersion || '');
     const template = templateById.get(versionTemplateId.get(versionId) || '');
     const period =
@@ -486,7 +539,7 @@ async function getRoomSchedule(sessionId, roomId, { status = 'published' } = {})
     })
     .sort({ day: 1 });
 
-  return slots;
+  return sanitizeSlots(slots);
 }
 
 async function createSubstitution(body, userId) {
@@ -548,7 +601,8 @@ async function createSubstitution(body, userId) {
     source: 'manual',
     createdBy: userId,
   });
-  return ScheduleSlot.findById(slot._id).populate(slotPopulate).populate('createdBy', 'name email');
+  const created = await ScheduleSlot.findById(slot._id).populate(slotPopulate).populate('createdBy', 'name email');
+  return sanitizeSlot(created);
 }
 
 module.exports = {
@@ -556,10 +610,13 @@ module.exports = {
   upsertSlot,
   moveSlot,
   deleteSlot,
+  clearVersionSlots,
   getTeacherSchedule,
   getRoomSchedule,
   createSubstitution,
   slotPopulate,
   FULL_WEEK_DAYS,
   resolveTargetDays,
+  sanitizeSlot,
+  sanitizeSlots,
 };

@@ -14,7 +14,7 @@ function findPeriodInTemplate(template, periodId) {
   return template.slots.find((s) => String(s._id) === String(periodId)) || null;
 }
 
-/** Any active teacher/admin may be placed on the grid (no per-section assignment required). */
+/** Staff login must be an active teacher or admin. The session roster is the teacher profile. */
 async function isValidTimetableTeacher(teacherId) {
   if (!teacherId) return false;
   const user = await User.findById(teacherId).populate('role', 'name').select('isActive role');
@@ -23,10 +23,86 @@ async function isValidTimetableTeacher(teacherId) {
   return roleName === 'teacher' || roleName === 'admin';
 }
 
+function excludeIdList(excludeSlotId, excludeSlotIds) {
+  const ids = [];
+  if (excludeSlotId) ids.push(String(excludeSlotId));
+  if (Array.isArray(excludeSlotIds)) {
+    for (const id of excludeSlotIds) {
+      if (id) ids.push(String(id));
+    }
+  }
+  return [...new Set(ids)];
+}
+
+/** One teacher period counts once, even when a shared lesson writes a slot per section. */
+async function countTeacherPeriods(sessionId, teacherId, { day, excludeSlotIds, combinedGroupId } = {}) {
+  // Only live sheets (draft + published). Archived leftovers must not inflate the count.
+  const liveVersions = await TimetableVersion.find({
+    session: sessionId,
+    status: { $in: ['draft', 'published'] },
+  })
+    .select('_id')
+    .lean();
+  const liveVersionIds = liveVersions.map((v) => v._id);
+  if (!liveVersionIds.length) return 0;
+
+  const query = {
+    session: sessionId,
+    timetableVersion: { $in: liveVersionIds },
+    cancelled: { $ne: true },
+    $or: [{ teacher: teacherId }, { 'parallelEntries.teacher': teacherId }],
+  };
+  if (day) query.day = day;
+  const slots = await ScheduleSlot.find(query)
+    .select('_id day periodId combinedGroupId section timetableVersion')
+    .lean();
+  const skip = new Set(excludeSlotIds || []);
+  const keys = new Set();
+  for (const slot of slots) {
+    if (skip.has(String(slot._id))) continue;
+    if (
+      combinedGroupId &&
+      slot.combinedGroupId &&
+      String(slot.combinedGroupId) === String(combinedGroupId)
+    ) {
+      continue;
+    }
+    // Same teacher in two sections at the same period = two lectures unless shared group.
+    keys.add(`${slot.day}|${String(slot.periodId)}|${String(slot.section)}`);
+  }
+  return keys.size;
+}
+
+/** Empty availability means every school period. A saved grid lists only the periods they can teach. */
+function teacherCanTeachPeriod(profile, day, periodId) {
+  if (!profile?.availability?.length) return true;
+  const dayAvail = profile.availability.find((row) => row.day === day);
+  if (!dayAvail?.periodIds?.length) return false;
+  return dayAvail.periodIds.some((id) => String(id) === String(periodId));
+}
+
 /**
  * Validate a single slot or full timetable version.
  * @returns {{ valid: boolean, errors: object[], warnings: object[] }}
  */
+function buildExcludeIdQuery(excludeSlotId, excludeSlotIds) {
+  const ids = [];
+  if (excludeSlotId) ids.push(excludeSlotId);
+  if (Array.isArray(excludeSlotIds)) {
+    for (const id of excludeSlotIds) {
+      if (id) ids.push(id);
+    }
+  }
+  if (!ids.length) return {};
+  const unique = [...new Set(ids.map((id) => String(id)))];
+  return unique.length === 1 ? { _id: { $ne: unique[0] } } : { _id: { $nin: unique } };
+}
+
+function isSameCombinedGroup(slot, combinedGroupId) {
+  if (!combinedGroupId || !slot?.combinedGroupId) return false;
+  return String(slot.combinedGroupId) === String(combinedGroupId);
+}
+
 async function validateSlot({
   sessionId,
   timetableVersionId,
@@ -37,7 +113,8 @@ async function validateSlot({
   roomId,
   sectionId,
   excludeSlotId,
-  strict = false,
+  excludeSlotIds,
+  combinedGroupId,
 }) {
   const errors = [];
   const warnings = [];
@@ -62,8 +139,10 @@ async function validateSlot({
   const settings = await TimetableSettings.findOne({ session: sessionId });
   const checkCrossVersion = settings?.conflictCheckOnDraft !== false;
 
-  const baseQuery = { cancelled: { $ne: true } };
-  if (excludeSlotId) baseQuery._id = { $ne: excludeSlotId };
+  const baseQuery = {
+    cancelled: { $ne: true },
+    ...buildExcludeIdQuery(excludeSlotId, excludeSlotIds),
+  };
 
   // R1: Teacher conflict (published + optionally draft across session)
   const teacherConflictQuery = {
@@ -73,24 +152,47 @@ async function validateSlot({
     periodId,
     $or: [{ teacher: teacherId }, { 'parallelEntries.teacher': teacherId }],
   };
+  let crossVersionIds = null;
   if (checkCrossVersion) {
-    const publishedVersions = await TimetableVersion.find({
+    const otherVersions = await TimetableVersion.find({
       session: sessionId,
-      status: 'published',
+      status: { $in: ['draft', 'published'] },
       _id: { $ne: timetableVersionId },
     }).select('_id');
-    const versionIds = [timetableVersionId, ...publishedVersions.map((v) => v._id)];
-    teacherConflictQuery.timetableVersion = { $in: versionIds };
+    crossVersionIds = [timetableVersionId, ...otherVersions.map((v) => v._id)];
+    teacherConflictQuery.timetableVersion = { $in: crossVersionIds };
   } else {
     teacherConflictQuery.timetableVersion = timetableVersionId;
   }
 
-  const teacherConflict = await ScheduleSlot.findOne(teacherConflictQuery);
-  if (teacherConflict) {
+  const teacherDoc = teacherId
+    ? await User.findById(teacherId).select('name').lean()
+    : null;
+  const teacherName = teacherDoc?.name?.trim() || 'This teacher';
+
+  const teacherConflicts = await ScheduleSlot.find(teacherConflictQuery)
+    .select('_id combinedGroupId class section')
+    .populate('class', 'className')
+    .populate('section', 'sectionName');
+  const blockingTeacher = teacherConflicts.find((s) => !isSameCombinedGroup(s, combinedGroupId));
+  if (blockingTeacher) {
+    const conflictClass =
+      blockingTeacher.class && typeof blockingTeacher.class === 'object'
+        ? blockingTeacher.class.className
+        : null;
+    const conflictSection =
+      blockingTeacher.section && typeof blockingTeacher.section === 'object'
+        ? blockingTeacher.section.sectionName
+        : null;
+    const where = [conflictClass, conflictSection].filter(Boolean).join(' · ');
     errors.push({
       code: 'TEACHER_CONFLICT',
-      message: 'Teacher is already assigned at this day and period',
-      slotId: teacherConflict._id,
+      message: where
+        ? `${teacherName} is already assigned at this day and period (${where})`
+        : `${teacherName} is already assigned at this day and period`,
+      slotId: blockingTeacher._id,
+      teacherId: String(teacherId),
+      teacherName,
     });
   }
 
@@ -117,73 +219,82 @@ async function validateSlot({
       periodId,
       room: roomId,
     };
-    if (checkCrossVersion) {
-      const publishedVersions = await TimetableVersion.find({
-        session: sessionId,
-        status: 'published',
-        _id: { $ne: timetableVersionId },
-      }).select('_id');
-      roomConflictQuery.timetableVersion = {
-        $in: [timetableVersionId, ...publishedVersions.map((v) => v._id)],
-      };
+    if (checkCrossVersion && crossVersionIds) {
+      roomConflictQuery.timetableVersion = { $in: crossVersionIds };
     } else {
       roomConflictQuery.timetableVersion = timetableVersionId;
     }
-    const roomConflict = await ScheduleSlot.findOne(roomConflictQuery);
-    if (roomConflict) {
+    const roomConflicts = await ScheduleSlot.find(roomConflictQuery).select('_id combinedGroupId');
+    const blockingRoom = roomConflicts.find((s) => !isSameCombinedGroup(s, combinedGroupId));
+    if (blockingRoom) {
       errors.push({
         code: 'ROOM_CONFLICT',
         message: 'Room is already assigned at this day and period',
-        slotId: roomConflict._id,
+        slotId: blockingRoom._id,
       });
     }
   }
 
-  // R7: Teacher availability
+  // R8: Active staff login, then a profile on this session's roster
   const profile = await TeacherProfile.findOne({ user: teacherId, session: sessionId, isActive: true });
-  if (profile?.availability?.length) {
-    const dayAvail = profile.availability.find((a) => a.day === day);
-    if (dayAvail && dayAvail.periodIds?.length && !dayAvail.periodIds.some((id) => String(id) === String(periodId))) {
-      const entry = {
-        code: 'TEACHER_UNAVAILABLE',
-        message: 'Teacher is not available at this period',
-      };
-      if (strict) errors.push(entry);
-      else warnings.push(entry);
-    }
-  }
-
-  // R8: Teacher must be an active staff member (not tied to a single section/class)
   const validTeacher = await isValidTimetableTeacher(teacherId);
   if (!validTeacher) {
     errors.push({
       code: 'INVALID_TEACHER',
-      message: 'Selected user is not an active teacher',
+      message: `${teacherName} is not an active teacher`,
+      teacherId: teacherId ? String(teacherId) : undefined,
+      teacherName,
     });
-  } else if (profile?.subjects?.length && subjectId) {
-    const teachesSubject = profile.subjects.some((s) => String(s._id || s) === String(subjectId));
-    if (!teachesSubject) {
-      warnings.push({
-        code: 'SUBJECT_NOT_ON_PROFILE',
-        message: 'This subject is not listed on the teacher profile (allowed for multi-section teaching)',
-      });
-    }
+  } else if (!profile) {
+    errors.push({
+      code: 'NO_TEACHER_PROFILE',
+      message: `${teacherName} has no profile for the current session. Add them under System Config → Teachers.`,
+      teacherId: String(teacherId),
+      teacherName,
+    });
   }
 
-  // R4: Daily teacher limit
-  if (profile?.maxLecturesPerDay) {
-    const dayCount = await ScheduleSlot.countDocuments({
-      timetableVersion: timetableVersionId,
-      day,
-      cancelled: { $ne: true },
-      $or: [{ teacher: teacherId }, { 'parallelEntries.teacher': teacherId }],
-      ...(excludeSlotId ? { _id: { $ne: excludeSlotId } } : {}),
+  // R7: Availability saved on the profile (empty = all school periods)
+  if (profile && !teacherCanTeachPeriod(profile, day, periodId)) {
+    errors.push({
+      code: 'TEACHER_UNAVAILABLE',
+      message: `${teacherName} is not available at this period`,
+      teacherId: String(teacherId),
+      teacherName,
     });
-    if (dayCount >= profile.maxLecturesPerDay) {
-      errors.push({
-        code: 'TEACHER_DAILY_LIMIT',
-        message: `Teacher exceeds max ${profile.maxLecturesPerDay} lectures per day`,
+  }
+
+  // R4: Daily and weekly limits apply across every class in the session
+  if (profile?.maxLecturesPerDay || profile?.maxLecturesPerWeek) {
+    const excludeIds = excludeIdList(excludeSlotId, excludeSlotIds);
+    if (profile.maxLecturesPerDay) {
+      const dayCount = await countTeacherPeriods(sessionId, teacherId, {
+        day,
+        excludeSlotIds: excludeIds,
+        combinedGroupId,
       });
+      if (dayCount >= profile.maxLecturesPerDay) {
+        errors.push({
+          code: 'TEACHER_DAILY_LIMIT',
+          message: `${teacherName} already has ${dayCount} lecture(s) this day across all classes (max ${profile.maxLecturesPerDay})`,
+          teacherId: String(teacherId),
+          teacherName,
+        });
+      }
+    }
+    if (profile.maxLecturesPerWeek) {
+      const weekCount = await countTeacherPeriods(sessionId, teacherId, {
+        excludeSlotIds: excludeIds,
+        combinedGroupId,
+      });
+      if (weekCount >= profile.maxLecturesPerWeek) {
+        errors.push({
+          code: 'TEACHER_WEEKLY_LIMIT',
+          message: `${teacherName} exceeds max ${profile.maxLecturesPerWeek} lectures per week`,
+          teacherId: String(teacherId),
+          teacherName,
+        });
+      }
     }
   }
 
@@ -231,6 +342,7 @@ async function validateVersion(timetableVersionId, { forPublish = false } = {}) 
         roomId: slot.room,
         sectionId: version.section,
         excludeSlotId: slot._id,
+        combinedGroupId: slot.combinedGroupId || null,
         strict: forPublish,
       });
       result.errors.forEach((e) =>

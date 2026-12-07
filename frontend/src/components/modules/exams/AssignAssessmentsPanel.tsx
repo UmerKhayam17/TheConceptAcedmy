@@ -2,8 +2,15 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  Award,
   BookOpen,
+  CheckCircle2,
+  ClipboardList,
+  Eye,
+  FileStack,
+  ListChecks,
   Loader2,
+  Pencil,
   Plus,
   Send,
   Trash2,
@@ -14,6 +21,10 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { SyllabusText } from "@/components/ui/syllabus-text";
+import PanelStatCard from "@/components/modules/PanelStatCard";
+import { cn, localYmd } from "@/lib/utils";
+import { containsUrduScript } from "@/lib/urduText";
 import {
   Select,
   SelectContent,
@@ -50,18 +61,32 @@ import {
   type TeacherTestScopeAssignment,
 } from "@/lib/configApi";
 import {
+  deleteClassTest,
   fetchAcademyClasses,
   fetchClassTests,
+  fetchDisciplinesByClass,
   fetchSectionsByClass,
   fetchSubjectsByClass,
   formatClassTestSchedule,
   type AcademyClassTest,
   type AcademyClass,
+  type AcademyDiscipline,
   type AcademySection,
   type AcademySubject,
 } from "@/lib/studentManagementApi";
 import PanelSearchBar from "@/components/modules/PanelSearchBar";
+import AwardListButton from "@/components/modules/exams/AwardListButton";
+import MarksReportButton from "@/components/modules/exams/MarksReportButton";
+import { MarksProgressCell, sumProgress } from "@/components/modules/exams/MarksProgress";
 import { matchesPanelSearch } from "@/lib/panelSearch";
+
+/** First published class-test id on an assignment (for marks report). */
+function firstClassTestIdOf(a: AssessmentAssignment): string | undefined {
+  for (const p of a.papers || []) {
+    if (p.classTestId) return String(p.classTestId);
+  }
+  return undefined;
+}
 
 function idOf(ref: string | { _id: string } | undefined | null): string {
   if (!ref) return "";
@@ -78,10 +103,15 @@ function sectionNameOf(a: AssessmentAssignment) {
   return typeof s === "object" && s ? s.sectionName || "" : "";
 }
 
+function disciplineNameOf(a: AssessmentAssignment) {
+  const d = a.disciplineId;
+  return typeof d === "object" && d ? d.name || "" : "";
+}
+
 function paperDate(p: AssessmentPlanPaper) {
   if (!p.examDate) return "";
   try {
-    return new Date(p.examDate).toISOString().slice(0, 10);
+    return localYmd(p.examDate);
   } catch {
     return "";
   }
@@ -152,7 +182,7 @@ export default function AssignAssessmentsPanel({
 }: {
   caps: ModuleActionCaps;
   category: "test" | "exam";
-  onEnterExam?: (examId: string) => void;
+  onEnterExam?: (examId: string, subjectId?: string) => void;
 }) {
   const { toast } = useToast();
   const qc = useQueryClient();
@@ -161,6 +191,8 @@ export default function AssignAssessmentsPanel({
   const role = user?.role ?? "admin";
   const isTeacher = role === "teacher";
   const canManage = caps.canCreate || caps.canEdit;
+  const canEnterMarks = caps.canEdit || caps.canCreate;
+  const canDelete = caps.canDelete;
 
   const { data: sessions = [] } = useQuery({
     queryKey: ["academic-sessions"],
@@ -173,6 +205,7 @@ export default function AssignAssessmentsPanel({
   const branch = category;
   const [search, setSearch] = useState("");
   const [classFilter, setClassFilter] = useState("");
+  const [sectionFilter, setSectionFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [assignOpen, setAssignOpen] = useState(false);
   const [configAssignment, setConfigAssignment] = useState<AssessmentAssignment | null>(null);
@@ -207,6 +240,16 @@ export default function AssignAssessmentsPanel({
     ? uniqueClassOptions(scopeRows)
     : (classes as AcademyClass[]).map((c) => ({ _id: c._id, className: c.className }));
 
+  const { data: classSections = [] } = useQuery({
+    queryKey: ["academy-sections", classFilter],
+    queryFn: () => fetchSectionsByClass(classFilter, { status: "active" }),
+    enabled: Boolean(classFilter) && !isTeacher,
+  });
+
+  const filterSections = isTeacher
+    ? sectionOptionsForClass(scopeRows, classFilter)
+    : (classSections as AcademySection[]).map((s) => ({ _id: s._id, sectionName: s.sectionName }));
+
   const catalogItems = (planData?.plan.items || []).filter((i) => i.category === branch);
   const assignments = assignData?.assignments || [];
   const { data: classTests = [] } = useQuery({
@@ -229,6 +272,10 @@ export default function AssignAssessmentsPanel({
     if (branch !== "test") return [];
     return classTests.filter((t) => {
       if (linkedTestIds.has(t._id)) return false;
+      if (sectionFilter) {
+        const sid = idOf(t.sectionId);
+        if (sid && sid !== sectionFilter) return false;
+      }
       if (statusFilter === "draft") return false;
       return matchesPanelSearch(search, [
         t.title,
@@ -238,7 +285,7 @@ export default function AssignAssessmentsPanel({
         ASSESSMENT_TYPE_LABELS[t.assessmentType as AssessmentType],
       ]);
     });
-  }, [branch, classTests, linkedTestIds, search, statusFilter]);
+  }, [branch, classTests, linkedTestIds, search, statusFilter, sectionFilter]);
 
   const draftCount = assignments.filter((a) => a.status === "draft").length;
   const publishedCount = assignments.filter((a) => a.status === "published").length;
@@ -246,21 +293,34 @@ export default function AssignAssessmentsPanel({
   const filtered = useMemo(() => {
     return assignments.filter((a) => {
       if (classFilter && idOf(a.classId) !== classFilter) return false;
+      if (sectionFilter) {
+        // Assignments with no section apply to every section of the class.
+        const sid = idOf(a.sectionId);
+        if (sid && sid !== sectionFilter) return false;
+      }
       if (statusFilter && a.status !== statusFilter) return false;
       return matchesPanelSearch(search, [
         a.name,
         classNameOf(a),
         sectionNameOf(a),
+        disciplineNameOf(a),
         ASSESSMENT_TYPE_LABELS[a.assessmentType as AssessmentType],
       ]);
     });
-  }, [assignments, search, classFilter, statusFilter]);
+  }, [assignments, search, classFilter, sectionFilter, statusFilter]);
 
   const papersForTeacher = (a: AssessmentAssignment) => {
     if (!isTeacher) return a.papers || [];
     const allowed = subjectIdsForScope(scopeRows, idOf(a.classId), idOf(a.sectionId) || undefined);
     return (a.papers || []).filter((p) => allowed.has(idOf(p.subjectId)));
   };
+
+  // Marks-entry progress over what is on screen (filters + teacher scope).
+  const overall = sumProgress([
+    ...filtered.flatMap((a) => papersForTeacher(a).map((p) => p.marksProgress)),
+    ...otherTests.map((t) => t.marksProgress),
+  ]);
+  const overallPct = overall.expected ? Math.round((overall.entered / overall.expected) * 100) : null;
 
   const invalidate = () => {
     qc.invalidateQueries({ queryKey: ["assessment-assignments", effectiveSessionId] });
@@ -291,33 +351,97 @@ export default function AssignAssessmentsPanel({
       </Card>
     );
   }
+  const HeaderIcon = branch === "test" ? ClipboardList : Award;
+
   return (
     <div className="space-y-3">
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-        <Card className="p-3">
-          <p className="text-[11px] text-muted-foreground uppercase tracking-wide">
-            {branch === "test" ? "Tests" : "Exams"}
-          </p>
-          <p className="text-lg font-semibold text-primary">{isLoading ? "…" : assignments.length}</p>
-        </Card>
-        <Card className="p-3">
-          <p className="text-[11px] text-muted-foreground uppercase tracking-wide">Draft</p>
-          <p className="text-lg font-semibold text-amber-700 dark:text-amber-400">{isLoading ? "…" : draftCount}</p>
-        </Card>
-        <Card className="p-3">
-          <p className="text-[11px] text-muted-foreground uppercase tracking-wide">Published</p>
-          <p className="text-lg font-semibold text-emerald-600 dark:text-emerald-400">
-            {isLoading ? "…" : publishedCount}
-          </p>
-        </Card>
-        <Card className="p-3">
-          <p className="text-[11px] text-muted-foreground uppercase tracking-wide">Catalog</p>
-          <p className="text-lg font-semibold text-primary">{isLoading ? "…" : catalogItems.length}</p>
-        </Card>
+      <div className="rounded-xl border-0 bg-white px-4 py-3 sm:px-5 sm:py-3.5 shadow-sm ring-1 ring-black/[0.04]">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex min-w-0 items-center gap-3">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary">
+              <HeaderIcon className="h-5 w-5 text-primary-foreground" strokeWidth={2.25} />
+            </span>
+            <div className="min-w-0">
+              <h2 className="text-lg sm:text-xl font-bold tracking-tight text-[#1a2b4b] leading-tight">
+                {branch === "test" ? "Tests" : "Exams"}
+              </h2>
+              <p className="mt-0.5 text-xs sm:text-sm leading-snug text-slate-500 max-w-md">
+                {branch === "test"
+                  ? "Create and manage class tests — publish papers, enter marks, and print reports."
+                  : "Create and manage term exams — date sheet, marks entry, and publish results."}
+              </p>
+            </div>
+          </div>
+          <div className="shrink-0 rounded-lg bg-primary/10 px-3 py-2 max-w-[14rem]">
+            <p className="text-xs sm:text-sm italic leading-snug text-[#1a2b4b]/80">
+              <span className="mr-1 text-primary not-italic font-serif text-base leading-none">
+                &ldquo;
+              </span>
+              Education is the key to a better tomorrow.
+              <span className="ml-0.5 text-primary not-italic font-serif text-base leading-none">
+                &rdquo;
+              </span>
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3 sm:gap-4">
+        <PanelStatCard
+          label={branch === "test" ? "Total Tests" : "Total Exams"}
+          value={isLoading ? "…" : assignments.length}
+          hint="This session"
+          icon={branch === "test" ? ClipboardList : Award}
+          iconWrapClass="bg-[#dbeafe]"
+          iconClass="text-[#2563eb]"
+        />
+        <PanelStatCard
+          label="Draft"
+          value={isLoading ? "…" : draftCount}
+          hint="Not published yet"
+          icon={Pencil}
+          iconWrapClass="bg-[#ffedd5]"
+          iconClass="text-[#ea580c]"
+        />
+        <PanelStatCard
+          label="Published"
+          value={isLoading ? "…" : publishedCount}
+          hint={
+            isLoading || !assignments.length
+              ? undefined
+              : `${Math.round((publishedCount / Math.max(assignments.length, 1)) * 100)}%`
+          }
+          icon={CheckCircle2}
+          iconWrapClass="bg-[#d1fae5]"
+          iconClass="text-[#059669]"
+        />
+        <PanelStatCard
+          label="Catalog"
+          value={isLoading ? "…" : catalogItems.length}
+          hint="Available types"
+          icon={FileStack}
+          iconWrapClass="bg-[#ede9fe]"
+          iconClass="text-[#7c3aed]"
+        />
+        <PanelStatCard
+          label="Marks Entry"
+          value={isLoading ? "…" : overallPct == null ? "—" : `${overallPct}%`}
+          hint={
+            isLoading || overallPct == null
+              ? "No published papers yet"
+              : overall.left
+                ? `${overall.left} student marks left · ${overall.papersDone}/${overall.papers} subjects done`
+                : "All marks entered"
+          }
+          icon={ListChecks}
+          iconWrapClass={overall.left || overallPct == null ? "bg-[#fef3c7]" : "bg-[#d1fae5]"}
+          iconClass={overall.left || overallPct == null ? "text-[#d97706]" : "text-[#059669]"}
+          valueClass={overall.left || overallPct == null ? "text-[#d97706]" : "text-[#059669]"}
+        />
       </div>
 
       {!planLoading && !catalogReady && (
-        <Card className="p-5 space-y-3 border-dashed">
+        <div className="rounded-xl border border-dashed border-slate-200 bg-white p-5 space-y-3 shadow-sm">
           <p className="text-sm text-muted-foreground">
             No {noun}s in the catalog for this session yet.
             {isTeacher
@@ -331,30 +455,32 @@ export default function AssignAssessmentsPanel({
               </Link>
             </Button>
           )}
-        </Card>
+        </div>
       )}
 
-      <Card className="p-3">
-        <div className="flex flex-col gap-3 xl:flex-row xl:items-end xl:justify-between">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 min-w-0 flex-1">
-            <div className="min-w-0">
-              <Label className="mb-1 block text-xs">Search</Label>
+      <div className="rounded-xl border border-slate-200 bg-white p-3 sm:p-4 shadow-sm">
+        {/* One line on desktop (lg+); stacks into a grid on smaller screens. */}
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-end">
+          <div className="grid min-w-0 flex-1 grid-cols-1 gap-3 sm:grid-cols-2 lg:flex lg:items-end">
+            <div className="min-w-0 lg:flex-[1.4]">
+              <Label className="mb-1 block text-xs text-slate-500">Search</Label>
               <PanelSearchBar
                 value={search}
                 onChange={setSearch}
                 placeholder={`Search ${noun}, class…`}
                 className="max-w-none w-full min-w-0"
-                inputClassName="h-9"
+                inputClassName="h-10"
               />
             </div>
-            <div className="min-w-0">
-              <Label className="mb-1 block text-xs">Session</Label>
+            <div className="min-w-0 lg:flex-1">
+              <Label className="mb-1 block text-xs text-slate-500">Session</Label>
               <select
-                className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
+                className="h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm"
                 value={effectiveSessionId}
                 onChange={(e) => {
                   setSessionId(e.target.value);
                   setClassFilter("");
+                  setSectionFilter("");
                 }}
               >
                 {sessions.map((s) => (
@@ -365,14 +491,17 @@ export default function AssignAssessmentsPanel({
                 ))}
               </select>
             </div>
-            <div className="min-w-0">
-              <Label className="mb-1 block text-xs">Class</Label>
+            <div className="min-w-0 lg:flex-1">
+              <Label className="mb-1 block text-xs text-slate-500">Class</Label>
               <select
-                className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
+                className="h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm"
                 value={classFilter}
-                onChange={(e) => setClassFilter(e.target.value)}
+                onChange={(e) => {
+                  setClassFilter(e.target.value);
+                  setSectionFilter("");
+                }}
               >
-                <option value="">All classes</option>
+                <option value="">All Classes (School + College)</option>
                 {filterClasses.map((c) => (
                   <option key={c._id} value={c._id}>
                     {c.className}
@@ -380,10 +509,26 @@ export default function AssignAssessmentsPanel({
                 ))}
               </select>
             </div>
-            <div className="min-w-0">
-              <Label className="mb-1 block text-xs">Status</Label>
+            <div className="min-w-0 lg:flex-1">
+              <Label className="mb-1 block text-xs text-slate-500">Section</Label>
               <select
-                className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
+                className="h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm disabled:opacity-60"
+                value={sectionFilter}
+                onChange={(e) => setSectionFilter(e.target.value)}
+                disabled={!classFilter}
+              >
+                <option value="">{classFilter ? "All Sections" : "Select class first"}</option>
+                {filterSections.map((s) => (
+                  <option key={s._id} value={s._id}>
+                    {s.sectionName}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="min-w-0 lg:flex-1">
+              <Label className="mb-1 block text-xs text-slate-500">Status</Label>
+              <select
+                className="h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm"
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value)}
               >
@@ -394,30 +539,32 @@ export default function AssignAssessmentsPanel({
             </div>
           </div>
           {canManage && branch === "test" && isTeacher && (
-            <Button size="sm" variant="gold" className="whitespace-nowrap" onClick={() => setAssignOpen(true)} disabled={!catalogReady || !scopeRows.length}>
+            <Button size="sm" className="h-10 w-full shrink-0 gap-2 lg:w-auto" onClick={() => setAssignOpen(true)} disabled={!catalogReady || !scopeRows.length}>
               <Plus className="h-4 w-4" />
               Create {noun}
             </Button>
           )}
           {canManage && !(branch === "test" && isTeacher) && (
-            <Button size="sm" variant="gold" className="whitespace-nowrap" onClick={() => setAssignOpen(true)} disabled={!catalogReady}>
+            <Button size="sm" className="h-10 w-full shrink-0 gap-2 lg:w-auto" onClick={() => setAssignOpen(true)} disabled={!catalogReady}>
               <Plus className="h-4 w-4" />
               Create {noun}
             </Button>
           )}
         </div>
-      </Card>
+      </div>
 
-      <Card className="overflow-hidden">
+      <div className="rounded-xl border border-slate-200 bg-white shadow-sm overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
-            <thead className="bg-muted/50 border-b">
+            <thead className="bg-slate-50 border-b border-slate-200">
               <tr>
                 <th className="text-left p-2.5 font-medium">Name</th>
                 <th className="text-left p-2.5 font-medium">Type</th>
                 <th className="text-left p-2.5 font-medium">Class</th>
                 <th className="text-left p-2.5 font-medium hidden md:table-cell">Section</th>
+                <th className="text-left p-2.5 font-medium hidden lg:table-cell">Discipline</th>
                 <th className="text-left p-2.5 font-medium">Subjects</th>
+                <th className="text-left p-2.5 font-medium">Marks entered</th>
                 <th className="text-left p-2.5 font-medium">Status</th>
                 <th className="text-right p-2.5 font-medium">Action</th>
               </tr>
@@ -425,7 +572,7 @@ export default function AssignAssessmentsPanel({
             <tbody>
               {isLoading && (
                 <tr>
-                  <td colSpan={7} className="p-6 text-center text-muted-foreground">
+                  <td colSpan={9} className="p-6 text-center text-muted-foreground">
                     <span className="inline-flex items-center gap-2">
                       <Loader2 className="h-4 w-4 animate-spin" /> Loading…
                     </span>
@@ -434,14 +581,14 @@ export default function AssignAssessmentsPanel({
               )}
               {!isLoading && assignments.length === 0 && otherTests.length === 0 && (
                 <tr>
-                  <td colSpan={7} className="p-8 text-center text-muted-foreground">
+                  <td colSpan={9} className="p-8 text-center text-muted-foreground">
                     No {noun}s yet. Create one from the catalog, then set the date, marks, and syllabus.
                   </td>
                 </tr>
               )}
               {!isLoading && (assignments.length > 0 || otherTests.length > 0) && filtered.length === 0 && otherTests.length === 0 && (
                 <tr>
-                  <td colSpan={7} className="p-8 text-center text-muted-foreground">
+                  <td colSpan={9} className="p-8 text-center text-muted-foreground">
                     Nothing matches these filters.
                   </td>
                 </tr>
@@ -463,10 +610,18 @@ export default function AssignAssessmentsPanel({
                   </td>
                   <td className="p-2.5">{classNameOf(a)}</td>
                   <td className="p-2.5 hidden md:table-cell">{sectionNameOf(a) || "All"}</td>
+                  <td className="p-2.5 hidden lg:table-cell">{disciplineNameOf(a) || "All"}</td>
                   <td className="p-2.5 text-muted-foreground">
                     {visiblePapers.length
                       ? visiblePapers.map((p) => paperLabel(p)).join(", ")
                       : "—"}
+                  </td>
+                  <td className="p-2.5">
+                    {a.status === "published" ? (
+                      <MarksProgressCell list={visiblePapers.map((p) => p.marksProgress)} single={visiblePapers.length === 1} />
+                    ) : (
+                      <span className="text-xs text-muted-foreground">Publish to enter marks</span>
+                    )}
                   </td>
                   <td className="p-2.5">
                     <Badge variant={a.status === "published" ? "default" : "secondary"} className="text-[10px] capitalize">
@@ -474,19 +629,75 @@ export default function AssignAssessmentsPanel({
                     </Badge>
                   </td>
                   <td
-                    className="p-2.5 text-right space-x-1 whitespace-nowrap"
+                    className="p-2.5 text-right whitespace-nowrap"
                     onClick={(e) => e.stopPropagation()}
                   >
-                    <Button size="sm" variant="outline" onClick={() => setConfigAssignment(a)}>
-                      <BookOpen className="h-3.5 w-3.5" />
-                      {a.status === "published" ? "View" : "Syllabus"}
-                    </Button>
-                    {canManage && a.status === "draft" && isReady(a, teacherSubjectSet) && (
-                      <PublishButton sessionId={effectiveSessionId} assignmentId={a._id} onDone={invalidate} />
-                    )}
-                    {canManage && a.status === "draft" && (
-                      <DeleteButton sessionId={effectiveSessionId} assignmentId={a._id} onDone={invalidate} />
-                    )}
+                    <div className="flex justify-end gap-0.5">
+                      <Button
+                        type="button"
+                        size="icon"
+                        variant="ghost"
+                        className="h-8 w-8 text-muted-foreground hover:text-primary"
+                        title="View assessment"
+                        aria-label="View assessment"
+                        onClick={() => setSubjectsAssignment(a)}
+                      >
+                        <Eye className="h-4 w-4" />
+                      </Button>
+                      {canManage && (
+                        <Button
+                          type="button"
+                          size="icon"
+                          variant="ghost"
+                          className="h-8 w-8 text-sky-600 hover:text-sky-700"
+                          title="Edit"
+                          aria-label="Edit"
+                          onClick={() => setConfigAssignment(a)}
+                        >
+                          <Pencil className="h-4 w-4" />
+                        </Button>
+                      )}
+                      {canManage && (
+                        <Button
+                          type="button"
+                          size="icon"
+                          variant="ghost"
+                          className="h-8 w-8 text-violet-600 hover:text-violet-700"
+                          title="Syllabus"
+                          aria-label="Syllabus"
+                          onClick={() => setConfigAssignment(a)}
+                        >
+                          <BookOpen className="h-4 w-4" />
+                        </Button>
+                      )}
+                      {a.status === "published" && a.category === "exam" && a.examId && (
+                        <MarksReportButton
+                          examId={String(a.examId)}
+                          iconOnly
+                          title="Print exam marks report"
+                        />
+                      )}
+                      {a.status === "published" &&
+                        a.category !== "exam" &&
+                        firstClassTestIdOf(a) && (
+                          <MarksReportButton
+                            testId={firstClassTestIdOf(a)}
+                            iconOnly
+                            title="Print test marks report"
+                          />
+                        )}
+                      {caps.canCreate && a.status === "draft" && isReady(a, teacherSubjectSet) && (
+                        <PublishButton sessionId={effectiveSessionId} assignmentId={a._id} onDone={invalidate} />
+                      )}
+                      {canDelete && (
+                        <DeleteButton
+                          sessionId={effectiveSessionId}
+                          assignmentId={a._id}
+                          published={a.status === "published"}
+                          onDone={invalidate}
+                        />
+                      )}
+                    </div>
                   </td>
                 </tr>
                 );
@@ -509,19 +720,41 @@ export default function AssignAssessmentsPanel({
                   </td>
                   <td className="p-2.5">{testClassName(t)}</td>
                   <td className="p-2.5 hidden md:table-cell">—</td>
+                  <td className="p-2.5 hidden lg:table-cell">
+                    {typeof t.disciplineId === "object" && t.disciplineId
+                      ? t.disciplineId.name
+                      : "All"}
+                  </td>
                   <td className="p-2.5 text-primary">{testSubjectName(t)}</td>
+                  <td className="p-2.5">
+                    <MarksProgressCell list={[t.marksProgress]} single />
+                  </td>
                   <td className="p-2.5">
                     <Badge variant="default" className="text-[10px]">Published</Badge>
                   </td>
-                  <td className="p-2.5 text-right text-muted-foreground text-xs">
-                    {formatClassTestSchedule(t)} · {t.totalMarks} marks
+                  <td
+                    className="p-2.5 text-right space-x-1 whitespace-nowrap"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <span className="text-muted-foreground text-xs mr-1">
+                      {formatClassTestSchedule(t)} · {t.totalMarks} marks
+                    </span>
+                    <MarksReportButton
+                      testId={t._id}
+                      iconOnly
+                      title="Print test marks report"
+                    />
+                    <AwardListButton testId={t._id} />
+                    {canDelete && (
+                      <DeleteClassTestButton test={t} onDone={invalidate} />
+                    )}
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
-      </Card>
+      </div>
 
       <TestSubjectsDialog
         assignment={subjectsAssignment}
@@ -534,13 +767,14 @@ export default function AssignAssessmentsPanel({
               )
             : undefined
         }
+        canEnterMarks={canEnterMarks}
         onOpenChange={(open) => {
           if (!open) setSubjectsAssignment(null);
         }}
         onEnterMarks={(testId) => navigate(classTestMarksHref(role, testId))}
-        onEnterExam={(examId) => {
+        onEnterExam={(examId, subjectId) => {
           setSubjectsAssignment(null);
-          onEnterExam?.(examId);
+          onEnterExam?.(examId, subjectId);
         }}
       />
 
@@ -600,9 +834,21 @@ function PublishButton({
     onError: (e: Error) => toast({ title: "Error", description: e.message, variant: "destructive" }),
   });
   return (
-    <Button size="sm" onClick={() => mut.mutate()} disabled={mut.isPending}>
-      {mut.isPending ? <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" /> : <Send className="h-3.5 w-3.5 mr-1" />}
-      Publish
+    <Button
+      type="button"
+      size="icon"
+      variant="ghost"
+      className="h-8 w-8 text-emerald-600 hover:text-emerald-700"
+      title="Publish"
+      aria-label="Publish"
+      onClick={() => mut.mutate()}
+      disabled={mut.isPending}
+    >
+      {mut.isPending ? (
+        <Loader2 className="h-4 w-4 animate-spin" />
+      ) : (
+        <Send className="h-4 w-4" />
+      )}
     </Button>
   );
 }
@@ -610,10 +856,12 @@ function PublishButton({
 function DeleteButton({
   sessionId,
   assignmentId,
+  published,
   onDone,
 }: {
   sessionId: string;
   assignmentId: string;
+  published?: boolean;
   onDone: () => void;
 }) {
   const { toast } = useToast();
@@ -626,8 +874,69 @@ function DeleteButton({
     onError: (e: Error) => toast({ title: "Error", description: e.message, variant: "destructive" }),
   });
   return (
-    <Button size="sm" variant="ghost" onClick={() => mut.mutate()} disabled={mut.isPending}>
-      <Trash2 className="h-3.5 w-3.5" />
+    <Button
+      type="button"
+      size="icon"
+      variant="ghost"
+      className="h-8 w-8"
+      disabled={mut.isPending}
+      title={published ? "Delete assessment" : "Delete draft"}
+      aria-label={published ? "Delete assessment" : "Delete draft"}
+      onClick={() => {
+        const msg = published
+          ? "Delete this published test and its papers/marks?"
+          : "Delete this draft assignment?";
+        if (!confirm(msg)) return;
+        mut.mutate();
+      }}
+    >
+      {mut.isPending ? (
+        <Loader2 className="h-4 w-4 animate-spin text-destructive" />
+      ) : (
+        <Trash2 className="h-4 w-4 text-destructive" />
+      )}
+    </Button>
+  );
+}
+
+function DeleteClassTestButton({
+  test,
+  onDone,
+}: {
+  test: AcademyClassTest;
+  onDone: () => void;
+}) {
+  const { toast } = useToast();
+  const mut = useMutation({
+    mutationFn: (deleteSeries: boolean) =>
+      deleteClassTest(test._id, deleteSeries ? { deleteSeries: true } : undefined),
+    onSuccess: () => {
+      onDone();
+      toast({ title: "Test removed" });
+    },
+    onError: (e: Error) => toast({ title: "Error", description: e.message, variant: "destructive" }),
+  });
+  return (
+    <Button
+      type="button"
+      size="icon"
+      variant="ghost"
+      className="h-8 w-8"
+      title="Delete test"
+      aria-label="Delete test"
+      disabled={mut.isPending}
+      onClick={() => {
+        const series = Boolean(test.seriesId && test.occurrenceCount && test.occurrenceCount > 1);
+        const msg = series ? "Delete entire test series?" : "Delete this test and its marks?";
+        if (!confirm(msg)) return;
+        mut.mutate(series);
+      }}
+    >
+      {mut.isPending ? (
+        <Loader2 className="h-4 w-4 animate-spin text-destructive" />
+      ) : (
+        <Trash2 className="h-4 w-4 text-destructive" />
+      )}
     </Button>
   );
 }
@@ -642,22 +951,28 @@ function formatPaperDate(value?: string) {
 function TestSubjectsDialog({
   assignment,
   subjectFilter,
+  canEnterMarks = false,
   onOpenChange,
   onEnterMarks,
   onEnterExam,
 }: {
   assignment: AssessmentAssignment | null;
   subjectFilter?: Set<string>;
+  canEnterMarks?: boolean;
   onOpenChange: (open: boolean) => void;
   onEnterMarks: (testId: string) => void;
-  onEnterExam: (examId: string) => void;
+  onEnterExam: (examId: string, subjectId?: string) => void;
 }) {
   const papers = (assignment?.papers || []).filter((p) =>
     subjectFilter && subjectFilter.size ? subjectFilter.has(idOf(p.subjectId)) : true,
   );
+  const examId =
+    assignment?.category === "exam" && assignment.examId
+      ? String(assignment.examId)
+      : "";
   return (
     <Dialog open={Boolean(assignment)} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-3xl max-h-[90vh] overflow-y-auto">
+      <DialogContent className="sm:max-w-5xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>
             {assignment?.name}
@@ -665,11 +980,23 @@ function TestSubjectsDialog({
             {assignment && sectionNameOf(assignment) ? ` · ${sectionNameOf(assignment)}` : ""}
           </DialogTitle>
         </DialogHeader>
-        <p className="text-sm text-muted-foreground">
-          {assignment
-            ? `${ASSESSMENT_TYPE_LABELS[assignment.assessmentType as AssessmentType] || assignment.assessmentType} — subjects in your teaching scope.`
-            : ""}
-        </p>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-sm text-muted-foreground">
+            {assignment
+              ? `${ASSESSMENT_TYPE_LABELS[assignment.assessmentType as AssessmentType] || assignment.assessmentType} — subjects in your teaching scope.`
+              : ""}
+          </p>
+          {canEnterMarks && examId ? (
+            <Button
+              size="sm"
+              variant="outline"
+              className="h-8 shrink-0"
+              onClick={() => onEnterExam(examId)}
+            >
+              Enter all marks
+            </Button>
+          ) : null}
+        </div>
         {!papers.length ? (
           <p className="text-sm text-muted-foreground py-4">
             No subjects yet. Open syllabus to set the date, marks, and syllabus for each subject.
@@ -682,6 +1009,7 @@ function TestSubjectsDialog({
                   <th className="text-left p-2.5 font-medium">Subject</th>
                   <th className="text-left p-2.5 font-medium">Date</th>
                   <th className="text-left p-2.5 font-medium">Marks</th>
+                  <th className="text-left p-2.5 font-medium">Marks entered</th>
                   <th className="text-left p-2.5 font-medium">Syllabus</th>
                   <th className="text-right p-2.5 font-medium">Action</th>
                 </tr>
@@ -692,18 +1020,65 @@ function TestSubjectsDialog({
                     <td className="p-2.5 font-medium">{paperLabel(p)}</td>
                     <td className="p-2.5 whitespace-nowrap">{formatPaperDate(p.examDate)}</td>
                     <td className="p-2.5">{p.totalMarks ?? "—"}</td>
-                    <td className="p-2.5 text-muted-foreground max-w-[240px]">
-                      {p.syllabus || "—"}
+                    <td className="p-2.5">
+                      <MarksProgressCell list={[p.marksProgress]} single />
+                      {p.marksProgress?.absent ? (
+                        <p className="text-[11px] text-muted-foreground">{p.marksProgress.absent} marked absent</p>
+                      ) : null}
                     </td>
-                    <td className="p-2.5 text-right">
+                    <td className="p-2.5 text-muted-foreground max-w-[240px]">
+                      <SyllabusText text={p.syllabus} className="block whitespace-pre-wrap" />
+                    </td>
+                    <td className="p-2.5 text-right whitespace-nowrap">
                       {assignment?.category === "exam" && assignment.examId ? (
-                        <Button size="sm" variant="outline" onClick={() => onEnterExam(String(assignment.examId))}>
-                          Enter marks
-                        </Button>
+                        <div className="inline-flex items-center gap-1.5">
+                          <MarksReportButton
+                            examId={String(assignment.examId)}
+                            subjectId={idOf(p.subjectId)}
+                            reportView="subject"
+                            iconOnly
+                            title={`Print ${paperLabel(p)} report`}
+                          />
+                          <AwardListButton
+                            examId={String(assignment.examId)}
+                            subjectId={idOf(p.subjectId)}
+                          />
+                          {canEnterMarks ? (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="h-8 px-3"
+                              onClick={() =>
+                                onEnterExam(
+                                  String(assignment.examId),
+                                  idOf(p.subjectId) || undefined,
+                                )
+                              }
+                            >
+                              Enter marks
+                            </Button>
+                          ) : null}
+                        </div>
                       ) : p.classTestId ? (
-                        <Button size="sm" variant="outline" onClick={() => onEnterMarks(String(p.classTestId))}>
-                          Enter marks
-                        </Button>
+                        <div className="inline-flex items-center gap-1.5">
+                          <MarksReportButton
+                            testId={String(p.classTestId)}
+                            reportView="subject"
+                            iconOnly
+                            title={`Print ${paperLabel(p)} report`}
+                          />
+                          <AwardListButton testId={String(p.classTestId)} />
+                          {canEnterMarks ? (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="h-8 px-3"
+                              onClick={() => onEnterMarks(String(p.classTestId))}
+                            >
+                              Enter marks
+                            </Button>
+                          ) : null}
+                        </div>
                       ) : (
                         <span className="text-xs text-muted-foreground">Not published</span>
                       )}
@@ -742,12 +1117,14 @@ function AssignDialog({
   const [planItemId, setPlanItemId] = useState("");
   const [classId, setClassId] = useState("");
   const [sectionId, setSectionId] = useState("");
+  const [disciplineId, setDisciplineId] = useState("");
 
   useEffect(() => {
     if (open) {
       setPlanItemId("");
       setClassId("");
       setSectionId("");
+      setDisciplineId("");
     }
   }, [open, branch]);
 
@@ -763,10 +1140,17 @@ function AssignDialog({
     enabled: Boolean(classId) && !isTeacher,
   });
 
+  const { data: disciplines = [] } = useQuery({
+    queryKey: ["academy-disciplines", classId, "active"],
+    queryFn: () => fetchDisciplinesByClass(classId, { status: "active" }),
+    enabled: Boolean(classId),
+  });
+
   const classes = isTeacher ? uniqueClassOptions(scopeRows) : (allClasses as AcademyClass[]);
   const sections = isTeacher
     ? sectionOptionsForClass(scopeRows, classId)
     : (allSections as AcademySection[]);
+  const hasDisciplines = (disciplines as AcademyDiscipline[]).length > 0;
 
   const subjectHint = useMemo(() => {
     if (!isTeacher || !classId || !sectionId) return "";
@@ -782,6 +1166,7 @@ function AssignDialog({
         planItemId,
         classId,
         sectionId: sectionId || undefined,
+        disciplineId: disciplineId || undefined,
       }),
     onSuccess: (res) => onCreated(res.assignment),
     onError: (e: Error) => toast({ title: "Error", description: e.message, variant: "destructive" }),
@@ -819,13 +1204,14 @@ function AssignDialog({
               onValueChange={(v) => {
                 setClassId(v === "_" ? "" : v);
                 setSectionId("");
+                setDisciplineId("");
               }}
             >
               <SelectTrigger>
                 <SelectValue placeholder="Select class" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="_">Select class</SelectItem>
+                <SelectItem value="_">Select Class</SelectItem>
                 {classes.map((c) => (
                   <SelectItem key={c._id} value={c._id}>
                     {"className" in c ? c.className : (c as AcademyClass).className}
@@ -845,8 +1231,8 @@ function AssignDialog({
                 <SelectValue placeholder={isTeacher ? "Select section" : "All sections"} />
               </SelectTrigger>
               <SelectContent>
-                {!isTeacher && <SelectItem value="_">All sections</SelectItem>}
-                {isTeacher && <SelectItem value="_">Select section</SelectItem>}
+                {!isTeacher && <SelectItem value="_">All Sections</SelectItem>}
+                {isTeacher && <SelectItem value="_">Select Section</SelectItem>}
                 {sections.map((s) => (
                   <SelectItem key={s._id} value={s._id}>
                     {"sectionName" in s ? s.sectionName : (s as AcademySection).sectionName}
@@ -855,6 +1241,31 @@ function AssignDialog({
               </SelectContent>
             </Select>
           </div>
+          {hasDisciplines && (
+            <div className="space-y-1">
+              <Label>Discipline (optional)</Label>
+              <Select
+                value={disciplineId || "_"}
+                onValueChange={(v) => setDisciplineId(v === "_" ? "" : v)}
+                disabled={!classId}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="All disciplines" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="_">All Disciplines</SelectItem>
+                  {(disciplines as AcademyDiscipline[]).map((d) => (
+                    <SelectItem key={d._id} value={d._id}>
+                      {d.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <p className="text-[11px] text-muted-foreground">
+                Pick a stream for stream subjects (e.g. Biology). Leave as All for shared subjects.
+              </p>
+            </div>
+          )}
           <p className="text-xs text-muted-foreground">
             {isTeacher
               ? `Choose a catalog test and one of your assigned class/sections. ${subjectHint}`
@@ -898,6 +1309,7 @@ function ConfigureAssignmentDialog({
   const published = assignment?.status === "published";
   const classId = idOf(assignment?.classId);
   const [sectionId, setSectionId] = useState("");
+  const [disciplineId, setDisciplineId] = useState("");
   const [paperRows, setPaperRows] = useState<
     Record<string, { totalMarks: string; examDate: string; syllabus: string }>
   >({});
@@ -905,6 +1317,7 @@ function ConfigureAssignmentDialog({
   useEffect(() => {
     if (!assignment) return;
     setSectionId(idOf(assignment.sectionId));
+    setDisciplineId(idOf(assignment.disciplineId));
     const map: Record<string, { totalMarks: string; examDate: string; syllabus: string }> = {};
     for (const p of assignment.papers || []) {
       map[idOf(p.subjectId)] = {
@@ -922,15 +1335,27 @@ function ConfigureAssignmentDialog({
     enabled: Boolean(classId) && !isTeacher,
   });
 
+  const { data: disciplines = [] } = useQuery({
+    queryKey: ["academy-disciplines", classId, "active"],
+    queryFn: () => fetchDisciplinesByClass(classId, { status: "active" }),
+    enabled: Boolean(classId),
+  });
+
   const { data: allSubjects = [] } = useQuery({
-    queryKey: ["academy-subjects", classId],
-    queryFn: () => fetchSubjectsByClass(classId),
+    queryKey: ["academy-subjects", classId, sectionId || "", disciplineId || ""],
+    queryFn: () =>
+      fetchSubjectsByClass(classId, {
+        status: "active",
+        sectionId: sectionId || undefined,
+        disciplineId: disciplineId || undefined,
+      }),
     enabled: Boolean(classId),
   });
 
   const sections = isTeacher
     ? sectionOptionsForClass(scopeRows, classId)
     : (allSections as AcademySection[]);
+  const hasDisciplines = (disciplines as AcademyDiscipline[]).length > 0;
 
   const allowedSubjectIds = useMemo(() => {
     if (!isTeacher) return null;
@@ -957,11 +1382,18 @@ function ConfigureAssignmentDialog({
   const saveMut = useMutation({
     mutationFn: async () => {
       if (!assignment) return;
-      if (!published && sectionId !== idOf(assignment.sectionId)) {
-        if (isTeacher && !sectionId) throw new Error("Section is required");
-        await updateAssessmentAssignment(sessionId, assignment._id, {
-          sectionId: sectionId || null,
-        });
+      if (!published) {
+        const sectionChanged = sectionId !== idOf(assignment.sectionId);
+        const disciplineChanged = disciplineId !== idOf(assignment.disciplineId);
+        if (sectionChanged || disciplineChanged) {
+          if (isTeacher && !sectionId) throw new Error("Section is required");
+          await updateAssessmentAssignment(sessionId, assignment._id, {
+            ...(sectionChanged ? { sectionId: sectionId || null } : {}),
+            ...(disciplineChanged && !isTeacher
+              ? { disciplineId: disciplineId || null }
+              : {}),
+          });
+        }
       }
       const papers = subjects.map((s) => {
         const row = paperRows[s._id] || { totalMarks: "", examDate: "", syllabus: "" };
@@ -983,7 +1415,7 @@ function ConfigureAssignmentDialog({
 
   if (!assignment) return null;
 
-  const canEditPapers = canManage && (!published || isTeacher);
+  const canEditPapers = canManage;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -991,36 +1423,67 @@ function ConfigureAssignmentDialog({
         <DialogHeader>
           <DialogTitle>
             {assignment.name} — {classNameOf(assignment)}
+            {published ? (
+              <span className="block text-sm font-normal text-muted-foreground mt-1">
+                Fill missed subjects or update dates and syllabus, then save.
+              </span>
+            ) : null}
           </DialogTitle>
         </DialogHeader>
 
         <div className="grid gap-4 py-2">
-          <div className="space-y-1 max-w-xs">
-            <Label>Section</Label>
-            <Select
-              value={sectionId || "_"}
-              onValueChange={(v) => setSectionId(v === "_" ? "" : v)}
-              disabled={published || !canManage || isTeacher}
-            >
-              <SelectTrigger>
-                <SelectValue placeholder={isTeacher ? "Section" : "All sections"} />
-              </SelectTrigger>
-              <SelectContent>
-                {!isTeacher && <SelectItem value="_">All sections</SelectItem>}
-                {sections.map((s) => (
-                  <SelectItem key={s._id} value={s._id}>
-                    {"sectionName" in s ? s.sectionName : (s as AcademySection).sectionName}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="space-y-1">
+              <Label>Section</Label>
+              <Select
+                value={sectionId || "_"}
+                onValueChange={(v) => setSectionId(v === "_" ? "" : v)}
+                disabled={published || !canManage || isTeacher}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder={isTeacher ? "Section" : "All sections"} />
+                </SelectTrigger>
+                <SelectContent>
+                  {!isTeacher && <SelectItem value="_">All Sections</SelectItem>}
+                  {sections.map((s) => (
+                    <SelectItem key={s._id} value={s._id}>
+                      {"sectionName" in s ? s.sectionName : (s as AcademySection).sectionName}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            {hasDisciplines && (
+              <div className="space-y-1">
+                <Label>Discipline</Label>
+                <Select
+                  value={disciplineId || "_"}
+                  onValueChange={(v) => setDisciplineId(v === "_" ? "" : v)}
+                  disabled={published || !canManage || isTeacher}
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="All disciplines" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="_">All Disciplines</SelectItem>
+                    {(disciplines as AcademyDiscipline[]).map((d) => (
+                      <SelectItem key={d._id} value={d._id}>
+                        {d.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
           </div>
 
           {!subjects.length ? (
             <p className="text-sm text-muted-foreground">
               {isTeacher
                 ? "No subjects assigned to you for this class/section."
-                : "No subjects on this class yet."}
+                : disciplineId
+                  ? "No subjects for this section/discipline combination."
+                  : "No subjects on this class yet."}
             </p>
           ) : (
             <div className="border rounded-md overflow-x-auto">
@@ -1070,7 +1533,12 @@ function ConfigureAssignmentDialog({
                         </td>
                         <td className="p-2">
                           <Textarea
-                            className="min-h-[2.5rem] text-sm"
+                            className={cn(
+                              "min-h-[2.5rem] text-sm",
+                              containsUrduScript(row.syllabus) && "font-urdu text-right"
+                            )}
+                            dir={containsUrduScript(row.syllabus) ? "rtl" : "auto"}
+                            lang={containsUrduScript(row.syllabus) ? "ur" : undefined}
                             rows={1}
                             value={row.syllabus}
                             disabled={!canEditPapers}
@@ -1093,7 +1561,9 @@ function ConfigureAssignmentDialog({
           <p className="text-xs text-muted-foreground">
             {isTeacher
               ? "Only your assigned subjects are shown. Leave blank to skip. Filled rows need both marks and date."
-              : "Leave a subject blank to skip. Filled rows need both marks and date."}
+              : published
+                ? "Add missed subjects anytime. Filled rows need both marks and date. Saving creates live tests for new subjects."
+                : "Leave a subject blank to skip. Filled rows need both marks and date."}
           </p>
         </div>
 
@@ -1104,7 +1574,7 @@ function ConfigureAssignmentDialog({
           {canEditPapers && (
             <Button onClick={() => saveMut.mutate()} disabled={saveMut.isPending}>
               {saveMut.isPending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
-              Save syllabus
+              {published ? "Save changes" : "Save syllabus"}
             </Button>
           )}
         </DialogFooter>

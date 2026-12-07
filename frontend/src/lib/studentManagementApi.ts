@@ -2,6 +2,7 @@ import { parseJson, resolveUploadUrl } from "@/lib/api";
 
 export { resolveUploadUrl };
 import { authedFetch } from "@/lib/auth";
+import { formatWallClock } from "@/lib/utils";
 import type { CreatedByUser } from "@/lib/createdBy";
 import type { AssessmentType } from "./assessmentTaxonomy";
 
@@ -32,6 +33,10 @@ export interface AcademySubject {
   enrollmentType?: "required" | "choice";
   choiceGroupName?: string;
   pickCount?: number;
+  /** Share of student tuition for this subject’s teacher pool (e.g. 10, 15, 20). */
+  tuitionSharePercent?: number;
+  /** Active students enrolled in this subject (selectedSubjects / full-package). */
+  enrolledStudents?: number;
   createdBy?: CreatedByUser | string;
 }
 
@@ -112,6 +117,7 @@ export interface AcademyStudentProvisionalBody {
   fatherName: string;
   phone: string;
   dateOfBirth: string;
+  gender: string;
   classId: string;
   description?: string;
 }
@@ -145,6 +151,7 @@ export interface AcademyStudentRegisterBody {
   discountAmount?: number;
   monthlyFeeDiscount?: number;
   admissionFeeDiscount?: number;
+  defaultChargeIds?: string[];
 }
 
 export interface AcademyStudentActivateBody extends AcademyStudentRegisterBody {
@@ -212,6 +219,13 @@ export interface AcademyStudent {
   monthlyFeeDiscount?: number;
   admissionFeeDiscount?: number;
   discountAmount?: number;
+  /** Concession category key the discounts came from (Academic Setup). */
+  concessionCategory?: string;
+  concessionPercent?: number;
+  /** Active tuition relief — only one at a time. */
+  feeReliefType?: "" | "concession" | "exemption";
+  exemptionRemarks?: string;
+  defaultChargeIds?: string[];
   totalFee: number;
   status: AcademyStudentStatus;
   createdAt?: string;
@@ -244,8 +258,41 @@ export interface AcademyFeeRecord {
   paidAt?: string;
   paymentMethod?: string;
   paymentSlip?: string;
+  paymentSlipNumber?: string;
   notes?: string;
-  components?: { name: string; amount: number; kind?: "tuition" | "admission" | "charge" }[];
+  /** Voucher amount before a collection-time adjustment (amount is the final payable). */
+  originalAmount?: number;
+  /** Set when staff waived this month by hand. */
+  waiver?: {
+    reason?: string;
+    by?: { _id: string; name?: string; email?: string } | string;
+    at?: string;
+  };
+  /** Money received so far; below `amount` while being paid in installments. */
+  paidAmount?: number;
+  /** Every payment (installment) received against this voucher. */
+  payments?: {
+    amount: number;
+    paidAt?: string;
+    paymentMethod?: string;
+    paymentSlipNumber?: string;
+    receiptNumber?: string;
+    notes?: string;
+  }[];
+  adjustment?: {
+    kind: FeeAdjustmentKind;
+    /** Signed change: negative reduced the fee, positive added to it. */
+    amount: number;
+    reason?: string;
+    by?: string;
+    at?: string;
+  };
+  components?: {
+    name: string;
+    amount: number;
+    kind?: "tuition" | "admission" | "charge";
+    chargeId?: string;
+  }[];
   /** Unpaid monthly vouchers for this student, across every month. */
   unpaidMonthCount?: number;
   unpaidFrom?: string;
@@ -267,14 +314,20 @@ export interface AcademyAttendanceRecord {
   _id: string;
   studentId: string;
   date: string;
+  /** School day (YYYY-MM-DD) computed by the server in the academy timezone, when provided. */
+  ymd?: string;
   status: "present" | "absent" | "late" | "leave";
-  source?: "manual" | "ai";
+  source?: "manual" | "ai" | "auto";
   checkIn?: string;
   checkOut?: string;
   confidence?: number;
   subjectId?: AcademySubject | string;
   notes?: string;
+  markedBy?: string | { _id?: string; name?: string } | null;
+  /** Set after admin Confirm & Notify for absent parent alerts. */
+  parentNotifiedAt?: string | null;
   createdAt?: string;
+  updatedAt?: string;
 }
 
 export interface AcademyAssessmentRecord {
@@ -286,6 +339,7 @@ export interface AcademyAssessmentRecord {
     _id: string;
     title?: string;
     seriesLabel?: string;
+    occurrenceIndex?: number;
     createdBy?: CreatedByUser | string;
     teacherId?: CreatedByUser | string;
   };
@@ -295,6 +349,7 @@ export interface AcademyAssessmentRecord {
   examDate: string;
   totalMarks: number;
   obtainedMarks: number;
+  isAbsent?: boolean;
   remarks?: string;
   testPaperImage?: string;
   createdBy?: CreatedByUser | string;
@@ -328,6 +383,8 @@ export interface AcademyStudentRecord {
       totalPending: number;
       byStatus: Record<string, number>;
     };
+    /** Active tuition relief (absent for teachers). */
+    relief?: FeeReliefInfo;
     records: AcademyFeeRecord[];
   };
   assessments: {
@@ -406,10 +463,14 @@ export const getAcademyClassRecord = (classId: string) =>
   api<AcademyClassRecord>(`/classes/${classId}/record`);
 
 // Subjects
-export const fetchSubjectsByClass = (classId: string, params?: { status?: string; sectionId?: string }) => {
+export const fetchSubjectsByClass = (
+  classId: string,
+  params?: { status?: string; sectionId?: string; disciplineId?: string },
+) => {
   const qp = new URLSearchParams();
   if (params?.status) qp.set("status", params.status);
   if (params?.sectionId) qp.set("sectionId", params.sectionId);
+  if (params?.disciplineId) qp.set("disciplineId", params.disciplineId);
   const q = qp.toString();
   return api<AcademySubject[]>(`/classes/${classId}/subjects${q ? `?${q}` : ""}`);
 };
@@ -564,6 +625,7 @@ export const createAcademySubject = (body: {
   enrollmentType?: "required" | "choice";
   choiceGroupName?: string;
   pickCount?: number;
+  tuitionSharePercent?: number;
 }) => api<AcademySubject>("/subjects", { method: "POST", body: JSON.stringify(body) });
 
 /** Create standard core subjects for a class (English, Maths, Sciences, …). Idempotent. */
@@ -574,12 +636,21 @@ export const createStandardSubjects = (classId: string) =>
     subjects: AcademySubject[];
   }>(`/classes/${classId}/subjects/defaults`, { method: "POST" });
 
+/** Apply default subject-share rates to all subjects in the class. */
+export const applySubjectSalaryWeights = (classId: string) =>
+  api<{
+    updated: number;
+    subjects: AcademySubject[];
+    salariesRecalculated?: number;
+  }>(`/classes/${classId}/subjects/apply-salary-weights`, { method: "POST" });
+
 export const updateAcademySubject = (
   id: string,
   body: Partial<AcademySubject> & {
     enrollmentType?: "required" | "choice";
     choiceGroupName?: string;
     pickCount?: number;
+    tuitionSharePercent?: number;
   },
 ) => api<AcademySubject>(`/subjects/${id}`, { method: "PATCH", body: JSON.stringify(body) });
 
@@ -680,6 +751,8 @@ export const fetchAcademyStudents = async (params?: {
   sectionId?: string;
   status?: string;
   sessionId?: string;
+  /** List every pending-fee student before the rest (Students and Register students). */
+  pendingFirst?: boolean;
 }) => {
   const q = new URLSearchParams();
   if (params?.page) q.set("page", String(params.page));
@@ -689,6 +762,7 @@ export const fetchAcademyStudents = async (params?: {
   if (params?.sectionId) q.set("sectionId", params.sectionId);
   if (params?.status) q.set("status", params.status);
   if (params?.sessionId) q.set("sessionId", params.sessionId);
+  if (params?.pendingFirst) q.set("pendingFirst", "1");
   const res = await authedFetch(`/student-management/students?${q}`);
   const body = await parseJson<{
     success?: boolean;
@@ -751,6 +825,10 @@ export type EnrollmentVoucherBody = {
   phone?: string;
   gender?: string;
   paymentDate?: string;
+  feeReliefType?: "" | "concession" | "exemption";
+  concessionCategory?: string;
+  concessionPercent?: number;
+  exemptionRemarks?: string;
 };
 
 export type EnrollmentVoucherResult = {
@@ -806,12 +884,41 @@ export async function assignSectionAfterPayment(id: string, body: AssignSectionB
   return { student: parsed.data!, credentials: parsed.credentials! };
 }
 
+export type ChangeSectionBody = {
+  sectionId: string;
+  /** Kept for backward compatibility; server always preserves saved subjects/discipline. */
+  selectedSubjects?: string[];
+  isFullPackage?: boolean;
+  notes?: string;
+};
+
+/** Move an active student to another section in the same class. */
+export async function changeStudentSection(id: string, body: ChangeSectionBody) {
+  const res = await authedFetch(`/student-management/students/${id}/change-section`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const parsed = await parseJson<{
+    success?: boolean;
+    data?: AcademyStudent;
+    meta?: { previousSectionId?: string | null; newSectionId?: string };
+    message?: string;
+  }>(res);
+  if (!res.ok) throw new Error(parsed.message || `Section change failed (${res.status})`);
+  return { student: parsed.data!, meta: parsed.meta };
+}
+
 export type ParentPortalProvisionRow = {
   studentMongoId: string;
   studentId: string;
   studentName: string;
   parentEmail: string;
   parentPassword: string;
+  /** Student mobile — used for free WhatsApp credential share. */
+  phone?: string;
+  parentUserId?: string;
+  credentialsWhatsAppSentAt?: string | null;
   created: boolean;
 };
 
@@ -864,13 +971,16 @@ export const deleteAcademyStudent = (id: string) =>
   api<{ deleted: boolean; studentId?: string }>(`/students/${id}`, { method: "DELETE" });
 
 export type StudentExportFormat = "xlsx" | "pdf" | "csv";
+export type StudentExportReportType = "list" | "contact" | "enrolled";
 
 export const exportStudents = async (
   params?: {
     search?: string;
     classId?: string;
+    sectionId?: string;
     status?: string;
     sessionId?: string;
+    reportType?: StudentExportReportType;
   },
   format: StudentExportFormat = "xlsx",
 ) => {
@@ -878,10 +988,23 @@ export const exportStudents = async (
   q.set("format", format);
   if (params?.search) q.set("search", params.search);
   if (params?.classId) q.set("classId", params.classId);
+  if (params?.sectionId) q.set("sectionId", params.sectionId);
   if (params?.status) q.set("status", params.status);
   if (params?.sessionId) q.set("sessionId", params.sessionId);
+  if (params?.reportType && params.reportType !== "list") {
+    q.set("reportType", params.reportType);
+  }
   const res = await authedFetch(`/student-management/students/export?${q}`, { method: "GET" });
-  if (!res.ok) throw new Error("Export failed");
+  if (!res.ok) {
+    let message = "Export failed";
+    try {
+      const body = (await res.json()) as { message?: string };
+      if (body?.message) message = body.message;
+    } catch {
+      /* ignore non-JSON error bodies */
+    }
+    throw new Error(message);
+  }
   return res.blob();
 };
 
@@ -899,6 +1022,11 @@ export interface AcademyFeeSummary {
   totalPending: number;
   totalAmount: number;
   byStatus: { pending: number; paid: number; overdue: number; waived: number };
+  /** Paid / outstanding per fee type (monthly = tuition). */
+  byFeeType?: Record<
+    "monthly" | "admission" | "stationery",
+    { paid: number; pending: number; paidCount: number; pendingCount: number }
+  >;
   activeStudents: number;
   previous?: {
     month: number;
@@ -927,10 +1055,17 @@ export const fetchAcademyFees = async (params?: {
   status?: string;
   feeType?: string;
   classId?: string;
+  sectionId?: string;
   studentId?: string;
   month?: number;
   year?: number;
   sessionId?: string;
+  /** Billing-month range (YYYY-MM-DD dates). */
+  periodFrom?: string;
+  periodTo?: string;
+  search?: string;
+  dateFrom?: string;
+  dateTo?: string;
 }) => {
   const q = new URLSearchParams();
   if (params?.page) q.set("page", String(params.page));
@@ -938,10 +1073,16 @@ export const fetchAcademyFees = async (params?: {
   if (params?.status) q.set("status", params.status);
   if (params?.feeType) q.set("feeType", params.feeType);
   if (params?.classId) q.set("classId", params.classId);
+  if (params?.sectionId) q.set("sectionId", params.sectionId);
   if (params?.studentId) q.set("studentId", params.studentId);
   if (params?.month) q.set("month", String(params.month));
   if (params?.year) q.set("year", String(params.year));
   if (params?.sessionId) q.set("sessionId", params.sessionId);
+  if (params?.periodFrom) q.set("periodFrom", params.periodFrom);
+  if (params?.periodTo) q.set("periodTo", params.periodTo);
+  if (params?.search) q.set("search", params.search);
+  if (params?.dateFrom) q.set("dateFrom", params.dateFrom);
+  if (params?.dateTo) q.set("dateTo", params.dateTo);
   const res = await authedFetch(`/student-management/fees?${q}`);
   const body = await parseJson<{
     success?: boolean;
@@ -957,15 +1098,27 @@ export const fetchAcademyFeeSummary = (params?: {
   month?: number;
   year?: number;
   classId?: string;
+  sectionId?: string;
   studentId?: string;
   sessionId?: string;
+  /** Paid date range (Paid tab). */
+  dateFrom?: string;
+  dateTo?: string;
+  /** Billing-month range (YYYY-MM-DD dates). */
+  periodFrom?: string;
+  periodTo?: string;
 }) => {
   const q = new URLSearchParams();
   if (params?.month) q.set("month", String(params.month));
   if (params?.year) q.set("year", String(params.year));
   if (params?.classId) q.set("classId", params.classId);
+  if (params?.sectionId) q.set("sectionId", params.sectionId);
   if (params?.studentId) q.set("studentId", params.studentId);
   if (params?.sessionId) q.set("sessionId", params.sessionId);
+  if (params?.dateFrom) q.set("dateFrom", params.dateFrom);
+  if (params?.dateTo) q.set("dateTo", params.dateTo);
+  if (params?.periodFrom) q.set("periodFrom", params.periodFrom);
+  if (params?.periodTo) q.set("periodTo", params.periodTo);
   const qs = q.toString();
   return api<AcademyFeeSummary>(`/fees/summary${qs ? `?${qs}` : ""}`);
 };
@@ -1023,7 +1176,7 @@ export type DashboardOverview = {
     }[];
     feeStatusMonth: { name: string; value: number; count: number }[];
     attendanceToday: { name: string; value: number }[];
-    expensesByCategory: { category: string; total: number; count: number }[];
+    expensesByCategory: { category: string; name?: string; total: number; count: number }[];
     studentsByClass: { classId: string | null; className: string; count: number }[];
     genderDistribution: { name: string; value: number }[];
     feesByClass?: {
@@ -1092,6 +1245,7 @@ export type DashboardOverview = {
       amount: number;
       expenseDate: string;
       category: string;
+      categoryName?: string;
       paymentMethod: string;
       vendor: string;
       status: string;
@@ -1118,6 +1272,151 @@ export type DashboardOverview = {
 export const fetchDashboardOverview = (months = 6) =>
   api<DashboardOverview>(`/dashboard/overview?months=${months}`);
 
+export type FinanceDashboardData = {
+  range: { from: string; to: string };
+  fees: {
+    year: number;
+    month: number;
+    className: string;
+    method: string;
+    feeType: string;
+    collected: number;
+    pending: number;
+    count: number;
+  }[];
+  expenses: {
+    year: number;
+    month: number;
+    method: string;
+    category: string;
+    name: string;
+    amount: number;
+    count: number;
+  }[];
+  salaries: {
+    year: number;
+    month: number;
+    method: string;
+    amount: number;
+    count: number;
+  }[];
+  paymentStatus: { className: string; name: string; students: number }[];
+  aging: { className: string; label: string; amount: number; students: number }[];
+  recentPayments: {
+    id: string;
+    amount: number;
+    paidAt: string;
+    feeType: string;
+    month: number;
+    year: number;
+    voucherNumber: string;
+    paymentMethod: string;
+    studentName: string;
+    studentId: string;
+    className: string;
+  }[];
+  recentExpenses: {
+    id: string;
+    title: string;
+    amount: number;
+    expenseDate: string;
+    category: string;
+    categoryName?: string;
+    paymentMethod: string;
+    vendor: string;
+    status: string;
+  }[];
+  recentSalaries: {
+    id: string;
+    amount: number;
+    month: number;
+    year: number;
+    status: string;
+    paymentMethod: string;
+    paidAt: string | null;
+    staffName: string;
+  }[];
+};
+
+export const fetchFinanceDashboard = (from: string, to: string) =>
+  api<FinanceDashboardData>(
+    `/dashboard/finance?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`,
+  );
+
+export type BalanceSheetLine = {
+  key?: string;
+  label: string;
+  amount: number;
+  children?: { label: string; amount: number }[];
+};
+
+export type BalanceSheet = {
+  generatedAt: string;
+  brand: {
+    name: string;
+    legalName: string;
+    tagline: string;
+    address: string;
+    phones: string[];
+    email: string;
+  };
+  range: { from: string; to: string };
+  assets: { current: BalanceSheetLine[]; total: number };
+  liabilities: { current: BalanceSheetLine[]; total: number };
+  fund: { opening: number; surplus: number; closing: number };
+  totalLiabilitiesAndFund: number;
+  balanced: boolean;
+  incomeStatement: {
+    income: BalanceSheetLine[];
+    totalIncome: number;
+    expenditure: BalanceSheetLine[];
+    totalExpenditure: number;
+    surplus: number;
+  };
+  cashFlow: {
+    opening: number;
+    receipts: number;
+    salaryPayments: number;
+    expensePayments: number;
+    advancesGiven?: number;
+    loansGiven?: number;
+    advanceRepaidCash?: number;
+    closing: number;
+  };
+  notes: {
+    plannedExpenses: { amount: number; count: number };
+    waivedFees: { amount: number; count: number };
+  };
+};
+
+export const fetchBalanceSheet = (from: string, to: string, sessionId?: string) => {
+  const q = new URLSearchParams({ from, to });
+  if (sessionId) q.set("sessionId", sessionId);
+  return api<BalanceSheet>(`/finance/balance-sheet?${q}`);
+};
+
+export type OpeningBalance = { amount: number; asOf: string; sessionId?: string; sessionName?: string };
+
+export const fetchOpeningBalance = (sessionId: string) =>
+  api<OpeningBalance | null>(`/finance/opening-balance?sessionId=${encodeURIComponent(sessionId)}`);
+
+export const saveOpeningBalance = (body: { amount: number; sessionId: string; asOf?: string }) =>
+  api<OpeningBalance>("/finance/opening-balance", {
+    method: "PUT",
+    body: JSON.stringify(body),
+  });
+
+export async function fetchBalanceSheetPdf(from: string, to: string, sessionId?: string) {
+  const q = new URLSearchParams({ from, to });
+  if (sessionId) q.set("sessionId", sessionId);
+  const res = await authedFetch(`/student-management/finance/balance-sheet.pdf?${q}`);
+  if (!res.ok) {
+    const body = await parseJson<{ message?: string }>(res);
+    throw new Error(body.message || "Failed to load balance sheet");
+  }
+  return res.blob();
+}
+
 export interface DiscountReportStaffSummary {
   staffId: string | null;
   staffName: string;
@@ -1129,7 +1428,40 @@ export interface DiscountReportStaffSummary {
   totalDiscount: number;
 }
 
+export interface CollectionAdjustmentRow {
+  feeRecordId: string;
+  studentId?: string;
+  studentCode: string;
+  studentName: string;
+  className: string;
+  month: number;
+  year: number;
+  feeType: AcademyFeeRecord["feeType"];
+  status: AcademyFeeRecord["status"];
+  kind: FeeAdjustmentKind;
+  kindLabel: string;
+  reason: string;
+  originalAmount: number;
+  /** Signed: negative reduced the fee. */
+  adjustmentAmount: number;
+  finalAmount: number;
+  by: { name: string; email: string } | null;
+  at?: string;
+}
+
+/** Adjustments given in the Collect Fee modal (stored on fee records). */
+export interface CollectionAdjustmentsReport {
+  count: number;
+  totalReduced: number;
+  totalAdded: number;
+  netChange: number;
+  byKind: { kind: FeeAdjustmentKind; label: string; count: number; amount: number }[];
+  byStaff: { staffName: string; staffEmail: string; count: number; amount: number }[];
+  items: CollectionAdjustmentRow[];
+}
+
 export interface DiscountReportSummary {
+  collectionAdjustments?: CollectionAdjustmentsReport;
   studentCount: number;
   totalMonthlyDiscount: number;
   totalAdmissionDiscount: number;
@@ -1140,7 +1472,34 @@ export interface DiscountReportSummary {
   bothCount: number;
   legacyCount: number;
   byStaff: DiscountReportStaffSummary[];
+  concessionCount?: number;
+  exemptionCount?: number;
+  totalConcessionAmount?: number;
+  totalExemptionAmount?: number;
+  legacyReliefCount?: number;
+  totalLegacyReliefAmount?: number;
+  byCategory?: { concessionCategory: string; name: string; studentCount: number; monthlyAmount: number }[];
 }
+
+/** Tuition relief description returned by reports, exports and the student record. */
+export interface FeeReliefInfo {
+  /** "legacy" = old monthly discount with no category / reason (amount kept as is). */
+  feeReliefType: "" | "concession" | "exemption" | "legacy";
+  reliefTypeLabel: string;
+  concessionCategory: string;
+  concessionCategoryName: string;
+  concessionPercent: number;
+  exemptionRemarks: string;
+  reliefAmount: number;
+  /** Discount / current monthly fee, display only. */
+  indicativePercent?: number;
+  /** Staff-facing label. */
+  reliefLabel: string;
+  /** Parent / printed label (a legacy discount is just "Discount"). */
+  publicLabel?: string;
+}
+
+export type DiscountReliefFilter = "" | "concession" | "exemption" | "legacy" | "none";
 
 export interface DiscountReportRow {
   _id: string;
@@ -1158,6 +1517,8 @@ export interface DiscountReportRow {
   grantedBy?: { _id: string; name: string; email: string } | null;
 }
 
+export type DiscountReportItem = DiscountReportRow & Partial<FeeReliefInfo>;
+
 export const fetchDiscountReport = async (params?: {
   page?: number;
   limit?: number;
@@ -1165,8 +1526,12 @@ export const fetchDiscountReport = async (params?: {
   search?: string;
   from?: string;
   to?: string;
+  reliefType?: DiscountReliefFilter;
+  concessionCategory?: string;
 }) => {
   const q = new URLSearchParams();
+  if (params?.reliefType) q.set("reliefType", params.reliefType);
+  if (params?.concessionCategory) q.set("concessionCategory", params.concessionCategory);
   if (params?.page) q.set("page", String(params.page));
   if (params?.limit) q.set("limit", String(params.limit));
   if (params?.classId) q.set("classId", params.classId);
@@ -1176,7 +1541,7 @@ export const fetchDiscountReport = async (params?: {
   const res = await authedFetch(`/student-management/students/discount-report?${q}`);
   const body = await parseJson<{
     success?: boolean;
-    data?: DiscountReportRow[];
+    data?: DiscountReportItem[];
     summary?: DiscountReportSummary;
     pagination?: Pagination;
     message?: string;
@@ -1195,6 +1560,7 @@ export const generateMonthlyFees = (body: { month: number; year: number; classId
     body: JSON.stringify(body),
   });
 
+/** Adds stationery onto the monthly fee challan (component line), not a separate record. */
 export const addStationeryCharge = (body: {
   studentId: string;
   amount: number;
@@ -1207,19 +1573,94 @@ export const addStationeryCharge = (body: {
     body: JSON.stringify(body),
   });
 
-export const payAcademyFee = (id: string, body?: { paymentMethod?: string; notes?: string }) =>
-  api<AcademyFeeRecord>(`/fees/${id}/pay`, { method: "PATCH", body: JSON.stringify(body || {}) });
+/** Merge separately created stationery challans into monthly fees (waives orphans, does not delete). */
+export const resyncSeparateFeeCharges = (body?: {
+  studentId?: string;
+  classId?: string;
+  sessionId?: string;
+  month?: number;
+  year?: number;
+}) =>
+  api<{
+    groups: number;
+    merged: number;
+    skipped: number;
+    waivedRecords: number;
+    amountMerged: number;
+    createdMonthly: number;
+  }>("/fees/resync-charges", {
+    method: "POST",
+    body: JSON.stringify(body || {}),
+  });
+
+export const payAcademyFee = (
+  id: string,
+  body?: { paymentMethod?: string; paymentSlipNumber?: string; notes?: string; paidAt?: string }
+) => api<AcademyFeeRecord>(`/fees/${id}/pay`, { method: "PATCH", body: JSON.stringify(body || {}) });
+
+export async function updateAcademyFee(
+  id: string,
+  body: {
+    amount?: number;
+    notes?: string;
+    dueDate?: string | null;
+    status?: "pending" | "overdue" | "waived";
+    paymentMethod?: string;
+    paymentSlipNumber?: string;
+    paidAt?: string;
+    slip?: File | null;
+  }
+) {
+  const fd = new FormData();
+  if (body.amount !== undefined) fd.append("amount", String(body.amount));
+  if (body.notes !== undefined) fd.append("notes", body.notes);
+  if (body.dueDate !== undefined) fd.append("dueDate", body.dueDate ?? "");
+  if (body.status !== undefined) fd.append("status", body.status);
+  if (body.paymentMethod !== undefined) fd.append("paymentMethod", body.paymentMethod);
+  if (body.paymentSlipNumber !== undefined) fd.append("paymentSlipNumber", body.paymentSlipNumber);
+  if (body.paidAt !== undefined) fd.append("paidAt", body.paidAt);
+  if (body.slip) fd.append("slip", body.slip);
+  const res = await authedFetch(`/student-management/fees/${id}`, {
+    method: "PATCH",
+    body: fd,
+  });
+  const parsed = await parseJson<{
+    success?: boolean;
+    data?: AcademyFeeRecord;
+    message?: string;
+  }>(res);
+  if (!res.ok) throw new Error(parsed.message || `Update failed (${res.status})`);
+  if (!parsed.data) throw new Error("Update failed");
+  return parsed.data;
+}
+
+export type FeeAdjustmentKind = "discount" | "partial_month" | "late_fine" | "other";
+
+export interface FeePaymentAdjustment {
+  feeRecordId: string;
+  kind: FeeAdjustmentKind;
+  /** Always positive; late_fine adds it, every other kind subtracts it. */
+  amount: number;
+  reason: string;
+}
 
 export async function payAcademyFees(body: {
   feeRecordIds: string[];
+  adjustments?: FeePaymentAdjustment[];
+  /** Cash received now; less than the total due records an installment. */
+  amountReceived?: number;
   paymentMethod?: string;
+  paymentSlipNumber?: string;
   notes?: string;
   paidAt?: string;
   slip?: File | null;
 }) {
   const fd = new FormData();
   fd.append("feeRecordIds", JSON.stringify(body.feeRecordIds));
+  if (body.adjustments?.length) fd.append("adjustments", JSON.stringify(body.adjustments));
+  if (body.amountReceived !== undefined) fd.append("amountReceived", String(body.amountReceived));
   if (body.paymentMethod) fd.append("paymentMethod", body.paymentMethod);
+  if (body.paymentSlipNumber !== undefined) fd.append("paymentSlipNumber", body.paymentSlipNumber);
   if (body.notes) fd.append("notes", body.notes);
   if (body.paidAt) fd.append("paidAt", body.paidAt);
   if (body.slip) fd.append("slip", body.slip);
@@ -1229,7 +1670,13 @@ export async function payAcademyFees(body: {
   });
   const parsed = await parseJson<{
     success?: boolean;
-    data?: { paid: number; total: number; records?: AcademyFeeRecord[] };
+    data?: {
+      paid: number;
+      partial?: number;
+      total: number;
+      balanceLeft?: number;
+      records?: AcademyFeeRecord[];
+    };
     needsSectionAssignment?: boolean;
     studentId?: string;
     message?: string;
@@ -1237,8 +1684,60 @@ export async function payAcademyFees(body: {
   if (!res.ok) throw new Error(parsed.message || `Payment failed (${res.status})`);
   return {
     paid: parsed.data?.paid ?? 0,
+    partial: parsed.data?.partial ?? 0,
+    balanceLeft: parsed.data?.balanceLeft ?? 0,
     total: parsed.data?.total ?? 0,
     records: parsed.data?.records,
+    needsSectionAssignment: Boolean(parsed.needsSectionAssignment),
+    studentId: parsed.studentId ? String(parsed.studentId) : undefined,
+  };
+}
+
+export const waiveAcademyFee = (id: string, reason: string) =>
+  api<AcademyFeeRecord>(`/fees/${id}/waive`, {
+    method: "POST",
+    body: JSON.stringify({ reason }),
+  });
+
+export const unwaiveAcademyFee = (id: string, reason: string) =>
+  api<AcademyFeeRecord>(`/fees/${id}/unwaive`, {
+    method: "POST",
+    body: JSON.stringify({ reason }),
+  });
+
+export const reverseAcademyFeePayment = (id: string, reason: string) =>
+  api<AcademyFeeRecord>(`/fees/${id}/reverse`, {
+    method: "POST",
+    body: JSON.stringify({ reason }),
+  });
+
+export const refundAcademyFeePayment = (id: string, reason: string) =>
+  api<AcademyFeeRecord>(`/fees/${id}/refund`, {
+    method: "POST",
+    body: JSON.stringify({ reason }),
+  });
+
+export async function transferAcademyFeePayment(
+  id: string,
+  body: { targetStudentId: string; targetFeeRecordId?: string; reason: string }
+) {
+  const res = await authedFetch(`/student-management/fees/${id}/transfer`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const parsed = await parseJson<{
+    success?: boolean;
+    data?: { from: AcademyFeeRecord; to: AcademyFeeRecord };
+    needsSectionAssignment?: boolean;
+    studentId?: string;
+    message?: string;
+  }>(res);
+  if (!res.ok) throw new Error(parsed.message || `Transfer failed (${res.status})`);
+  if (!parsed.data?.from || !parsed.data?.to) throw new Error("Transfer failed");
+  return {
+    from: parsed.data.from,
+    to: parsed.data.to,
     needsSectionAssignment: Boolean(parsed.needsSectionAssignment),
     studentId: parsed.studentId ? String(parsed.studentId) : undefined,
   };
@@ -1296,10 +1795,16 @@ export function printFeeReceipt(id: string, size: FeeReceiptSize = "a4") {
 export const fetchFeeChallanPdf = async (
   studentId: string,
   size: FeeReceiptSize = "a4",
-  months?: number
+  months?: number,
+  chargeIds?: string[]
 ) => {
   const q = new URLSearchParams({ size });
   if (months) q.set("months", String(months));
+  // Only when callers pass chargeIds (including []) — staff print/pay flows.
+  // Parents downloading as-is omit this so existing challan lines are not rewritten.
+  if (chargeIds !== undefined) {
+    q.set("chargeIds", chargeIds.join(","));
+  }
   const res = await authedFetch(`/student-management/fees/challan/${studentId}?${q}`);
   if (!res.ok) {
     const body = await parseJson<{ message?: string }>(res);
@@ -1308,13 +1813,24 @@ export const fetchFeeChallanPdf = async (
   return res.blob();
 };
 
-export function printFeeChallan(studentId: string, size: FeeReceiptSize = "a4", months?: number) {
+export function printFeeChallan(
+  studentId: string,
+  size: FeeReceiptSize = "a4",
+  months?: number,
+  chargeIds?: string[]
+) {
   const label = months ? `${months}m` : "unpaid";
   return openPdfForPrint(
-    () => fetchFeeChallanPdf(studentId, size, months),
+    () => fetchFeeChallanPdf(studentId, size, months, chargeIds),
     size === "thermal" ? `fee-challan-${label}-thermal.pdf` : `fee-challan-${label}-a4.pdf`
   );
 }
+
+export const applyFeeCharges = (body: { feeRecordIds: string[]; chargeIds: string[] }) =>
+  api<AcademyFeeRecord[]>("/fees/apply-charges", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
 
 export const fetchStudentFeeHistory = (studentId: string) =>
   api<{ student: AcademyStudent; records: AcademyFeeRecord[] }>(`/fees/student/${studentId}`);
@@ -1328,13 +1844,17 @@ export interface FeeDefaulter {
   oldestDueDate?: string;
   daysOverdue: number;
   className?: string | null;
+  sectionName?: string | null;
   student: {
     _id: string;
     studentId: string;
+    registrationNumber?: string;
+    rollNumber?: string;
     studentName: string;
     fatherName: string;
     phone: string;
     classId?: string;
+    sectionId?: string;
   };
 }
 
@@ -1353,6 +1873,9 @@ export const fetchFeeDefaulters = async (params?: {
   year?: number;
   search?: string;
   sessionId?: string;
+  /** Billing-month range (YYYY-MM-DD dates). */
+  periodFrom?: string;
+  periodTo?: string;
 }) => {
   const q = new URLSearchParams();
   if (params?.page) q.set("page", String(params.page));
@@ -1362,6 +1885,8 @@ export const fetchFeeDefaulters = async (params?: {
   if (params?.year) q.set("year", String(params.year));
   if (params?.search) q.set("search", params.search);
   if (params?.sessionId) q.set("sessionId", params.sessionId);
+  if (params?.periodFrom) q.set("periodFrom", params.periodFrom);
+  if (params?.periodTo) q.set("periodTo", params.periodTo);
   const res = await authedFetch(`/student-management/fees/defaulters?${q}`);
   const body = await parseJson<{
     success?: boolean;
@@ -1378,12 +1903,17 @@ export const fetchFeeDefaultersSummary = (params?: {
   month?: number;
   year?: number;
   sessionId?: string;
+  /** Billing-month range (YYYY-MM-DD dates). */
+  periodFrom?: string;
+  periodTo?: string;
 }) => {
   const q = new URLSearchParams();
   if (params?.classId) q.set("classId", params.classId);
   if (params?.month) q.set("month", String(params.month));
   if (params?.year) q.set("year", String(params.year));
   if (params?.sessionId) q.set("sessionId", params.sessionId);
+  if (params?.periodFrom) q.set("periodFrom", params.periodFrom);
+  if (params?.periodTo) q.set("periodTo", params.periodTo);
   const qs = q.toString();
   return api<FeeDefaultersSummary>(`/fees/defaulters/summary${qs ? `?${qs}` : ""}`);
 };
@@ -1394,6 +1924,9 @@ export const exportFeeDefaultersCsv = async (params?: {
   year?: number;
   search?: string;
   sessionId?: string;
+  /** Billing-month range (YYYY-MM-DD dates). */
+  periodFrom?: string;
+  periodTo?: string;
 }) => {
   const q = new URLSearchParams();
   if (params?.classId) q.set("classId", params.classId);
@@ -1401,6 +1934,8 @@ export const exportFeeDefaultersCsv = async (params?: {
   if (params?.year) q.set("year", String(params.year));
   if (params?.search) q.set("search", params.search);
   if (params?.sessionId) q.set("sessionId", params.sessionId);
+  if (params?.periodFrom) q.set("periodFrom", params.periodFrom);
+  if (params?.periodTo) q.set("periodTo", params.periodTo);
   const res = await authedFetch(`/student-management/fees/defaulters/export?${q}`, { method: "GET" });
   if (!res.ok) throw new Error("Export failed");
   return res.blob();
@@ -1415,6 +1950,9 @@ export const exportFeeDefaultersMonthWise = async (
     year?: number;
     search?: string;
     sessionId?: string;
+    /** Billing-month range (YYYY-MM-DD dates). */
+    periodFrom?: string;
+    periodTo?: string;
   },
   format: DefaulterReportFormat = "xlsx"
 ) => {
@@ -1425,12 +1963,200 @@ export const exportFeeDefaultersMonthWise = async (
   if (params?.year) q.set("year", String(params.year));
   if (params?.search) q.set("search", params.search);
   if (params?.sessionId) q.set("sessionId", params.sessionId);
+  if (params?.periodFrom) q.set("periodFrom", params.periodFrom);
+  if (params?.periodTo) q.set("periodTo", params.periodTo);
   const res = await authedFetch(`/student-management/fees/defaulters/export-month-wise?${q}`, { method: "GET" });
   if (!res.ok) throw new Error("Export failed");
   return res.blob();
 };
 
+export type PaidFeeExportParams = {
+  classId?: string;
+  month?: number;
+  year?: number;
+  search?: string;
+  sessionId?: string;
+  feeType?: "admission" | "monthly" | "stationery";
+  dateFrom?: string;
+  dateTo?: string;
+  /** Billing-month range. Same meaning as the fee records date filter. */
+  periodFrom?: string;
+  periodTo?: string;
+};
+
+export const exportPaidFeesCsv = async (params?: PaidFeeExportParams) => {
+  const q = new URLSearchParams();
+  if (params?.classId) q.set("classId", params.classId);
+  if (params?.month) q.set("month", String(params.month));
+  if (params?.year) q.set("year", String(params.year));
+  if (params?.search) q.set("search", params.search);
+  if (params?.sessionId) q.set("sessionId", params.sessionId);
+  if (params?.feeType) q.set("feeType", params.feeType);
+  if (params?.dateFrom) q.set("dateFrom", params.dateFrom);
+  if (params?.dateTo) q.set("dateTo", params.dateTo);
+  if (params?.periodFrom) q.set("periodFrom", params.periodFrom);
+  if (params?.periodTo) q.set("periodTo", params.periodTo);
+  const res = await authedFetch(`/student-management/fees/paid/export?${q}`, { method: "GET" });
+  if (!res.ok) throw new Error("Export failed");
+  return res.blob();
+};
+
+export const exportPaidFeesReport = async (
+  params?: PaidFeeExportParams,
+  format: DefaulterReportFormat = "xlsx",
+  variant: "details" | "summary" = "details"
+) => {
+  const q = new URLSearchParams();
+  q.set("format", format);
+  if (variant === "summary") q.set("variant", "summary");
+  if (params?.classId) q.set("classId", params.classId);
+  if (params?.month) q.set("month", String(params.month));
+  if (params?.year) q.set("year", String(params.year));
+  if (params?.search) q.set("search", params.search);
+  if (params?.sessionId) q.set("sessionId", params.sessionId);
+  if (params?.feeType) q.set("feeType", params.feeType);
+  if (params?.dateFrom) q.set("dateFrom", params.dateFrom);
+  if (params?.dateTo) q.set("dateTo", params.dateTo);
+  if (params?.periodFrom) q.set("periodFrom", params.periodFrom);
+  if (params?.periodTo) q.set("periodTo", params.periodTo);
+  const res = await authedFetch(`/student-management/fees/paid/export-report?${q}`, { method: "GET" });
+  if (!res.ok) throw new Error("Export failed");
+  return res.blob();
+};
+
+export type ClassAccountsExportParams = {
+  classId: string;
+  sectionId: string;
+  sessionId?: string;
+};
+
+export const exportClassAccountsReport = async (
+  params: ClassAccountsExportParams,
+  format: DefaulterReportFormat = "xlsx"
+) => {
+  const q = new URLSearchParams();
+  q.set("format", format);
+  q.set("classId", params.classId);
+  q.set("sectionId", params.sectionId);
+  if (params.sessionId) q.set("sessionId", params.sessionId);
+  const res = await authedFetch(`/student-management/fees/class-accounts/export-report?${q}`, {
+    method: "GET",
+  });
+  if (!res.ok) throw new Error("Export failed");
+  return res.blob();
+};
+
+/** Class-wise Fee Collection Report — one row per class + section for one fee month. */
+export const exportClassCollectionReport = async (
+  params: { month: number; year: number; classId?: string; sessionId?: string },
+  format: DefaulterReportFormat = "xlsx"
+) => {
+  const q = new URLSearchParams();
+  q.set("format", format);
+  q.set("month", String(params.month));
+  q.set("year", String(params.year));
+  if (params.classId) q.set("classId", params.classId);
+  if (params.sessionId) q.set("sessionId", params.sessionId);
+  const res = await authedFetch(`/student-management/fees/class-collection/export-report?${q}`, {
+    method: "GET",
+  });
+  if (!res.ok) throw new Error("Export failed");
+  return res.blob();
+};
+
 // Teacher / staff salary
+export interface AcademySalaryStudentLine {
+  studentId?: string;
+  studentName?: string;
+  rollNumber?: string;
+  registrationNumber?: string;
+  tuition?: number;
+  isFullPackage?: boolean;
+  subjectCount?: number;
+  enrolment?: string;
+  howCounted?: string;
+  weight?: number;
+  contribution?: number;
+  mode?: "equal_split" | "full_share" | string;
+}
+
+export interface AcademySalaryBreakdownLine {
+  subjectId?: string;
+  subjectName?: string;
+  className?: string;
+  sectionName?: string;
+  studentCount?: number;
+  /** Sum of net monthly tuition in this pool (admission excluded). */
+  monthlyTuitionTotal?: number;
+  /** Subject share % of tuition (full-package weight). */
+  tuitionSharePercent?: number;
+  pool?: number;
+  teacherCutPercent?: number;
+  salary?: number;
+  /** Per-student contribution lines for expanded / detail views. */
+  students?: AcademySalaryStudentLine[];
+}
+
+export interface AcademySalaryDetailMeta {
+  liveAmount?: number;
+  storedAmount?: number;
+  amountMatchesLive?: boolean;
+  teacherPercentage?: number;
+  formula?: string;
+}
+
+export interface AcademySalaryAttendanceCounts {
+  totalClasses: number;
+  present: number;
+  late: number;
+  absent: number;
+  leave: number;
+  attendancePercent: number;
+}
+
+export interface AcademySalaryAttendance {
+  period: string;
+  /** Per-class-period marks from the published timetable (absent until the teacher checks in). */
+  classes: {
+    sessionName: string;
+    attendanceType: "class" | "daily";
+    workingDaysCount: number;
+    summary: AcademySalaryAttendanceCounts;
+    byClass: (AcademySalaryAttendanceCounts & {
+      className: string;
+      sectionName: string;
+      subjectName: string;
+    })[];
+    exceptions: { day: string; items: { status: string; label: string; classLabel: string }[] }[];
+  } | null;
+  /** Daily check-in marks (AI camera / manual). */
+  daily: {
+    totalDays: number;
+    present: number;
+    late: number;
+    absent: number;
+    half_day: number;
+    leave: number;
+  } | null;
+}
+
+export interface AcademySalaryClassAllocationLine {
+  subjectId?: string;
+  subjectName: string;
+  className: string;
+  sectionName: string;
+  studentCount: number;
+  periods: number;
+  sharePercent: number;
+  salary: number;
+}
+
+export interface AcademySalaryClassAllocation {
+  /** periods = split by class periods this month; equal = split evenly. */
+  basis: "periods" | "equal" | "none";
+  lines: AcademySalaryClassAllocationLine[];
+}
+
 export interface AcademySalaryRecord {
   _id: string;
   staffId: {
@@ -1439,23 +2165,70 @@ export interface AcademySalaryRecord {
     email?: string;
     phone?: string;
     salary?: number;
+    payType?: "fixed" | "percentage";
+    salaryPercentage?: number;
+    profileImage?: string;
+    aiEmployeeId?: string;
+    createdAt?: string;
+    designation?: string;
+    jobDescription?: string;
+    canLogin?: boolean;
     role?: { name: string };
   } | string;
   month: number;
   year: number;
+  /** Payable after attendance: baseAmount − attendanceDeduction + extraClassPay. */
   amount: number;
+  /** Salary before attendance (missing on older vouchers — then amount is final). */
+  baseAmount?: number;
+  /** Missed classes (teachers) or full leave days (other staff), in PKR. */
+  attendanceDeduction?: number;
+  /** Extra / make-up / cover classes taken × per-class rate. */
+  extraClassPay?: number;
+  attendanceAdjustment?: {
+    basis: "class" | "day";
+    deduction: number;
+    extraPay: number;
+    monthClasses?: number;
+    missedClasses?: number;
+    takenClasses?: number;
+    extraClasses?: number;
+    perClass?: number;
+    fullLeaveDays?: number;
+    daysInMonth?: number;
+    perDay?: number;
+  } | null;
+  payType?: "fixed" | "percentage";
+  salaryPercentage?: number;
+  calculationSource?: "fixed" | "tuition_pool" | "manual";
+  calculationBreakdown?: AcademySalaryBreakdownLine[];
   status: "pending" | "paid" | "cancelled";
   dueDate?: string;
   paidAt?: string;
   voucherNumber?: string;
   paymentMethod?: string;
   notes?: string;
+  /** Advance / loan recovery taken from this voucher. */
+  advanceDeductions?: { advanceId: string; type: "advance" | "loan"; amount: number }[];
+  advanceDeductionTotal?: number;
+  /** true = deduction was set by hand on this voucher. */
+  advanceDeductionManual?: boolean;
+  /** amount − advanceDeductionTotal. Use salaryNetAmount() — older vouchers lack it. */
+  netAmount?: number;
+  detailMeta?: AcademySalaryDetailMeta;
+  /** Detail endpoint only. */
+  attendance?: AcademySalaryAttendance;
+  /** Detail endpoint only — fixed pay divided across the teacher's classes. */
+  classAllocation?: AcademySalaryClassAllocation;
+  createdAt?: string;
 }
 
 export interface AcademySalarySummary {
   recordsCount: number;
   totalPaid: number;
   totalPending: number;
+  /** Advance / loan recovered through paid vouchers. */
+  totalAdvanceDeducted?: number;
   byStatus: { pending: number; paid: number; cancelled: number };
   activeStaff: number;
 }
@@ -1468,6 +2241,7 @@ export const fetchAcademySalaries = async (params?: {
   year?: number;
   roleName?: string;
   staffId?: string;
+  search?: string;
 }) => {
   const q = new URLSearchParams();
   if (params?.page) q.set("page", String(params.page));
@@ -1477,6 +2251,7 @@ export const fetchAcademySalaries = async (params?: {
   if (params?.year) q.set("year", String(params.year));
   if (params?.roleName) q.set("roleName", params.roleName);
   if (params?.staffId) q.set("staffId", params.staffId);
+  if (params?.search) q.set("search", params.search);
   const res = await authedFetch(`/student-management/salaries?${q}`);
   const body = await parseJson<{
     success?: boolean;
@@ -1503,31 +2278,352 @@ export const fetchAcademySalarySummary = (params?: {
   return api<AcademySalarySummary>(`/salaries/summary${qs ? `?${qs}` : ""}`);
 };
 
+export const fetchAcademySalary = (id: string) =>
+  api<AcademySalaryRecord>(`/salaries/${id}`);
+
 export const generateMonthlySalaries = (body: {
   month: number;
   year: number;
-  roleName?: "teacher" | "accountant";
+  roleName?: "teacher" | "accountant" | "non_teaching_staff";
 }) =>
   api<{ created: number; skipped: number }>("/salaries/generate", {
     method: "POST",
     body: JSON.stringify(body),
   });
 
-export const payAcademySalary = (id: string, body?: { paymentMethod?: string; notes?: string }) =>
+/** Recompute pending percentage vouchers from tuition × subject share × teacher %. */
+export const recalculatePercentageSalaries = (body: {
+  month: number;
+  year: number;
+  roleName?: "teacher" | "accountant" | "non_teaching_staff";
+}) =>
+  api<{ updated: number; skipped: number }>("/salaries/recalculate", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+
+export const payAcademySalary = (
+  id: string,
+  body?: { paymentMethod?: string; notes?: string; amount?: number }
+) =>
   api<AcademySalaryRecord>(`/salaries/${id}/pay`, { method: "PATCH", body: JSON.stringify(body || {}) });
 
-// Academy expenses
-export type ExpenseCategory =
-  | "rent"
-  | "utilities"
-  | "supplies"
-  | "maintenance"
-  | "marketing"
-  | "transport"
-  | "staff_other"
-  | "other";
+export const payAcademySalariesBulk = (body: {
+  ids: string[];
+  paymentMethod?: string;
+  notes?: string;
+}) =>
+  api<{
+    paid: number;
+    skipped: number;
+    totalAmount: number;
+    errors: { id: string; reason: string }[];
+  }>("/salaries/pay-bulk", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
 
-export const EXPENSE_CATEGORY_LABELS: Record<ExpenseCategory, string> = {
+export type SalaryReportFormat = "xlsx" | "pdf";
+
+export type StaffAdvanceReportKind = "list" | "repayments";
+
+/** Advances & Loans report — `list` (one row per advance / loan) or `repayments` (history). */
+export const exportStaffAdvanceReport = async (
+  params: {
+    kind: StaffAdvanceReportKind;
+    type?: string;
+    status?: string;
+    search?: string;
+    staffId?: string;
+    ids?: string[];
+  },
+  format: SalaryReportFormat = "xlsx",
+) => {
+  const q = new URLSearchParams();
+  q.set("format", format);
+  q.set("kind", params.kind);
+  if (params.type) q.set("type", params.type);
+  if (params.status) q.set("status", params.status);
+  if (params.search) q.set("search", params.search);
+  if (params.staffId) q.set("staffId", params.staffId);
+  if (params.ids?.length) q.set("ids", params.ids.join(","));
+  const res = await authedFetch(`/student-management/staff-advances/export-report?${q}`, {
+    method: "GET",
+  });
+  if (!res.ok) throw new Error("Export failed");
+  return res.blob();
+};
+
+export const exportAcademySalaryReport = async (
+  params?: {
+    month?: number;
+    year?: number;
+    status?: string;
+    roleName?: string;
+    search?: string;
+    ids?: string[];
+  },
+  format: SalaryReportFormat = "xlsx",
+) => {
+  const q = new URLSearchParams();
+  q.set("format", format);
+  if (params?.month) q.set("month", String(params.month));
+  if (params?.year) q.set("year", String(params.year));
+  if (params?.status) q.set("status", params.status);
+  if (params?.roleName) q.set("roleName", params.roleName);
+  if (params?.search) q.set("search", params.search);
+  if (params?.ids?.length) q.set("ids", params.ids.join(","));
+  const res = await authedFetch(`/student-management/salaries/export-report?${q}`, {
+    method: "GET",
+  });
+  if (!res.ok) throw new Error("Export failed");
+  return res.blob();
+};
+
+/** Printable salary slip PDF for one voucher. */
+/** `summary` = salary sheet + attendance only; `students` = full slip with student-wise lists. */
+export const exportAcademySalarySlip = async (
+  id: string,
+  variant: "students" | "summary" = "students",
+) => {
+  const q = variant === "summary" ? "?variant=summary" : "";
+  const res = await authedFetch(`/student-management/salaries/${id}/slip${q}`, { method: "GET" });
+  if (!res.ok) throw new Error("Could not generate salary slip");
+  return res.blob();
+};
+
+/** Combined PDF of summary salary slips for all vouchers matching filters (no student lists). */
+export const exportAcademySalarySlipsBulk = async (params?: {
+  month?: number;
+  year?: number;
+  status?: string;
+  roleName?: string;
+  search?: string;
+  ids?: string[];
+}) => {
+  const q = new URLSearchParams();
+  if (params?.month) q.set("month", String(params.month));
+  if (params?.year) q.set("year", String(params.year));
+  if (params?.status) q.set("status", params.status);
+  if (params?.roleName) q.set("roleName", params.roleName);
+  if (params?.search) q.set("search", params.search);
+  if (params?.ids?.length) q.set("ids", params.ids.join(","));
+  const qs = q.toString();
+  let res: Response;
+  try {
+    res = await authedFetch(
+      `/student-management/salaries/export-slips${qs ? `?${qs}` : ""}`,
+      { method: "GET" },
+    );
+  } catch {
+    throw new Error(
+      "Cannot reach the server. Make sure the backend is running (port 5000), then try again.",
+    );
+  }
+  if (!res.ok) {
+    let message = `Could not generate salary slips (${res.status})`;
+    try {
+      const ct = res.headers.get("content-type") || "";
+      if (ct.includes("json")) {
+        const body = (await res.json()) as { message?: string };
+        if (body?.message) message = body.message;
+      }
+    } catch {
+      /* keep status message */
+    }
+    throw new Error(message);
+  }
+  return res.blob();
+};
+
+export const updateAcademySalaryAmount = (id: string, amount: number) =>
+  api<AcademySalaryRecord>(`/salaries/${id}/amount`, {
+    method: "PATCH",
+    body: JSON.stringify({ amount }),
+  });
+
+/** Salary before attendance deduction / extra-class pay. */
+export const salaryBaseAmount = (r: Pick<AcademySalaryRecord, "amount" | "baseAmount">) =>
+  r.baseAmount != null ? Number(r.baseAmount) || 0 : Number(r.amount) || 0;
+
+/** One-line explanation of the attendance adjustment, or "" when there is none. */
+export const salaryAttendanceNote = (r: Pick<AcademySalaryRecord, "attendanceAdjustment">) => {
+  const a = r.attendanceAdjustment;
+  if (!a) return "";
+  if (a.basis === "class") {
+    const parts = [`${a.missedClasses ?? 0} of ${a.monthClasses ?? 0} classes missed`];
+    if (a.extraClasses) parts.push(`${a.extraClasses} extra class${a.extraClasses === 1 ? "" : "es"}`);
+    return `${parts.join(" · ")} · Rs ${(a.perClass ?? 0).toLocaleString("en-PK")} per class`;
+  }
+  return a.fullLeaveDays ? `${a.fullLeaveDays} full leave day${a.fullLeaveDays === 1 ? "" : "s"} · Rs ${(a.perDay ?? 0).toLocaleString("en-PK")} per day` : "";
+};
+
+/** Salary actually handed over: amount − advance / loan deduction. */
+export const salaryNetAmount = (r: Pick<AcademySalaryRecord, "amount" | "advanceDeductionTotal">) =>
+  Math.max(0, (Number(r.amount) || 0) - (Number(r.advanceDeductionTotal) || 0));
+
+/** Override one pending voucher's advance / loan deduction. `null` = automatic again. */
+export const setAcademySalaryDeduction = (id: string, amount: number | null) =>
+  api<AcademySalaryRecord>(`/salaries/${id}/deduction`, {
+    method: "PATCH",
+    body: JSON.stringify({ amount }),
+  });
+
+// Staff advances & loans — recovered from salary vouchers when they are paid.
+export type StaffAdvanceType = "advance" | "loan";
+export type StaffAdvanceStatus = "active" | "closed" | "cancelled";
+
+export interface StaffAdvance {
+  _id: string;
+  staffId:
+    | {
+        _id: string;
+        name: string;
+        phone?: string;
+        profileImage?: string;
+        designation?: string;
+        role?: { name: string };
+      }
+    | string;
+  type: StaffAdvanceType;
+  amount: number;
+  givenDate: string;
+  startMonth: number;
+  startYear: number;
+  installmentAmount: number;
+  recoveredAmount: number;
+  remainingAmount: number;
+  status: StaffAdvanceStatus;
+  paymentMethod?: string;
+  notes?: string;
+  repayments: {
+    _id: string;
+    salaryRecordId?: string;
+    month?: number;
+    year?: number;
+    amount: number;
+    paidAt?: string;
+  }[];
+  closedAt?: string;
+  createdBy?: { _id: string; name: string } | string;
+  createdAt?: string;
+}
+
+export interface StaffAdvanceSummary {
+  totalGiven: number;
+  totalRecovered: number;
+  totalOutstanding: number;
+  activeCount: number;
+  closedCount: number;
+  advanceOutstanding: number;
+  loanOutstanding: number;
+}
+
+export const fetchStaffAdvances = async (params?: {
+  page?: number;
+  limit?: number;
+  staffId?: string;
+  type?: StaffAdvanceType | "";
+  status?: StaffAdvanceStatus | "";
+  search?: string;
+}) => {
+  const q = new URLSearchParams();
+  if (params?.page) q.set("page", String(params.page));
+  if (params?.limit) q.set("limit", String(params.limit));
+  if (params?.staffId) q.set("staffId", params.staffId);
+  if (params?.type) q.set("type", params.type);
+  if (params?.status) q.set("status", params.status);
+  if (params?.search) q.set("search", params.search);
+  const res = await authedFetch(`/student-management/staff-advances?${q}`);
+  const body = await parseJson<{
+    success?: boolean;
+    data?: StaffAdvance[];
+    pagination?: Pagination;
+    message?: string;
+  }>(res);
+  if (!res.ok) throw new Error(body.message || "Failed to load advances and loans");
+  return { records: body.data || [], pagination: body.pagination };
+};
+
+export const fetchStaffAdvanceSummary = (params?: { staffId?: string; type?: StaffAdvanceType | "" }) => {
+  const q = new URLSearchParams();
+  if (params?.staffId) q.set("staffId", params.staffId);
+  if (params?.type) q.set("type", params.type);
+  const qs = q.toString();
+  return api<StaffAdvanceSummary>(`/staff-advances/summary${qs ? `?${qs}` : ""}`);
+};
+
+export interface StaffAdvanceDetail extends Omit<StaffAdvance, "repayments"> {
+  repayments: {
+    _id: string;
+    salaryRecordId?: { _id: string; voucherNumber?: string; month: number; year: number } | string | null;
+    month?: number;
+    year?: number;
+    amount: number;
+    paidAt?: string;
+  }[];
+  recordedBy?: { _id: string; name: string } | string;
+  updatedAt?: string;
+  /** Deductions planned on pending salary vouchers (taken when they are paid). */
+  upcomingDeductions: {
+    salaryRecordId: string;
+    voucherNumber?: string;
+    month: number;
+    year: number;
+    amount: number;
+  }[];
+}
+
+export const fetchStaffAdvance = (id: string) => api<StaffAdvanceDetail>(`/staff-advances/${id}`);
+
+export const createStaffAdvance = (body: {
+  staffId: string;
+  type: StaffAdvanceType;
+  amount: number;
+  installmentAmount?: number;
+  givenDate?: string;
+  startMonth?: number;
+  startYear?: number;
+  paymentMethod?: string;
+  notes?: string;
+}) =>
+  api<StaffAdvance>("/staff-advances", { method: "POST", body: JSON.stringify(body) });
+
+export const updateStaffAdvance = (
+  id: string,
+  body: Partial<{
+    amount: number;
+    installmentAmount: number;
+    givenDate: string;
+    startMonth: number;
+    startYear: number;
+    paymentMethod: string;
+    notes: string;
+  }>,
+) => api<StaffAdvance>(`/staff-advances/${id}`, { method: "PATCH", body: JSON.stringify(body) });
+
+export const repayStaffAdvance = (id: string, body: { amount: number; paidAt?: string; notes?: string }) =>
+  api<StaffAdvance>(`/staff-advances/${id}/repay`, { method: "POST", body: JSON.stringify(body) });
+
+export const cancelStaffAdvance = (id: string) =>
+  api<StaffAdvance>(`/staff-advances/${id}/cancel`, { method: "POST" });
+
+// Academy expenses — category keys come from Academic Setup → Expense Categories.
+export type ExpenseCategory = string;
+
+export interface ExpenseCategoryConfig {
+  _id: string;
+  key: string;
+  name: string;
+  description?: string;
+  isActive: boolean;
+  sortOrder: number;
+  usageCount?: number;
+  createdAt?: string;
+}
+
+/** Fallback labels for the original built-in keys, used until the catalog loads. */
+export const EXPENSE_CATEGORY_LABELS: Record<string, string> = {
   rent: "Rent",
   utilities: "Utilities",
   supplies: "Supplies",
@@ -1542,6 +2638,8 @@ export interface AcademyExpense {
   _id: string;
   title: string;
   category: ExpenseCategory;
+  /** Custom label when category is `other`. */
+  categoryOther?: string;
   amount: number;
   expenseDate: string;
   vendor?: string;
@@ -1550,6 +2648,90 @@ export interface AcademyExpense {
   referenceNumber?: string;
   status: "paid" | "planned";
 }
+
+/** Display label for an expense category (configured name, or the free-text Other label). */
+export function expenseCategoryLabel(
+  row: Pick<AcademyExpense, "category" | "categoryOther">,
+  categories?: Pick<ExpenseCategoryConfig, "key" | "name">[],
+): string {
+  if (row.category === "other" && row.categoryOther?.trim()) return row.categoryOther.trim();
+  const configured = categories?.find((c) => c.key === row.category)?.name;
+  if (configured) return configured;
+  return EXPENSE_CATEGORY_LABELS[row.category] || row.category;
+}
+
+export const fetchExpenseCategories = () => api<ExpenseCategoryConfig[]>("/expense-categories");
+
+export const createExpenseCategory = (body: {
+  name: string;
+  description?: string;
+  isActive?: boolean;
+}) =>
+  api<ExpenseCategoryConfig>("/expense-categories", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+
+export const seedExpenseCategories = () =>
+  api<{ created: number; skipped: number; total: number }>("/expense-categories/seed", {
+    method: "POST",
+  });
+
+export const updateExpenseCategory = (
+  id: string,
+  body: { name?: string; description?: string; isActive?: boolean },
+) =>
+  api<ExpenseCategoryConfig>(`/expense-categories/${id}`, {
+    method: "PATCH",
+    body: JSON.stringify(body),
+  });
+
+export const deleteExpenseCategory = (id: string) =>
+  api<{ deleted: boolean }>(`/expense-categories/${id}`, { method: "DELETE" });
+
+/** Fee concession / discount types from Academic Setup → Concession Categories. */
+export interface ConcessionCategoryConfig {
+  _id: string;
+  key: string;
+  name: string;
+  description?: string;
+  /** Default concession as a % of the fee (0–100). */
+  discountPercent?: number;
+  isActive: boolean;
+  sortOrder: number;
+  usageCount?: number;
+  createdAt?: string;
+}
+
+export const fetchConcessionCategories = () =>
+  api<ConcessionCategoryConfig[]>("/concession-categories");
+
+export const createConcessionCategory = (body: {
+  name: string;
+  description?: string;
+  isActive?: boolean;
+}) =>
+  api<ConcessionCategoryConfig>("/concession-categories", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+
+export const seedConcessionCategories = () =>
+  api<{ created: number; skipped: number; total: number }>("/concession-categories/seed", {
+    method: "POST",
+  });
+
+export const updateConcessionCategory = (
+  id: string,
+  body: { name?: string; description?: string; isActive?: boolean },
+) =>
+  api<ConcessionCategoryConfig>(`/concession-categories/${id}`, {
+    method: "PATCH",
+    body: JSON.stringify(body),
+  });
+
+export const deleteConcessionCategory = (id: string) =>
+  api<{ deleted: boolean }>(`/concession-categories/${id}`, { method: "DELETE" });
 
 export interface AcademyExpenseSummary {
   recordsCount: number;
@@ -1566,6 +2748,8 @@ export const fetchAcademyExpenses = async (params?: {
   status?: string;
   month?: number;
   year?: number;
+  from?: string;
+  to?: string;
   search?: string;
 }) => {
   const q = new URLSearchParams();
@@ -1575,6 +2759,8 @@ export const fetchAcademyExpenses = async (params?: {
   if (params?.status) q.set("status", params.status);
   if (params?.month) q.set("month", String(params.month));
   if (params?.year) q.set("year", String(params.year));
+  if (params?.from) q.set("from", params.from);
+  if (params?.to) q.set("to", params.to);
   if (params?.search) q.set("search", params.search);
   const res = await authedFetch(`/student-management/expenses?${q}`);
   const body = await parseJson<{
@@ -1590,11 +2776,15 @@ export const fetchAcademyExpenses = async (params?: {
 export const fetchAcademyExpenseSummary = (params?: {
   month?: number;
   year?: number;
+  from?: string;
+  to?: string;
   category?: string;
 }) => {
   const q = new URLSearchParams();
   if (params?.month) q.set("month", String(params.month));
   if (params?.year) q.set("year", String(params.year));
+  if (params?.from) q.set("from", params.from);
+  if (params?.to) q.set("to", params.to);
   if (params?.category) q.set("category", params.category);
   const qs = q.toString();
   return api<AcademyExpenseSummary>(`/expenses/summary${qs ? `?${qs}` : ""}`);
@@ -1603,6 +2793,7 @@ export const fetchAcademyExpenseSummary = (params?: {
 export const createAcademyExpense = (body: {
   title: string;
   category: ExpenseCategory;
+  categoryOther?: string;
   amount: number;
   expenseDate: string;
   vendor?: string;
@@ -1619,17 +2810,65 @@ export const updateAcademyExpense = (id: string, body: Partial<AcademyExpense>) 
 export const deleteAcademyExpense = (id: string) =>
   api<{ deleted: boolean }>(`/expenses/${id}`, { method: "DELETE" });
 
+export type ExpenseReportFormat = "xlsx" | "pdf";
+/** list = line-by-line expense report; summary = date × category sheet. */
+export type ExpenseReportKind = "list" | "summary";
+
+export const exportAcademyExpenseReport = async (
+  params?: {
+    month?: number;
+    year?: number;
+    from?: string;
+    to?: string;
+    category?: string;
+    status?: string;
+    search?: string;
+  },
+  format: ExpenseReportFormat = "xlsx",
+  reportKind: ExpenseReportKind = "list",
+) => {
+  const q = new URLSearchParams();
+  q.set("format", format);
+  if (reportKind === "summary") q.set("reportKind", "summary");
+  if (params?.month) q.set("month", String(params.month));
+  if (params?.year) q.set("year", String(params.year));
+  if (params?.from) q.set("from", params.from);
+  if (params?.to) q.set("to", params.to);
+  if (params?.category) q.set("category", params.category);
+  if (params?.status) q.set("status", params.status);
+  if (params?.search) q.set("search", params.search);
+  const res = await authedFetch(`/student-management/expenses/export-report?${q}`, {
+    method: "GET",
+  });
+  if (!res.ok) throw new Error("Export failed");
+  return res.blob();
+};
+
 // Academy attendance
 export interface AcademyAttendanceDay {
   date: string;
   students: AcademyStudent[];
   records: AcademyAttendanceRecord[];
+  holiday?: boolean;
+  holidayName?: string;
+  holidayStudentIds?: string[];
+  /** Every student's session has this weekday off (Configuration → Session → Working days). */
+  offDay?: boolean;
+  /** Students whose session has this weekday off — they can't be marked and aren't absent. */
+  offDayStudentIds?: string[];
+  /** e.g. "Saturday" */
+  offDayName?: string;
+  /** e.g. "Mon–Fri" */
+  workingDaysText?: string;
+  /** "HH:MM" — end-of-day auto-absent cut-off (school time). */
+  autoAbsentTime?: string;
   summary: {
     present: number;
     absent: number;
     leave: number;
     late: number;
-    unmarked: number;
+    /** Always 0 — unmarked students count as absent. */
+    unmarked?: number;
   };
 }
 
@@ -1665,27 +2904,115 @@ export const markAcademyAttendance = (body: {
     body: JSON.stringify(body),
   });
 
-export const fetchAcademyAttendanceSummary = (params: { month: number; year: number }) => {
+export const confirmAcademyAbsentNotify = (body: {
+  date: string;
+  classId?: string;
+  sectionId?: string;
+  sessionId?: string;
+}) =>
+  api<{
+    date: string;
+    pending: number;
+    notified: number;
+    parentAlerts: number;
+  }>("/attendance/confirm-absent-notify", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+
+export const fetchAcademyAttendanceSummary = (params: {
+  month: number;
+  year: number;
+  studentId?: string;
+}) => {
   const q = new URLSearchParams({
     month: String(params.month),
     year: String(params.year),
   });
+  if (params.studentId) q.set("studentId", params.studentId);
   return api<AcademyAttendanceMonthSummary>(`/attendance/summary?${q}`);
+};
+
+export interface StudentMonthAttendance {
+  month: number;
+  year: number;
+  daysInMonth: number;
+  summary: AcademyAttendanceMonthSummary & { attendanceRate: number | null };
+  records: AcademyAttendanceRecord[];
+}
+
+export const fetchStudentMonthAttendance = (params: {
+  studentId: string;
+  month: number;
+  year: number;
+}) => {
+  const q = new URLSearchParams({
+    month: String(params.month),
+    year: String(params.year),
+  });
+  return api<StudentMonthAttendance>(`/attendance/student/${params.studentId}?${q}`);
 };
 
 export type AttendanceExportFormat = "xlsx" | "pdf";
 
+export type AttendanceExportReportKind = "attendance" | "absent";
+
+export interface AcademyAbsentDayGroup {
+  date: string;
+  count: number;
+  students: AcademyStudent[];
+}
+
+export interface AcademyAbsentList {
+  dateFrom: string;
+  dateTo: string;
+  days: AcademyAbsentDayGroup[];
+  totalAbsent: number;
+  summary: { absent: number; days: number };
+}
+
+export const fetchAcademyAbsentList = (params: {
+  date?: string;
+  dateFrom?: string;
+  dateTo?: string;
+  classId?: string;
+  sectionId?: string;
+  sessionId?: string;
+  studentId?: string;
+}) => {
+  const dateFrom = params.dateFrom || params.date;
+  const dateTo = params.dateTo || params.dateFrom || params.date;
+  if (!dateFrom || !dateTo) throw new Error("dateFrom and dateTo are required");
+  const q = new URLSearchParams({ dateFrom, dateTo });
+  if (dateFrom === dateTo) q.set("date", dateFrom);
+  if (params.classId) q.set("classId", params.classId);
+  if (params.sectionId) q.set("sectionId", params.sectionId);
+  if (params.sessionId) q.set("sessionId", params.sessionId);
+  if (params.studentId) q.set("studentId", params.studentId);
+  return api<AcademyAbsentList>(`/attendance/absent?${q}`);
+};
+
 export const exportAcademyAttendance = async (
   params: {
-    date: string;
+    /** Single day (legacy). Prefer dateFrom + dateTo for custom ranges. */
+    date?: string;
+    dateFrom?: string;
+    dateTo?: string;
     classId?: string;
     sectionId?: string;
     sessionId?: string;
     studentId?: string;
+    reportKind?: AttendanceExportReportKind;
   },
   format: AttendanceExportFormat = "xlsx",
 ) => {
-  const q = new URLSearchParams({ date: params.date, format });
+  const dateFrom = params.dateFrom || params.date;
+  const dateTo = params.dateTo || params.dateFrom || params.date;
+  if (!dateFrom || !dateTo) throw new Error("dateFrom and dateTo are required");
+  const q = new URLSearchParams({ dateFrom, dateTo, format });
+  // Keep `date` for older backends when range is a single day
+  if (dateFrom === dateTo) q.set("date", dateFrom);
+  if (params.reportKind) q.set("reportKind", params.reportKind);
   if (params.classId) q.set("classId", params.classId);
   if (params.sectionId) q.set("sectionId", params.sectionId);
   if (params.sessionId) q.set("sessionId", params.sessionId);
@@ -1764,8 +3091,10 @@ export interface ClassTestEntryRow {
     fatherName?: string;
     rollNumber?: string;
     phone?: string;
+    contactPhoneRes?: string;
     guardianName?: string;
     sectionName?: string;
+    disciplineName?: string;
   };
   assessment: AcademyAssessmentRecord | null;
 }
@@ -1774,8 +3103,11 @@ export type ClassTestRecurrence = "once" | "daily" | "weekly" | "monthly";
 
 export interface AcademyClassTest {
   _id: string;
+  /** Marks-entry progress (list endpoint only). */
+  marksProgress?: { expected: number; entered: number; absent: number; left: number } | null;
   classId: string | AcademyClass;
   sectionId?: string | AcademySection;
+  disciplineId?: string | AcademyDiscipline;
   subjectId: string | AcademySubject;
   title: string;
   seriesLabel?: string;
@@ -1846,16 +3178,120 @@ export function createClassTest(body: {
   });
 }
 
-/** Format date + optional HH:mm for list/detail. */
+/** Format date + optional clock time for list/detail. */
 export function formatClassTestSchedule(test: Pick<AcademyClassTest, "examDate" | "testTime">) {
   const d = new Date(test.examDate);
   const date = d.toLocaleDateString();
-  const time = test.testTime?.trim();
+  const time = formatWallClock(test.testTime);
   return time ? `${date} at ${time}` : date;
 }
 
 export function fetchClassTestEntry(testId: string) {
   return api<ClassTestMarksEntry>(`/class-tests/${testId}/entry`);
+}
+
+export async function fetchAwardListPdf(testId: string) {
+  const res = await authedFetch(`/student-management/class-tests/${testId}/award-list.pdf`);
+  if (!res.ok) {
+    const body = await parseJson<{ message?: string }>(res);
+    throw new Error(body.message || "Failed to load award list");
+  }
+  return res.blob();
+}
+
+/** Opens award list PDF in a new tab for preview (user can print from the browser). */
+export async function previewAwardListPdf(testId: string) {
+  const preview = window.open("about:blank", "_blank");
+  try {
+    const blob = await fetchAwardListPdf(testId);
+    const url = URL.createObjectURL(blob);
+    if (preview && !preview.closed) {
+      preview.location.replace(url);
+      preview.focus();
+    } else {
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `award-list-${testId}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    }
+    window.setTimeout(() => URL.revokeObjectURL(url), 120_000);
+  } catch (err) {
+    preview?.close();
+    throw err;
+  }
+}
+
+export type ClassTestMarksReportView = "test" | "subject" | "student";
+
+export async function fetchClassTestMarksReportPdf(
+  testId: string,
+  opts?: {
+    view?: ClassTestMarksReportView;
+    studentId?: string;
+    studentIds?: string[];
+  }
+) {
+  const params = new URLSearchParams();
+  params.set("view", opts?.view || "test");
+  if (opts?.studentId) params.set("studentId", opts.studentId);
+  if (opts?.studentIds?.length) params.set("studentIds", opts.studentIds.join(","));
+  const res = await authedFetch(
+    `/student-management/class-tests/${testId}/marks-report.pdf?${params.toString()}`
+  );
+  if (!res.ok) {
+    const body = await parseJson<{ message?: string }>(res);
+    throw new Error(body.message || "Failed to load marks report");
+  }
+  return res.blob();
+}
+
+/** Opens filled class-test marks report PDF (test / subject / student wise). */
+export async function previewClassTestMarksReportPdf(
+  testId: string,
+  opts?: {
+    view?: ClassTestMarksReportView;
+    studentId?: string;
+    studentIds?: string[];
+  }
+) {
+  const preview = window.open("about:blank", "_blank");
+  try {
+    const blob = await fetchClassTestMarksReportPdf(testId, opts);
+    const url = URL.createObjectURL(blob);
+    const view = opts?.view || "test";
+    if (preview && !preview.closed) {
+      preview.location.replace(url);
+      preview.focus();
+    } else {
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `marks-report-${view}-${testId}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    }
+    window.setTimeout(() => URL.revokeObjectURL(url), 120_000);
+  } catch (err) {
+    preview?.close();
+    throw err;
+  }
+}
+
+/** Opens class-test marks report and triggers the browser print dialog. */
+export async function printClassTestMarksReportPdf(
+  testId: string,
+  opts?: {
+    view?: ClassTestMarksReportView;
+    studentId?: string;
+    studentIds?: string[];
+  }
+) {
+  return openPdfForPrint(
+    () => fetchClassTestMarksReportPdf(testId, opts),
+    `marks-report-${opts?.view || "test"}-${testId}.pdf`
+  );
 }
 
 export function saveClassTestMarks(
@@ -1864,6 +3300,7 @@ export function saveClassTestMarks(
     studentId: string;
     assessmentId?: string;
     obtainedMarks: number | string;
+    isAbsent?: boolean;
     remarks?: string;
     testPaperImage?: string;
   }[]

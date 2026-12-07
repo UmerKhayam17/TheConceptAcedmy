@@ -1,4 +1,4 @@
-import { formatCnicInput, formatLandlineInput, formatMobileInput } from "@/lib/pkFieldFormat";
+import { formatCnicInput, formatMobileInput } from "@/lib/pkFieldFormat";
 import type { AcademicRecord, AcademyStudent } from "@/lib/studentManagementApi";
 import { resolveClassId, resolveSubjectIds } from "./studentDisplayUtils";
 
@@ -19,6 +19,76 @@ export const emptyAcademicRow = (): AcademicRow => ({
   percentage: "",
   year: "",
 });
+
+export type FeeReliefType = "" | "concession" | "exemption";
+
+/**
+ * FeeReliefType plus "legacy": a monthly discount saved before relief types existed
+ * (no category, no reason). Its PKR amount is kept as is and it is never sent back as a type.
+ */
+export type FeeReliefKind = FeeReliefType | "legacy";
+
+/** Discount as a rounded % of the monthly fee (display only, never saved). */
+export function indicativePercent(amount: number, monthlyFee: number): number {
+  const fee = Number(monthlyFee) || 0;
+  if (!fee || !(amount > 0)) return 0;
+  return Math.round((amount / fee) * 100);
+}
+
+/** Suggested exemption reasons (registration form + Student Fee modal); custom text is also allowed. */
+export const EXEMPTION_REMARKS = [
+  "Full Fee Waiver",
+  "Financial Hardship",
+  "Orphan",
+  "Staff Child",
+  "Sibling",
+  "Merit / Position Holder",
+  "Management Approval",
+  "Principal Approval",
+];
+
+/** Active relief; a monthly discount with no type and no category is a legacy discount. */
+export function studentFeeRelief(student: AcademyStudent): FeeReliefKind {
+  if (student.feeReliefType) return student.feeReliefType;
+  if (student.concessionCategory) return "concession";
+  if (Number(student.monthlyFeeDiscount) > 0) return "legacy";
+  return "";
+}
+
+/**
+ * Readable tuition relief for display, e.g. "Concession: Sibling (20%)" / "Exemption: Orphan".
+ * `categoryNames` maps concession keys to names; falls back to the key.
+ */
+export function feeReliefSummary(
+  student: AcademyStudent,
+  categoryNames: Record<string, string> = {},
+): { type: FeeReliefKind; typeLabel: string; detail: string; amount: number } {
+  const type = studentFeeRelief(student);
+  const monthly = Number(student.monthlyFee) || 0;
+  const disc = Number(student.monthlyFeeDiscount) || 0;
+  const amount = type ? (monthly ? Math.min(disc, monthly) : disc) : 0;
+  let detail = "";
+  if (type === "concession") {
+    const key = student.concessionCategory || "";
+    const name = key ? categoryNames[key] || key : "";
+    const pct = Number(student.concessionPercent) || 0;
+    detail = name ? `${name}${pct ? ` (${pct}%)` : ""}` : pct ? `${pct}%` : "No category (old discount)";
+  } else if (type === "exemption") {
+    detail = student.exemptionRemarks || "";
+  } else if (type === "legacy") {
+    const pct = indicativePercent(amount, monthly);
+    detail = pct ? `\u2248${pct}% of current fee (indicative)` : "";
+  }
+  const typeLabel =
+    type === "concession"
+      ? "Concession"
+      : type === "exemption"
+        ? "Exemption"
+        : type === "legacy"
+          ? "Legacy discount"
+          : "";
+  return { type, typeLabel, detail, amount };
+}
 
 export const defaultRegisterForm = () => ({
   studentName: "",
@@ -48,6 +118,20 @@ export const defaultRegisterForm = () => ({
   discountAmount: "",
   monthlyFeeDiscount: "",
   admissionFeeDiscount: "",
+  /** What parent pays for monthly tuition (discount = list − this). */
+  monthlyPayable: "",
+  /** What parent pays for admission (discount = list − this). */
+  admissionPayable: "",
+  /** Tuition relief: a concession (category %) OR an exemption (amount + reason) — never both. */
+  feeReliefType: "" as FeeReliefKind,
+  /** PKR / month off tuition for the chosen relief (becomes monthlyFeeDiscount). */
+  reliefAmount: "0",
+  concessionCategory: "",
+  concessionPercent: "0",
+  exemptionRemarks: "",
+  /** True once staff touch the relief fields — only then are they sent (keeps old discounts as-is). */
+  reliefDirty: false,
+  defaultChargeIds: [] as string[],
   status: "active" as "active" | "inactive" | "suspended" | "pending_fee",
 });
 
@@ -78,7 +162,7 @@ export function mapStudentToForm(student: AcademyStudent) {
     parentPassword: "Concept@1234",
     studentEmail: student.studentEmail || "",
     postalAddress: student.postalAddress || student.address || "",
-    contactPhoneRes: formatLandlineInput(student.contactPhoneRes || ""),
+    contactPhoneRes: formatMobileInput(student.contactPhoneRes || ""),
     mobileNo: formatMobileInput(student.phone || ""),
     permanentAddress: student.permanentAddress || "",
     currentSchoolCollege: student.currentSchoolCollege || "",
@@ -95,6 +179,21 @@ export function mapStudentToForm(student: AcademyStudent) {
     discountAmount: String(student.discountAmount ?? 0),
     monthlyFeeDiscount: String(student.monthlyFeeDiscount ?? 0),
     admissionFeeDiscount: String(student.admissionFeeDiscount ?? 0),
+    monthlyPayable: String(
+      Math.max(0, (Number(student.monthlyFee) || 0) - (Number(student.monthlyFeeDiscount) || 0)),
+    ),
+    admissionPayable: String(
+      Math.max(0, (Number(student.admissionFee) || 0) - (Number(student.admissionFeeDiscount) || 0)),
+    ),
+    feeReliefType: studentFeeRelief(student),
+    reliefAmount: String(studentFeeRelief(student) ? student.monthlyFeeDiscount ?? 0 : 0),
+    concessionCategory: student.concessionCategory || "",
+    concessionPercent: String(student.concessionPercent ?? 0),
+    exemptionRemarks: student.exemptionRemarks || "",
+    reliefDirty: false,
+    defaultChargeIds: (student.defaultChargeIds || []).map((id) =>
+      typeof id === "object" && id && "_id" in id ? String((id as { _id: string })._id) : String(id),
+    ),
     status: (student.status as "active" | "inactive" | "suspended" | "pending_fee") || "active",
   };
 }
@@ -127,6 +226,16 @@ export function buildStudentPayload(form: ReturnType<typeof defaultRegisterForm>
     isFullPackage: form.isFullPackage,
     monthlyFeeDiscount: Number(form.monthlyFeeDiscount) || 0,
     admissionFeeDiscount: Number(form.admissionFeeDiscount) || 0,
+    // A legacy discount is never sent as a relief type — only its amount (monthlyFeeDiscount).
+    ...(form.reliefDirty && form.feeReliefType !== "legacy"
+      ? {
+          feeReliefType: form.feeReliefType,
+          concessionCategory: form.feeReliefType === "concession" ? form.concessionCategory : "",
+          concessionPercent: form.feeReliefType === "concession" ? Number(form.concessionPercent) || 0 : 0,
+          exemptionRemarks: form.feeReliefType === "exemption" ? form.exemptionRemarks.trim() : "",
+        }
+      : {}),
+    defaultChargeIds: form.defaultChargeIds,
     status: form.status,
   };
 }

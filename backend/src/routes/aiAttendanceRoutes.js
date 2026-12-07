@@ -87,6 +87,51 @@ router.get(
   ctrl.listStaffAttendance
 );
 router.get(
+  '/staff-attendance/teachers',
+  requireAnyPermission('view_attendance', 'mark_attendance', 'manage_users'),
+  ctrl.listStaffTeachers
+);
+router.get(
+  '/staff-attendance/month',
+  requireAnyPermission('view_attendance', 'mark_attendance', 'manage_users'),
+  ctrl.listStaffAttendanceMonth
+);
+router.get(
+  '/staff-attendance/periods',
+  requireAnyPermission('view_attendance', 'mark_attendance', 'manage_users'),
+  ctrl.listStaffPeriodAttendance
+);
+router.get(
+  '/staff-attendance/periods/month',
+  requireAnyPermission('view_attendance', 'mark_attendance', 'manage_users'),
+  ctrl.listStaffPeriodMonth
+);
+router.post(
+  '/staff-attendance/periods',
+  requireAnyPermission('mark_attendance', 'manage_users'),
+  ctrl.saveStaffPeriodAttendance
+);
+router.get(
+  '/staff-attendance/extra-classes/periods',
+  requireAnyPermission('mark_attendance', 'manage_users'),
+  ctrl.extraClassPeriodOptions
+);
+router.post(
+  '/staff-attendance/extra-classes',
+  requireAnyPermission('mark_attendance', 'manage_users'),
+  ctrl.createStaffExtraClass
+);
+router.delete(
+  '/staff-attendance/extra-classes/:id',
+  requireAnyPermission('mark_attendance', 'manage_users'),
+  ctrl.deleteStaffExtraClass
+);
+router.get(
+  '/staff-attendance/export',
+  requireAnyPermission('view_attendance', 'mark_attendance', 'manage_users'),
+  ctrl.exportStaffAttendance
+);
+router.get(
   '/staff-attendance/history',
   requireAnyPermission('view_attendance', 'mark_attendance', 'manage_users'),
   ctrl.staffAttendanceHistory

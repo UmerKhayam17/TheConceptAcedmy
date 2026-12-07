@@ -20,13 +20,15 @@ function refreshSecret() {
 
 function signAccessToken(payload) {
   return jwt.sign(payload, accessSecret(), {
-    expiresIn: process.env.JWT_ACCESS_EXPIRES || '12h',
+    expiresIn: process.env.JWT_ACCESS_EXPIRES || '15m',
   });
 }
 
 function signRefreshToken(payload) {
   return jwt.sign(payload, refreshSecret(), {
     expiresIn: process.env.JWT_REFRESH_EXPIRES || '30d',
+    // Unique per token so two refresh tokens issued in the same second never collide.
+    jwtid: crypto.randomUUID(),
   });
 }
 

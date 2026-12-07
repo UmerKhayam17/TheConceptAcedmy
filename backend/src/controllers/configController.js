@@ -7,8 +7,11 @@ const {
   syncSessionFlags,
   resolveSessionStatus,
   healSessionFlags,
+  activateExclusively,
 } = require('../services/session/sessionGuard');
 const Session = require('../models/Session');
+const { applyWorkingDaysChange } = require('../utils/workingDays');
+const { todayYmd } = require('../utils/schoolDay');
 const AcademyClass = require('../models/academy/AcademyClass');
 const AcademySection = require('../models/academy/AcademySection');
 const AcademySubject = require('../models/academy/AcademySubject');
@@ -94,14 +97,7 @@ const createSession = catchAsync(async (req, res) => {
     existingCount === 0 ||
     (body.isActive !== false && body.status !== 'completed' && body.status !== 'archived');
 
-  if (shouldActivate && existingCount > 0) {
-    await Session.updateMany(
-      {},
-      { $set: { isActive: false, status: 'completed', isClosed: true } }
-    );
-  }
-
-  const session = await Session.create({
+  const session = new Session({
     name,
     startDate: body.startDate,
     endDate: body.endDate,
@@ -111,11 +107,13 @@ const createSession = catchAsync(async (req, res) => {
     createdBy: req.user._id,
   });
   if (shouldActivate) {
-    syncSessionFlags(session, 'active');
+    // Closes the previous active session only once the new one is known to be valid.
+    await activateExclusively(session);
   } else {
-    syncSessionFlags(session, body.status || 'completed');
+    // Not activating → never 'active' (that would make a second active session).
+    syncSessionFlags(session, body.status === 'archived' ? 'archived' : 'completed');
+    await session.save();
   }
-  await session.save();
 
   await logAudit({
     sessionId: session._id,
@@ -123,6 +121,12 @@ const createSession = catchAsync(async (req, res) => {
     userId: req.user._id,
     details: { name: session.name },
   });
+  try {
+    const { ensureSessionHolidays } = require('../services/holidayService');
+    await ensureSessionHolidays(session, req.user._id);
+  } catch (err) {
+    console.error('[holidays] Could not seed session holidays:', err?.message || err);
+  }
   res.status(201).json({ success: true, data: session });
 });
 
@@ -134,25 +138,55 @@ const patchSession = catchAsync(async (req, res) => {
   }
 
   const updates = { ...req.body };
+  // History is only written by the working-days change below, never directly.
+  delete updates.workingDaysHistory;
   if (updates.status === 'archived' || updates.status === 'completed') {
     throw new ApiError(400, 'Use session lifecycle endpoints to complete or archive a session');
   }
-  if (updates.isActive || updates.status === 'active') {
+  const wantsActive = updates.isActive === true || updates.status === 'active';
+  // Lifecycle flags are only changed through activateExclusively, never written directly.
+  delete updates.isActive;
+  delete updates.status;
+  delete updates.isClosed;
+  delete updates.completedAt;
+  delete updates.archivedAt;
+
+  if (updates.workingDays !== undefined) {
+    const VALID_DAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
+    const days = Array.isArray(updates.workingDays)
+      ? [...new Set(updates.workingDays.map((d) => String(d).toLowerCase()))]
+      : [];
+    if (!days.length || days.some((d) => !VALID_DAYS.includes(d))) {
+      throw new ApiError(400, 'Pick at least one valid working day');
+    }
+    // Keep Monday→Sunday order so every screen lists days the same way.
+    const nextDays = VALID_DAYS.filter((d) => days.includes(d));
+    if (nextDays.join(',') !== (session.workingDays || []).join(',')) {
+      // Record the change with the date it applies from, so earlier days keep the old rule.
+      const effectiveFrom = String(updates.workingDaysEffectiveFrom || todayYmd(session.timezone)).slice(0, 10);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(effectiveFrom)) {
+        throw new ApiError(400, 'Pick a valid date for when the new working days apply');
+      }
+      Object.assign(updates, applyWorkingDaysChange(session.toObject(), nextDays, effectiveFrom));
+    } else {
+      updates.workingDays = nextDays;
+    }
+  }
+  delete updates.workingDaysEffectiveFrom;
+
+  if (wantsActive) {
     const currentStatus = resolveSessionStatus(session);
     if (currentStatus === 'completed' || currentStatus === 'archived') {
       throw new ApiError(400, 'Completed sessions cannot be reactivated. Create a new session instead.');
     }
-    await Session.updateMany(
-      { _id: { $ne: req.params.id } },
-      { $set: { isActive: false, status: 'completed', isClosed: true } }
-    );
-    updates.isActive = true;
-    updates.status = 'active';
-    updates.isClosed = false;
   }
 
   const updated = await Session.findByIdAndUpdate(req.params.id, updates, { new: true, runValidators: true });
-  if (updated) await healSessionFlags(updated);
+  if (updated && wantsActive) {
+    await activateExclusively(updated);
+  } else if (updated) {
+    await healSessionFlags(updated);
+  }
   const data = await Session.findById(req.params.id);
   res.json({ success: true, data });
 });
@@ -160,12 +194,15 @@ const patchSession = catchAsync(async (req, res) => {
 const listClasses = catchAsync(async (req, res) => {
   const { sessionId } = req.query;
   const q = sessionId ? { sessionId } : {};
-  const classes = await AcademyClass.find(q).sort({ className: 1 });
+  const { sortClassesByLevel, sortSectionsByName } = require('../utils/classLevelSort');
+  const classesRaw = await AcademyClass.find(q);
+  const classes = sortClassesByLevel(classesRaw);
   const classIds = classes.map((c) => c._id);
-  const [sections, subjects] = await Promise.all([
-    AcademySection.find({ classId: { $in: classIds } }).sort({ sectionName: 1 }),
+  const [sectionsRaw, subjects] = await Promise.all([
+    AcademySection.find({ classId: { $in: classIds } }),
     AcademySubject.find({ classId: { $in: classIds }, status: 'active' }).sort({ subjectName: 1 }),
   ]);
+  const sections = sortSectionsByName(sectionsRaw);
 
   const sectionsByClass = new Map();
   const subjectsByClass = new Map();

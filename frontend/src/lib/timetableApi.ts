@@ -11,15 +11,34 @@ async function api<T>(path: string, init?: RequestInit): Promise<T> {
     details?: unknown;
   }>(res);
   if (!res.ok) {
-    const details = Array.isArray(body.details)
-      ? (body.details as { message?: string; code?: string; day?: string; className?: string; sectionName?: string }[])
-      : null;
-    // Prefer the server summary message (already includes class · section); fall back to detail lines
+    const details = Array.isArray(body.details) ? body.details : null;
+    // Joi returns string[]; conflict checks return { message, code, ... }[]
     const detailMsg = details
-      ?.map((d) => d.message || d.code)
+      ?.map((d) => {
+        if (typeof d === "string") return d;
+        if (d && typeof d === "object") {
+          const row = d as {
+            message?: string;
+            code?: string;
+            day?: string;
+            sectionName?: string;
+          };
+          const where = [row.day, row.sectionName].filter(Boolean).join(" ");
+          const msg = row.message || row.code;
+          return where && msg ? `${where}: ${msg}` : msg || null;
+        }
+        return null;
+      })
       .filter(Boolean)
       .join(" · ");
-    throw new Error(body.message || detailMsg || `Request failed (${res.status})`);
+    // Prefer concrete detail lines over a bare "Validation failed"
+    const summary = String(body.message || "").trim();
+    const preferDetails =
+      detailMsg &&
+      (!summary || /^validation failed$/i.test(summary) || /^request failed/i.test(summary));
+    throw new Error(
+      preferDetails ? detailMsg! : summary || detailMsg || `Request failed (${res.status})`,
+    );
   }
   return body.data as T;
 }
@@ -60,12 +79,13 @@ export interface Room {
 
 export interface TeacherProfile {
   _id: string;
-  user: { _id: string; name: string; email: string; phone?: string };
+  user: { _id: string; name: string; email: string; phone?: string; profileImage?: string };
   session: string;
   subjects: { _id: string; name: string; code: string }[];
   maxLecturesPerDay: number;
   maxLecturesPerWeek: number;
   availability: { day: Weekday; periodIds: string[] }[];
+  preferredRooms?: { _id: string; name: string; code?: string }[];
   isActive: boolean;
 }
 
@@ -76,6 +96,8 @@ export interface TeacherAssignment {
   section: { _id: string; name: string };
   subject: { _id: string; name: string; code: string };
   teacher: { _id: string; name: string; email?: string };
+  /** YYYY-MM-DD — attendance counts from this date (inclusive). */
+  assignedFrom?: string | null;
   isPrimary: boolean;
   priority: number;
 }
@@ -106,24 +128,39 @@ export interface TimetableVersion {
   notes?: string;
 }
 
+export interface ScheduleSlotSubject {
+  _id: string;
+  name: string;
+  code: string;
+  choiceGroupName?: string;
+  /** Set by API when the AcademySubject was deleted but the slot still exists. */
+  deleted?: boolean;
+}
+
 export interface ScheduleSlotEntry {
-  subject: { _id: string; name: string; code: string; choiceGroupName?: string };
-  teacher: { _id: string; name: string; email?: string };
+  /** Null when the referenced subject was deleted after the slot was saved. */
+  subject: ScheduleSlotSubject | null;
+  teacher: { _id: string; name: string; email?: string; deleted?: boolean } | null;
 }
 
 export interface ScheduleSlot {
   _id: string;
   day: Weekday;
   periodId: string;
-  subject: { _id: string; name: string; code: string; choiceGroupName?: string };
-  teacher: { _id: string; name: string; email?: string };
+  /** Null when the referenced subject was deleted after the slot was saved. */
+  subject: ScheduleSlotSubject | null;
+  teacher: { _id: string; name: string; email?: string; deleted?: boolean } | null;
   /** Extra concurrent subjects for a choice group (same period, different teachers). */
   parallelEntries?: ScheduleSlotEntry[];
   room?: { _id: string; name: string; code: string } | null;
   class?: { _id: string; name: string };
   section?: { _id: string; name: string };
+  /** Shared lesson across sections — same id waives teacher/room conflicts. */
+  combinedGroupId?: string | null;
   locked?: boolean;
   source?: string;
+  /** True when primary subject is missing and API returned a placeholder. */
+  subjectMissing?: boolean;
   /** Present on teacher "My schedule" responses. */
   startTime?: string;
   endTime?: string;
@@ -131,11 +168,75 @@ export interface ScheduleSlot {
   periodOrder?: number | null;
 }
 
+export interface ClassBoardSectionRow {
+  class?: { _id: string; name: string };
+  section: { _id: string; name: string; label?: string };
+  version: { _id: string; status: string; version: number } | null;
+  slots: ScheduleSlot[];
+}
+
+/** draft = prefer draft for review; published = official sheet only */
+export type ClassBoardVersionMode = "draft" | "published";
+
+export interface ClassBoardStructureClass {
+  _id: string;
+  name: string;
+  label: string;
+  sections: { _id: string; name: string; label?: string }[];
+}
+
+export interface ClassBoardStructureProgram {
+  key: string;
+  label: string;
+  classes: ClassBoardStructureClass[];
+}
+
+export interface ClassBoard {
+  session: { _id: string; name: string; workingDays?: Weekday[] };
+  class: { _id: string; name: string } | null;
+  day: Weekday;
+  versionMode?: ClassBoardVersionMode;
+  periods: PeriodSlot[];
+  periodTemplateId: string | null;
+  sections: ClassBoardSectionRow[];
+  slots: ScheduleSlot[];
+  structure?: ClassBoardStructureProgram[];
+}
+
+export function isDeletedSubject(
+  subject: ScheduleSlotSubject | null | undefined
+): boolean {
+  if (!subject) return true;
+  return Boolean(subject.deleted) || subject._id === "deleted" || !String(subject._id || "").trim();
+}
+
+/** Slot entries with a subject object (includes deleted placeholders for display). */
 export function scheduleSlotEntries(slot: ScheduleSlot): ScheduleSlotEntry[] {
   return [
     { subject: slot.subject, teacher: slot.teacher },
     ...(slot.parallelEntries || []),
-  ];
+  ].filter((e): e is ScheduleSlotEntry & { subject: ScheduleSlotSubject } =>
+    Boolean(e?.subject && (e.subject._id || e.subject.name))
+  );
+}
+
+/** Entries that can still be saved / assigned (excludes deleted subjects). */
+export function scheduleSlotActiveEntries(slot: ScheduleSlot): ScheduleSlotEntry[] {
+  return scheduleSlotEntries(slot).filter((e) => !isDeletedSubject(e.subject));
+}
+
+/** Display title for a slot; safe when subjects were deleted. */
+export function scheduleSlotTitle(slot: ScheduleSlot, fallback = "Deleted subject"): string {
+  const names = scheduleSlotEntries(slot)
+    .map((e) => {
+      if (isDeletedSubject(e.subject)) return "Deleted subject";
+      return e.subject?.name?.trim() || "";
+    })
+    .filter(Boolean);
+  if (!names.length) return fallback;
+  // If every entry is deleted, show a single label
+  if (names.every((n) => n === "Deleted subject")) return "Deleted subject";
+  return names.join(" / ");
 }
 
 export interface TimetableGrid {
@@ -196,19 +297,38 @@ export const deletePeriodTemplate = (id: string) =>
 export const fetchTeacherProfiles = (sessionId: string) =>
   api<TeacherProfile[]>(`/setup/teacher-profiles?sessionId=${sessionId}`);
 
-export const createTeacherProfile = (body: {
-  user: string;
-  session: string;
+export type TeacherProfileInput = {
+  user?: string;
+  session?: string;
   subjects?: string[];
   maxLecturesPerDay?: number;
   maxLecturesPerWeek?: number;
-}) => api<TeacherProfile>("/setup/teacher-profiles", { method: "POST", body: JSON.stringify(body) });
+  availability?: { day: Weekday; periodIds: string[] }[];
+  preferredRooms?: string[];
+  isActive?: boolean;
+};
 
-export const updateTeacherProfile = (id: string, body: Partial<TeacherProfile>) =>
+export const createTeacherProfile = (body: TeacherProfileInput & { user: string; session: string }) =>
+  api<TeacherProfile>("/setup/teacher-profiles", { method: "POST", body: JSON.stringify(body) });
+
+export const updateTeacherProfile = (id: string, body: TeacherProfileInput) =>
   api<TeacherProfile>(`/setup/teacher-profiles/${id}`, { method: "PATCH", body: JSON.stringify(body) });
 
 export const deleteTeacherProfile = (id: string) =>
   api<{ deleted: boolean }>(`/setup/teacher-profiles/${id}`, { method: "DELETE" });
+
+export type SyncAllTeacherProfilesResult = {
+  created: number;
+  skipped: number;
+  totalStaffTeachers: number;
+  totalProfiles: number;
+};
+
+export const syncAllTeacherProfiles = (sessionId: string) =>
+  api<SyncAllTeacherProfilesResult>("/setup/teacher-profiles/sync-all", {
+    method: "POST",
+    body: JSON.stringify({ session: sessionId }),
+  });
 
 // Assignments
 export const fetchTeacherAssignments = (params: {
@@ -228,12 +348,13 @@ export const createTeacherAssignment = (body: {
   section: string;
   subject: string;
   teacher: string;
+  assignedFrom?: string;
 }) => api<TeacherAssignment>("/setup/teacher-assignments", { method: "POST", body: JSON.stringify(body) });
 
 export const bulkSyncTeacherAssignments = (body: {
   session: string;
   teacher: string;
-  assignments: Array<{ class: string; section: string; subject: string }>;
+  assignments: Array<{ class: string; section: string; subject: string; assignedFrom?: string }>;
 }) =>
   api<TeacherAssignment[]>("/setup/teacher-assignments/bulk", {
     method: "POST",
@@ -246,6 +367,7 @@ export const upsertSubjectTeacher = (body: {
   section: string;
   subject: string;
   teacher: string | null;
+  assignedFrom?: string;
 }) =>
   api<{ cleared: boolean; data: TeacherAssignment | null }>("/setup/teacher-assignments/subject-teacher", {
     method: "PUT",
@@ -256,9 +378,18 @@ export const syncSectionSubjectTeachers = (body: {
   session: string;
   class: string;
   section: string;
-  items: Array<{ subject: string; teacher: string | null }>;
+  items: Array<{ subject: string; teacher: string | null; assignedFrom?: string | null }>;
 }) =>
   api<TeacherAssignment[]>("/setup/teacher-assignments/section-subjects", {
+    method: "PUT",
+    body: JSON.stringify(body),
+  });
+
+export const updateTeacherAssignment = (
+  id: string,
+  body: { teacher?: string; assignedFrom?: string | null; isPrimary?: boolean; priority?: number },
+) =>
+  api<TeacherAssignment>(`/setup/teacher-assignments/${id}`, {
     method: "PUT",
     body: JSON.stringify(body),
   });
@@ -345,3 +476,211 @@ export const fetchMyTeacherSchedule = (sessionId: string, teacherId?: string) =>
   api<{ slots: ScheduleSlot[]; versions: TimetableVersion[] }>(
     `/me/teacher?sessionId=${sessionId}${teacherId ? `&teacherId=${teacherId}` : ""}`
   );
+
+export const fetchClassBoard = (params: {
+  sessionId: string;
+  classId?: string;
+  day: Weekday;
+  versionMode?: ClassBoardVersionMode;
+}) => {
+  const q = new URLSearchParams({
+    sessionId: params.sessionId,
+    day: params.day,
+    versionMode: params.versionMode || "draft",
+  });
+  if (params.classId) q.set("classId", params.classId);
+  return api<ClassBoard>(`/class-board?${q}`);
+};
+
+export const upsertSharedLesson = (body: {
+  sessionId: string;
+  classId: string;
+  day: Weekday;
+  days?: Weekday[];
+  applyToFullWeek?: boolean;
+  periodId: string;
+  sectionIds: string[];
+  subject?: string;
+  teacher?: string;
+  entries?: { subject: string; teacher: string }[];
+  room?: string | null;
+  combinedGroupId?: string | null;
+}) =>
+  api<{
+    combinedGroupId: string | null;
+    days: Weekday[];
+    sectionCount: number;
+    slots: ScheduleSlot[];
+  }>("/class-board/shared-lesson", { method: "POST", body: JSON.stringify(body) });
+
+export const deleteCombinedGroup = (combinedGroupId: string) =>
+  api<{ deleted: number }>(`/class-board/combined/${combinedGroupId}`, { method: "DELETE" });
+
+export const clearClassBoard = (body: {
+  sessionId: string;
+  classId?: string;
+  includeLocked?: boolean;
+}) =>
+  api<{
+    deleted: number;
+    versionsCleared: number;
+    draftVersions?: number;
+    publishedVersions?: number;
+    classId: string | null;
+    includeLocked: boolean;
+  }>("/class-board/clear", { method: "POST", body: JSON.stringify(body) });
+
+export const clearVersionSlots = (
+  versionId: string,
+  body: { includeLocked?: boolean } = {}
+) =>
+  api<{ deleted: number; versionId: string; includeLocked: boolean }>(
+    `/versions/${versionId}/clear-slots`,
+    { method: "POST", body: JSON.stringify(body) }
+  );
+
+export type PublishClassDraftFailure = {
+  versionId: string;
+  sectionId: string;
+  classId?: string;
+  className?: string;
+  sectionName?: string;
+  place?: string;
+  message: string;
+  reasons?: string[];
+  details?: { code?: string; message?: string; day?: string; teacherName?: string }[];
+};
+
+export const publishClassDrafts = (body: { sessionId: string; classId?: string }) =>
+  api<{ published: number; failed: PublishClassDraftFailure[] }>("/class-board/publish", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+
+export const moveClassBoardLesson = (body: {
+  slotId: string;
+  toSectionId: string;
+  toPeriodId: string;
+  day: Weekday;
+}) =>
+  api<{ moved: number; shared: boolean; swapped?: boolean; slots: ScheduleSlot[] }>(
+    "/class-board/move",
+    { method: "POST", body: JSON.stringify(body) }
+  );
+
+export interface AutoGenerateOptions {
+  sessionId: string;
+  classIds?: string[];
+  defaultWeeklyPeriods?: number;
+  balanceSubjects?: boolean;
+  preventTeacherConflicts?: boolean;
+  preventRoomConflicts?: boolean;
+  applyParallel?: boolean;
+  allowSharedLessons?: boolean;
+  replaceUnlocked?: boolean;
+  /** Copy teacher assignments from a filled section to sibling sections missing them */
+  propagateAssignments?: boolean;
+}
+
+export interface AutoGenerateResult {
+  jobId: string;
+  engine: string;
+  session: { _id: string; name: string };
+  versionMode: string;
+  summary: {
+    lessonsPlaced: number;
+    sharedLessons: number;
+    parallelLessons: number;
+    conflicts: number;
+    unplaced: number;
+    score: number;
+    sectionsProcessed: number;
+    classesProcessed: number;
+    skipped?: number;
+    assignmentsPropagated?: number;
+  };
+  classes: {
+    classId: string;
+    className: string;
+    classLabel?: string;
+    program?: string;
+    programLabel?: string;
+    placed: number;
+    unplaced: number;
+    shared: number;
+    parallel: number;
+  }[];
+  skipped?: {
+    classId: string;
+    classLabel: string;
+    program?: string;
+    sectionLabel: string;
+    reasons: string[];
+  }[];
+  unplaced: {
+    label: string;
+    kind: string;
+    classId: string;
+    sectionIds: string[];
+    weeklyPeriods: number;
+    remaining: number;
+  }[];
+  options: Record<string, unknown>;
+}
+
+/** Scheduling engine: fills draft ScheduleSlots for selected classes. */
+export const autoGenerateAllTimetables = (body: AutoGenerateOptions) =>
+  api<AutoGenerateResult>("/generate", { method: "POST", body: JSON.stringify(body) });
+
+export interface SectionDashboardRow {
+  program: string;
+  programLabel: string;
+  class: { _id: string; name: string; label: string };
+  section: { _id: string; name: string; label: string } | null;
+  students: number;
+  teachersAssigned: number;
+  subjectsOnClass: number;
+  subjectsAssigned: number;
+  weeklyLessons: number;
+  capacityPerWeek: number;
+  dayFill: Record<string, number>;
+  lecturePeriodsPerDay: number;
+  timetableStatus: "none" | "draft" | "published";
+  version: {
+    _id: string;
+    status: string;
+    version: number;
+    generationMeta?: { engine?: string; score?: number; unplacedCount?: number } | null;
+  } | null;
+  readiness: string[];
+  readyForGenerate: boolean;
+}
+
+export interface SectionDashboard {
+  session: { _id: string; name: string; workingDays?: Weekday[] };
+  periodsPerDay: number;
+  capacityPerWeek: number;
+  programs: { key: string; label: string; classes: number; sections: number }[];
+  sections: SectionDashboardRow[];
+  summary: {
+    classes: number;
+    sections: number;
+    readyForGenerate: number;
+    withDraft: number;
+    withPublished: number;
+    missingAssignments: number;
+  };
+}
+
+export const fetchSectionDashboard = (params: {
+  sessionId: string;
+  classId?: string;
+  program?: "all" | "school" | "college" | "other";
+}) => {
+  const q = new URLSearchParams({
+    sessionId: params.sessionId,
+    program: params.program || "all",
+  });
+  if (params.classId) q.set("classId", params.classId);
+  return api<SectionDashboard>(`/section-dashboard?${q}`);
+};

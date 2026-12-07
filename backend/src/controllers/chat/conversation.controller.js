@@ -44,7 +44,11 @@ exports.getMyConversations = async (req, res) => {
       isDeleted: false,
     })
       .sort({ lastMessageAt: -1 })
-      .populate("participants.userId", "name profileImage email")
+      .populate({
+        path: "participants.userId",
+        select: "name profileImage email designation",
+        populate: { path: "role", select: "name" },
+      })
       .populate("lastMessageId", "text type createdAt senderId status")
       .populate("pinnedMessages.messageId", "text type file deletedForEveryone")
       .lean();
@@ -103,7 +107,11 @@ exports.getOrCreateDirect = async (req, res) => {
         { "participants.userId": targetUserId },
       ],
     })
-      .populate("participants.userId", "name profileImage email")
+      .populate({
+        path: "participants.userId",
+        select: "name profileImage email designation",
+        populate: { path: "role", select: "name" },
+      })
       .populate("lastMessageId", "text type createdAt status")
       .populate("pinnedMessages.messageId", "text type file deletedForEveryone")
       .lean();
@@ -117,7 +125,11 @@ exports.getOrCreateDirect = async (req, res) => {
         ],
       });
       conv = await Conversation.findById(conv._id)
-        .populate("participants.userId", "name profileImage email")
+        .populate({
+        path: "participants.userId",
+        select: "name profileImage email designation",
+        populate: { path: "role", select: "name" },
+      })
         .populate("lastMessageId", "text type createdAt status")
         .populate("pinnedMessages.messageId", "text type file deletedForEveryone")
         .lean();
@@ -159,7 +171,11 @@ exports.createGroup = async (req, res) => {
 
     const populated = enrichConversation(
       await Conversation.findById(conv._id)
-        .populate("participants.userId", "name profileImage email")
+        .populate({
+        path: "participants.userId",
+        select: "name profileImage email designation",
+        populate: { path: "role", select: "name" },
+      })
         .lean()
     );
 
@@ -302,7 +318,11 @@ exports.addParticipants = async (req, res) => {
     await conv.save();
 
     const populated = await Conversation.findById(conv._id)
-      .populate("participants.userId", "name profileImage email")
+      .populate({
+        path: "participants.userId",
+        select: "name profileImage email designation",
+        populate: { path: "role", select: "name" },
+      })
       .lean();
 
     const io = getIO();
@@ -360,6 +380,9 @@ exports.removeParticipant = async (req, res) => {
       removedUserId: targetUserId,
       removedBy:     userId,
     });
+    // After telling them, pull the removed user's live connections out of the room so they
+    // stop receiving this group's messages / typing (room = membership for socket events).
+    io.of("/chat").in(`user:${targetUserId}`).socketsLeave(`conv:${conversationId}`);
 
     res.json({ ok: true });
   } catch (err) {
@@ -407,7 +430,11 @@ exports.changeParticipantRole = async (req, res) => {
     await conv.save();
 
     const populated = await Conversation.findById(conv._id)
-      .populate("participants.userId", "name profileImage email")
+      .populate({
+        path: "participants.userId",
+        select: "name profileImage email designation",
+        populate: { path: "role", select: "name" },
+      })
       .lean();
 
     const io = getIO();
@@ -485,10 +512,16 @@ exports.leaveGroup = async (req, res) => {
       removedUserId: userId.toString(),
       removedBy:     userId.toString(),
     });
+    // The leaver's open tabs leave the room too.
+    io.of("/chat").in(`user:${userId}`).socketsLeave(`conv:${conversationId}`);
 
     if (newAdminId) {
       const populated = await Conversation.findById(conv._id)
-        .populate("participants.userId", "name profileImage email")
+        .populate({
+        path: "participants.userId",
+        select: "name profileImage email designation",
+        populate: { path: "role", select: "name" },
+      })
         .lean();
       io.of("/chat").to(`conv:${conversationId}`).emit("conversation:role-changed", {
         conversationId,
@@ -534,6 +567,8 @@ exports.deleteGroup = async (req, res) => {
       conversationId,
       deletedBy: userId,
     });
+    // Deleted group: empty its room so nobody keeps receiving events for it.
+    io.of("/chat").in(`conv:${conversationId}`).socketsLeave(`conv:${conversationId}`);
 
     res.json({ ok: true });
   } catch (err) {
@@ -555,7 +590,11 @@ exports.getConversation = async (req, res) => {
       "participants.userId": userId,
       isDeleted:             false,
     })
-      .populate("participants.userId", "name profileImage email")
+      .populate({
+        path: "participants.userId",
+        select: "name profileImage email designation",
+        populate: { path: "role", select: "name" },
+      })
       .populate("lastMessageId")
       .populate("pinnedMessages.messageId", "text type file deletedForEveryone")
       .lean();

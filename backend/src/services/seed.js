@@ -51,6 +51,21 @@ const PERMISSIONS = [
   { name: 'view_datasheets', module: 'datasheets', action: 'read', description: 'View datasheets' },
 ];
 
+/**
+ * Exactly one account carries the system admin flag: the one stored with the exact
+ * (lowercase) SEED_ADMIN_EMAIL. Any other flagged account loses it.
+ */
+async function clearSystemAdminFlagExcept(email, keepId) {
+  const keep = keepId || (await User.findOne({ email }).select('_id').lean())?._id;
+  const filter = { isSystemAdmin: true };
+  if (keep) filter._id = { $ne: keep };
+  const res = await User.updateMany(filter, { $set: { isSystemAdmin: false } });
+  if (res.modifiedCount) {
+    // eslint-disable-next-line no-console
+    console.warn(`[seed] Removed the system admin flag from ${res.modifiedCount} other account(s).`);
+  }
+}
+
 async function ensureDefaultAdmin() {
   const email = seedAdminEmail();
   const adminRole = await Role.findOne({ name: 'admin' });
@@ -85,7 +100,9 @@ async function ensureDefaultAdmin() {
       permissions: permissionIds,
       modulePermissions,
       isActive: true,
+      isSystemAdmin: true,
     });
+    await clearSystemAdminFlagExcept(email);
     if (!isProd()) {
       // eslint-disable-next-line no-console
       console.log(`[seed] Default admin created: ${email}`);
@@ -97,6 +114,7 @@ async function ensureDefaultAdmin() {
   const set = {
     role: adminRole._id,
     isActive: true,
+    isSystemAdmin: true,
     permissions: permissionIds,
     modulePermissions: Object.fromEntries(modulePermissions),
   };
@@ -104,6 +122,7 @@ async function ensureDefaultAdmin() {
     set.password = await bcrypt.hash(process.env.SEED_ADMIN_PASSWORD || 'Admin@123456', 12);
   }
   await User.updateOne({ _id: user._id }, { $set: set });
+  await clearSystemAdminFlagExcept(email, user._id);
   if (!isProd()) {
     // eslint-disable-next-line no-console
     console.log(`[seed] Default admin ensured: ${email}`);
@@ -154,30 +173,29 @@ function buildDefaultRoleDefs(allPermissionIds) {
       description: 'Academic',
       modulePermissions: teacherModulePermissionsMap(),
     },
-    parent: {
-      name: 'parent',
-      permissionNames: [
-        'view_attendance',
-        'view_results',
-        'use_chat',
-        'view_timetables',
-        'view_academy_students',
-      ],
-      description: 'Parent portal',
-      modulePermissions: new Map([
-        ['student', ['view']],
-        ['attendance', ['view']],
-        ['exam', ['view']],
-        ['timetable', ['view']],
-        ['chat', ['view', 'create', 'participate']],
-        ['announcement', ['view']],
-      ]),
-    },
+    parent: (() => {
+      const {
+        PARENT_PERMISSION_NAMES,
+        parentModulePermissionsMap,
+      } = require('../config/parentDefaults');
+      return {
+        name: 'parent',
+        permissionNames: PARENT_PERMISSION_NAMES,
+        description: 'Parent portal',
+        modulePermissions: parentModulePermissionsMap(),
+      };
+    })(),
     accountant: {
       name: 'accountant',
       permissionNames: ACCOUNTANT_PERMISSION_NAMES,
       description: 'Finance',
       modulePermissions: accountantModulePermissionsMap(),
+    },
+    nonTeachingStaff: {
+      name: 'non_teaching_staff',
+      permissionNames: [],
+      description: 'Support staff (guard, sweeper, driver, …) — payroll & attendance, no login',
+      modulePermissions: new Map(),
     },
   };
 }
@@ -267,59 +285,30 @@ async function syncBuiltInRolePermissions() {
 
   const parentRole = await Role.findOne({ name: 'parent' }).lean();
   if (parentRole) {
-    const parentPerms = await permissionIdsByNames([
-      'view_attendance',
-      'view_results',
-      'use_chat',
-      'view_timetables',
-      'view_academy_students',
-    ]);
+    const {
+      PARENT_PERMISSION_NAMES,
+      parentModulePermissionsObject,
+      normalizeParentModulePermissions,
+    } = require('../config/parentDefaults');
+    const parentPerms = await permissionIdsByNames(PARENT_PERMISSION_NAMES);
+    const parentMods = parentModulePermissionsObject();
     await Role.updateOne(
       { _id: parentRole._id },
       {
         $set: {
           permissions: parentPerms,
-          modulePermissions: {
-            student: ['view'],
-            attendance: ['view'],
-            exam: ['view'],
-            timetable: ['view'],
-            chat: ['view', 'create', 'participate'],
-            announcement: ['view'],
-          },
+          modulePermissions: parentMods,
+          description: 'Parent portal',
         },
       }
     );
 
-    // Strip fee only; restore exam view for test results on existing parent users.
+    // Migrate existing parent users: drop builder/board/fees/admin, ensure portal modules.
     const parentUsers = await User.find({ role: parentRole._id }).select('modulePermissions');
     for (const pu of parentUsers) {
-      const perms = pu.modulePermissions;
-      const asMap =
-        perms instanceof Map
-          ? new Map(perms)
-          : new Map(Object.entries(perms && typeof perms === 'object' ? perms : {}));
-      let changed = false;
-      if (asMap.has('fee')) {
-        asMap.delete('fee');
-        changed = true;
-      }
-      if (!asMap.has('exam')) {
-        asMap.set('exam', ['view']);
-        changed = true;
-      }
-      if (!changed) continue;
-      pu.modulePermissions =
-        asMap.size > 0
-          ? asMap
-          : new Map([
-              ['student', ['view']],
-              ['attendance', ['view']],
-              ['exam', ['view']],
-              ['timetable', ['view']],
-              ['chat', ['view', 'create', 'participate']],
-              ['announcement', ['view']],
-            ]);
+      const next = normalizeParentModulePermissions(pu.modulePermissions);
+      pu.modulePermissions = next;
+      pu.markModified('modulePermissions');
       // eslint-disable-next-line no-await-in-loop
       await pu.save();
     }
@@ -339,10 +328,19 @@ async function syncBuiltInRolePermissions() {
       ? teacherRole.modulePermissions
       : new Map(Object.entries(teacherRole.modulePermissions || {}));
     Object.entries(TEACHER_DEFAULT_MODULE_PERMISSIONS).forEach(([key, actions]) => {
-      if (!existing.has(key) || !Array.isArray(existing.get(key)) || existing.get(key).length === 0) {
+      const cur = existing.get(key);
+      if (!existing.has(key) || !Array.isArray(cur) || cur.length === 0) {
+        mp.set(key, actions);
+      } else if (
+        key === 'academicCalendar' &&
+        Array.isArray(cur) &&
+        cur.includes('view') &&
+        !cur.includes('create')
+      ) {
+        // Upgrade view-only calendar to planning (create/edit) for the built-in teacher role.
         mp.set(key, actions);
       } else {
-        mp.set(key, existing.get(key));
+        mp.set(key, cur);
       }
     });
     await Role.updateOne(
@@ -356,6 +354,39 @@ async function syncBuiltInRolePermissions() {
       }
     );
   }
+}
+
+/**
+ * One-time grant of `academicCalendar: view` to existing teacher/accountant users that carry
+ * their own (explicit) module matrix — role defaults don't reach them. Runs once (JobRun key),
+ * so an admin who later revokes the module for a user is not overridden on restart.
+ */
+async function grantAcademicCalendarOnce() {
+  const JobRun = require('../models/JobRun');
+  const key = 'migration:grant-academic-calendar-v1';
+  if (await JobRun.exists({ key, status: 'done' })) return;
+
+  const roles = await Role.find({ name: { $in: ['teacher', 'accountant'] } }).select('_id').lean();
+  let updated = 0;
+  if (roles.length) {
+    const users = await User.find({ role: { $in: roles.map((r) => r._id) } }).select('modulePermissions');
+    for (const u of users) {
+      const mp =
+        u.modulePermissions instanceof Map
+          ? u.modulePermissions
+          : new Map(Object.entries(u.modulePermissions || {}));
+      const explicit = [...mp.values()].some((a) => Array.isArray(a) && a.length > 0);
+      if (!explicit || mp.has('academicCalendar')) continue;
+      await User.updateOne({ _id: u._id }, { $set: { 'modulePermissions.academicCalendar': ['view'] } });
+      updated += 1;
+    }
+  }
+
+  await JobRun.findOneAndUpdate(
+    { key },
+    { $set: { status: 'done', trigger: 'seed', finishedAt: new Date(), result: { updated } } },
+    { upsert: true }
+  );
 }
 
 /** Rename old `academy*` collections to clean names; drop leftover junk. */
@@ -378,11 +409,11 @@ async function dropLegacyDuplicateCollections() {
     ['academysalaryrecords', 'salaryrecords'],
   ];
 
+  // Do NOT drop `subjectrequirements` — that is the live SubjectRequirement collection.
   const dropOnly = [
     'feevouchers',
     'timetables',
     'academyclasstimetables',
-    'subjectrequirements',
   ];
 
   const existing = await db.listCollections().toArray();
@@ -455,6 +486,7 @@ async function seedPermissionsAndRoles() {
   await upsertAllPermissions();
   const rolesCreated = await ensureDefaultRoles();
   await syncBuiltInRolePermissions();
+  await grantAcademicCalendarOnce();
   await ensureDefaultAdmin();
 
   if (rolesCreated && !isProd()) {

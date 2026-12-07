@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
     <meta name="theme-color" content="#0E2A4E" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -13,23 +13,27 @@
     <meta name="author" content="The Concept Academy" />
     <meta name="keywords" content="The Concept Academy, Concept Academy Islamabad, MDCAT, ECAT, FSc, O Levels, A Levels, CSS preparation" />
 
-    <link rel="icon" type="image/png" href="/favicon.png" />
-    <link rel="shortcut icon" type="image/png" href="/favicon.png" />
-    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <link rel="icon" type="image/png" sizes="64x64" href="/favicon.png?v=2" />
+    <link rel="shortcut icon" type="image/png" href="/favicon.png?v=2" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png?v=2" />
+    <link rel="apple-touch-icon" sizes="167x167" href="/icons/apple-touch-icon-167.png?v=2" />
+    <link rel="apple-touch-icon" sizes="152x152" href="/icons/apple-touch-icon-152.png?v=2" />
+    <link rel="apple-touch-icon" sizes="120x120" href="/icons/apple-touch-icon-120.png?v=2" />
+    <link rel="apple-touch-startup-image" href="/splash.jpg" />
 
     <!-- Non-blocking fonts (critical for LCP / performance) -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
       rel="stylesheet"
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:wght@600;700&family=Great+Vibes&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:wght@600;700&family=Great+Vibes&family=Noto+Nastaliq+Urdu:wght@400;500;600;700&display=swap"
       media="print"
       onload="this.media='all'"
     />
     <noscript>
       <link
         rel="stylesheet"
-        href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:wght@600;700&family=Great+Vibes&display=swap"
+        href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:wght@600;700&family=Great+Vibes&family=Noto+Nastaliq+Urdu:wght@400;500;600;700&display=swap"
       />
     </noscript>
 
@@ -42,9 +46,118 @@
     <meta name="twitter:image" content="/favicon.png">
     <meta name="twitter:title" content="The Concept Academy">
     <meta name="twitter:description" content="The Concept Academy — focused coaching for MDCAT, ECAT, O/A Levels and CSS in Islamabad.">
+    <script>
+      // Installed app only (Android APK, or PWA opened from the home screen): mark <html>
+      // so the splash below is shown. In a normal browser tab there is no splash.
+      (function () {
+        var app =
+          !!window.Capacitor ||
+          /; wv\)/.test(navigator.userAgent) ||
+          window.navigator.standalone === true ||
+          (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches);
+        if (app) {
+          document.documentElement.className += " is-app";
+          // App only: splash colour for the status bar, and fetch the splash image early.
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute("content", "#041e6e");
+          var pre = document.createElement("link");
+          pre.rel = "preload";
+          pre.as = "image";
+          pre.href = "/splash.jpg";
+          document.head.appendChild(pre);
+        }
+      })();
+    </script>
+    <style>
+      html, body { margin: 0; background: #ffffff; }
+      /* Blue only behind the startup splash; after startup the app is white like the website. */
+      html.is-app:not(.boot-done), html.is-app:not(.boot-done) body { background: #0047da; }
+      /* Browser tab (Chrome/Safari website): no splash and no loader. */
+      #boot-splash { display: none; }
+      /* Installed app only: full splash picture with the loader near the bottom. */
+      html.is-app #boot-splash {
+        display: block;
+        position: fixed;
+        inset: 0;
+        z-index: 2147483646;
+        background: #0047da url("/splash.jpg") center center / cover no-repeat;
+      }
+      /* Loader on the splash: 12 gold bars + white LOADING... (matches the Android app's loader). */
+      #boot-splash .boot-loader {
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: 50%;
+        transform: translateY(-50%);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 10px;
+      }
+      #boot-splash .boot-spokes {
+        position: relative;
+        width: 44px;
+        height: 44px;
+        animation: boot-spin 1s steps(12) infinite;
+      }
+      #boot-splash .boot-spokes i {
+        position: absolute;
+        left: 20px;
+        top: 0;
+        width: 4px;
+        height: 12px;
+        border-radius: 2px;
+        background: #f5b301;
+        transform-origin: 2px 22px;
+      }
+      html.is-app #boot-splash .boot-loader {
+        top: auto;
+        bottom: 2.5%;
+        transform: none;
+      }
+      #boot-splash .boot-label { display: none; }
+      html.is-app #boot-splash .boot-label {
+        display: block;
+        color: #ffffff;
+        font: 600 13px/18px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+        letter-spacing: 2px;
+        text-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+      }
+      @keyframes boot-spin {
+        to { transform: rotate(360deg); }
+      }
+    </style>
   </head>
 
   <body>
+    <div id="boot-splash" role="status" aria-label="Loading the academy portal">
+      <div class="boot-loader"><div class="boot-spokes"><i style="transform:rotate(0deg);opacity:1.000"></i><i style="transform:rotate(-30deg);opacity:0.925"></i><i style="transform:rotate(-60deg);opacity:0.850"></i><i style="transform:rotate(-90deg);opacity:0.775"></i><i style="transform:rotate(-120deg);opacity:0.700"></i><i style="transform:rotate(-150deg);opacity:0.625"></i><i style="transform:rotate(-180deg);opacity:0.550"></i><i style="transform:rotate(-210deg);opacity:0.475"></i><i style="transform:rotate(-240deg);opacity:0.400"></i><i style="transform:rotate(-270deg);opacity:0.325"></i><i style="transform:rotate(-300deg);opacity:0.250"></i><i style="transform:rotate(-330deg);opacity:0.175"></i></div><div class="boot-label">LOADING...</div></div>
+    </div>
+    <script>
+      (function () {
+        var path = location.pathname;
+        if (path !== "/login" && path.indexOf("/panel") !== 0) {
+          var splash = document.getElementById("boot-splash");
+          if (splash) splash.remove();
+        }
+      })();
+    </script>
+    <script>
+      // Android app (APK): hide the native launch screen once splash.jpg is ready on
+      // screen, so the user goes straight from the native screen to your splash image.
+      (function () {
+        var cap = window.Capacitor;
+        var native = cap && cap.Plugins && cap.Plugins.SplashScreen;
+        if (!native) return;
+        var hide = function () {
+          try { native.hide(); } catch (e) { /* ignore */ }
+        };
+        if (!document.getElementById("boot-splash")) return hide();
+        var img = new Image();
+        img.onload = img.onerror = function () { requestAnimationFrame(hide); };
+        img.src = "/splash.jpg";
+      })();
+    </script>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

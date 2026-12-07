@@ -1,10 +1,13 @@
 import { useMemo, type ComponentType } from "react";
 import { NavLink, useLocation } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
 import { LayoutGrid } from "lucide-react";
 import { useSidebar } from "@/components/ui/sidebar";
 import type { Role, SessionUser } from "@/lib/auth";
 import { usePermissions } from "@/hooks/usePermissions";
 import { applyBackendModulePermissions, resolveModuleCaps } from "@/lib/permissions";
+import { fetchAcademyStudents } from "@/lib/studentManagementApi";
+import { injectParentChildrenIntoSidebar } from "@/lib/parentSidebarChildren";
 import {
   ADMIN_MOBILE_GROUP_IDS,
   MOBILE_PRIMARY_NAV_IDS,
@@ -16,6 +19,7 @@ import {
   type SidebarNavItem,
 } from "@/lib/sidebarNav";
 import { cn } from "@/lib/utils";
+import ParentMobileTabBar from "@/components/modules/parent/ParentMobileTabBar";
 
 const MAX_ITEM_TABS = 4;
 
@@ -23,7 +27,7 @@ type MobileTab = {
   id: string;
   label: string;
   href: string;
-  Icon: ComponentType<{ className?: string }>;
+  Icon: ComponentType<{ className?: string; strokeWidth?: string | number }>;
   active: boolean;
   end?: boolean;
 };
@@ -33,8 +37,11 @@ function shortLabel(label: string): string {
     Dashboard: "Home",
     "Academic Setup": "Academic",
     "Student Management": "Students",
+    "Teacher Management": "Teachers",
     Finance: "Finance",
     Administration: "Admin",
+    Communication: "Comms",
+    Reports: "Reports",
     Students: "Students",
     "Student Attendance": "Attend",
     "AI Attendance": "AI Face",
@@ -49,9 +56,11 @@ function shortLabel(label: string): string {
     Timetable: "Time",
     "Student Timetable": "Time",
     Exams: "Exams",
+    Examination: "Exams",
     Announcements: "News",
     "Class Tests / Exams": "Exams",
     "Staff Salary": "Salary",
+    "Advances & Loans": "Advances",
   };
   if (map[label]) return map[label];
   const first = label.split(/[\s/]/)[0] || label;
@@ -78,12 +87,28 @@ function itemIsActive(item: SidebarNavItem, pathname: string, role: Role): boole
   if (item.moduleKey === "chat") return rest.startsWith("/chat");
   if (item.moduleKey === "fees") return rest.startsWith("/fees");
   if (item.moduleKey === "expenses") return rest.startsWith("/expenses");
+  if (item.moduleKey === "advances-loans") return rest.startsWith("/advances-loans");
   if (item.moduleKey === "salary") return rest.startsWith("/salary");
-  if (item.moduleKey === "exams") return rest.startsWith("/exams") || rest.startsWith("/test-exams");
+  if (
+    item.moduleKey === "exams" ||
+    item.moduleKey === "exam-tests" ||
+    item.moduleKey === "exam-term" ||
+    item.moduleKey === "exam-date-sheet" ||
+    item.moduleKey === "exam-report-card"
+  ) {
+    return rest.startsWith("/exams") || rest.startsWith("/test-exams");
+  }
   if (item.moduleKey === "announcements") return rest.startsWith("/announcements");
   if (item.moduleKey === "homework") return rest.startsWith("/homework");
   if (item.moduleKey === "my-classes") return rest.startsWith("/my-classes");
-  if (item.moduleKey === "timetable") return rest.startsWith("/timetable");
+  if (
+    item.moduleKey === "timetable" ||
+    item.moduleKey === "timetable-builder" ||
+    item.moduleKey === "timetable-board" ||
+    item.moduleKey === "timetable-view"
+  ) {
+    return rest.startsWith("/timetable");
+  }
 
   const slug = item.moduleKey;
   return Boolean(slug && rest.startsWith(`/${slug}`));
@@ -140,7 +165,12 @@ const PanelMobileNav = ({ user }: { user: SessionUser }) => {
   const { pathname } = useLocation();
   const { setOpenMobile } = useSidebar();
   const { perms } = usePermissions();
-  const rolePerms = applyBackendModulePermissions(perms[user.role], user.modulePermissions, user.role);
+  const rolePerms = applyBackendModulePermissions(
+    perms[user.role],
+    user.modulePermissions,
+    user.role,
+    user.isSystemAdmin,
+  );
   const isAdmin = user.role === "admin";
 
   const canViewItem = (item: SidebarNavItem) => {
@@ -150,11 +180,22 @@ const PanelMobileNav = ({ user }: { user: SessionUser }) => {
       rolePerms[item.moduleKey],
       user.modulePermissions,
       user.role,
+      user.isSystemAdmin,
     );
     if (!caps.canView) return false;
     if (item.requireManage && !(caps.canEdit || caps.canCreate)) return false;
     return true;
   };
+
+  const { data: parentStudents = [] } = useQuery({
+    queryKey: ["parent-dashboard-children", user.id],
+    queryFn: async () => {
+      const { students } = await fetchAcademyStudents({ limit: 100 });
+      return students;
+    },
+    enabled: user.role === "parent",
+    staleTime: 60_000,
+  });
 
   const tabs = useMemo((): MobileTab[] => {
     if (isAdmin) {
@@ -171,8 +212,12 @@ const PanelMobileNav = ({ user }: { user: SessionUser }) => {
         dashboard: "dashboard",
         "academic-setup": "sessions",
         "student-management": "students",
+        "teacher-management": "staff-attendance",
+        examinations: "term-results",
         finance: "fee-management",
-        administration: "users",
+        communication: "chat",
+        reports: "reports",
+        administration: "parents",
       };
       const out: MobileTab[] = [];
 
@@ -194,7 +239,23 @@ const PanelMobileNav = ({ user }: { user: SessionUser }) => {
       return out;
     }
 
-    const flat = flattenSidebarNav(user.role);
+    let flat = flattenSidebarNav(user.role);
+    if (user.role === "parent" && parentStudents.length) {
+      const injected = injectParentChildrenIntoSidebar(
+        sidebarNavForRole("parent"),
+        parentStudents.map((s) => ({ _id: s._id, studentName: s.studentName })),
+      );
+      const seen = new Set<string>();
+      flat = [];
+      for (const group of injected) {
+        for (const item of group.items) {
+          if (seen.has(item.id)) continue;
+          seen.add(item.id);
+          flat.push(item);
+        }
+      }
+    }
+
     const byId = new Map(flat.map((item) => [item.id, item]));
     const preferredIds = MOBILE_PRIMARY_NAV_IDS[user.role] || MOBILE_PRIMARY_NAV_IDS.teacher;
 
@@ -213,10 +274,11 @@ const PanelMobileNav = ({ user }: { user: SessionUser }) => {
       end: item.id === "dashboard",
     }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user.role, user.modulePermissions, perms, pathname, isAdmin]);
+  }, [user.role, user.modulePermissions, perms, pathname, isAdmin, parentStudents]);
+
+  if (user.role === "parent") return <ParentMobileTabBar />;
 
   const primaryActive = tabs.some((t) => t.active);
-  const showMore = true;
 
   return (
     <nav

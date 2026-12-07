@@ -1,6 +1,6 @@
-import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import {
   Area,
   AreaChart,
@@ -29,6 +29,7 @@ import {
   FileBarChart2,
   Filter,
   Loader2,
+  Printer,
   Receipt,
   Search,
   TrendingUp,
@@ -38,6 +39,7 @@ import {
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { DateRangePickerField } from "@/components/ui/date-range-picker";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -49,6 +51,10 @@ import {
 import type { Role } from "@/lib/auth";
 import { moduleHref } from "@/lib/panelMenus";
 import { cn } from "@/lib/utils";
+import ListPagination from "@/components/modules/student-management/ListPagination";
+import { useToast } from "@/hooks/use-toast";
+import { usePanelSession } from "@/components/panel-header/PanelSessionContext";
+import { deliverReportBlob, openReportPreviewTab } from "@/lib/reportDownload";
 import {
   FINANCE_COLORS,
   type FinanceTransaction,
@@ -62,12 +68,14 @@ import {
 } from "@/lib/financeDashboardData";
 import {
   EXPENSE_CATEGORY_LABELS,
-  fetchDashboardOverview,
+  fetchBalanceSheetPdf,
   fetchFeeDefaulters,
-  type ExpenseCategory,
+  fetchFinanceDashboard,
+  type FinanceDashboardData,
 } from "@/lib/studentManagementApi";
 
 type PeriodView = "monthly" | "quarterly" | "yearly";
+type DashboardTx = FinanceTransaction & { ymd: string; className?: string };
 
 const cardClass =
   "rounded-xl border border-slate-200/80 bg-white shadow-[0_1px_3px_rgba(16,38,77,0.06)]";
@@ -88,7 +96,9 @@ const CHART_COLORS = [
 const METHOD_COLORS: Record<string, string> = {
   Cash: "#16A36A",
   "Bank Transfer": "#2478E8",
+  "Mobile Wallet": "#8B5CF6",
   Online: "#8B5CF6",
+  Cheque: "#F59E0B",
   Other: "#94A3B8",
 };
 
@@ -124,6 +134,61 @@ function formatShortDate(value?: string | Date | null): string {
 
 function monthLabel(month: number, year: number): string {
   return new Date(year, month - 1, 1).toLocaleString("en", { month: "short" });
+}
+
+function toYmd(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+function monthsInRange(from: string, to: string): { year: number; month: number; label: string }[] {
+  if (!from || !to || from > to) return [];
+  const [fy, fm] = from.split("-").map(Number);
+  const [ty, tm] = to.split("-").map(Number);
+  if (!fy || !fm || !ty || !tm) return [];
+  const out: { year: number; month: number; label: string }[] = [];
+  let year = fy;
+  let month = fm;
+  while (year < ty || (year === ty && month <= tm)) {
+    out.push({
+      year,
+      month,
+      label: new Date(year, month - 1, 1).toLocaleString("en", { month: "short", year: "2-digit" }),
+    });
+    month += 1;
+    if (month > 12) {
+      month = 1;
+      year += 1;
+    }
+    if (out.length > 48) break;
+  }
+  return out;
+}
+
+function toYmdFromUnknown(value?: string | Date | null): string {
+  if (!value) return "";
+  const d = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(d.getTime())) return "";
+  return toYmd(d);
+}
+
+function sessionYmd(value?: string | Date | null): string {
+  if (!value) return "";
+  if (typeof value === "string") {
+    const match = /^(\d{4}-\d{2}-\d{2})/.exec(value);
+    if (match) return match[1];
+  }
+  const d = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(d.getTime())) return "";
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`;
+}
+
+function longDate(value: string): string {
+  const [y, m, d] = value.split("-").map(Number);
+  return new Date(y, (m || 1) - 1, d || 1).toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
 }
 
 function Sparkline({ data, color }: { data: readonly number[]; color: string }) {
@@ -162,7 +227,7 @@ function KpiCard({
   return (
     <div className={cn(cardClass, "p-4 sm:p-5 flex flex-col gap-3 transition-shadow hover:shadow-md")}>
       <div className="flex items-start justify-between gap-3">
-        <div className="flex items-center gap-3 min-w-0">
+        <div className="flex min-w-0 flex-1 items-center gap-3">
           <div
             className="h-10 w-10 rounded-xl grid place-items-center shrink-0"
             style={{ backgroundColor: iconBg }}
@@ -170,8 +235,8 @@ function KpiCard({
             <Icon className="h-5 w-5" style={{ color: iconColor }} />
           </div>
           <div className="min-w-0">
-            <p className="text-xs font-medium text-slate-500 truncate">{label}</p>
-            <p className="text-lg sm:text-xl font-bold tracking-tight text-[#10264D] truncate">{value}</p>
+            <p className="text-xs font-medium text-slate-500">{label}</p>
+            <p className="text-lg font-bold tracking-tight text-[#10264D] break-words sm:text-xl">{value}</p>
           </div>
         </div>
         <Sparkline data={sparkData} color={sparkColor} />
@@ -262,84 +327,327 @@ function BarSpark({ className, style }: { className?: string; style?: CSSPropert
   return <FileBarChart2 className={className} style={style} />;
 }
 
+function monthKey(year: number, month: number) {
+  return `${year}-${String(month).padStart(2, "0")}`;
+}
+
+function buildFinanceFigures(
+  finance: FinanceDashboardData | undefined,
+  from: string,
+  to: string,
+  classFilter: string,
+  methodFilter: string,
+) {
+  const months = monthsInRange(from, to);
+  const today = toYmd(new Date());
+  const buckets = new Map(
+    months.map((month) => {
+      const key = monthKey(month.year, month.month);
+      return [
+        key,
+        {
+          month: month.label,
+          monthKey: key,
+          monthNum: month.month,
+          year: month.year,
+          income: 0,
+          expenses: 0,
+          feesCollected: 0,
+          feesPending: 0,
+          net: 0,
+          started: `${key}-01` <= today,
+        },
+      ];
+    }),
+  );
+
+  const classMap = new Map<
+    string,
+    { className: string; assessed: number; collected: number; outstanding: number; pct: number; color: string }
+  >();
+
+  for (const row of finance?.fees || []) {
+    const bucket = buckets.get(monthKey(row.year, row.month));
+    const classOk = classFilter === "all" || row.className === classFilter;
+    const methodOk = methodFilter === "all" || row.method === methodFilter;
+    if (bucket && classOk && methodOk) {
+      bucket.income += row.collected;
+      bucket.feesCollected += row.collected;
+    }
+    if (bucket && classOk) bucket.feesPending += row.pending;
+
+    const klass = classMap.get(row.className) || {
+      className: row.className,
+      assessed: 0,
+      collected: 0,
+      outstanding: 0,
+      pct: 0,
+      color: "",
+    };
+    if (methodOk) klass.collected += row.collected;
+    klass.outstanding += row.pending;
+    classMap.set(row.className, klass);
+  }
+
+  for (const row of finance?.expenses || []) {
+    if (methodFilter !== "all" && row.method !== methodFilter) continue;
+    const bucket = buckets.get(monthKey(row.year, row.month));
+    if (bucket) bucket.expenses += row.amount;
+  }
+  for (const row of finance?.salaries || []) {
+    if (methodFilter !== "all" && row.method !== methodFilter) continue;
+    const bucket = buckets.get(monthKey(row.year, row.month));
+    if (bucket) bucket.expenses += row.amount;
+  }
+
+  const trendRows = [...buckets.values()];
+  const started = trendRows.filter((row) => row.started);
+  const compare = started.length ? started : trendRows;
+  const last = compare[compare.length - 1];
+  const prev = compare[compare.length - 2];
+  const monthlyTrend = trendRows.map((row) => ({
+    month: row.month,
+    monthKey: row.monthKey,
+    monthNum: row.monthNum,
+    year: row.year,
+    income: row.income,
+    expenses: row.expenses,
+    feesCollected: row.feesCollected,
+    feesPending: row.feesPending,
+    net: row.income - row.expenses,
+  }));
+
+  const classCollections = [...classMap.values()]
+    .map((row) => {
+      const assessed = row.collected + row.outstanding;
+      return {
+        ...row,
+        assessed,
+        pct: assessed > 0 ? Math.round((row.collected / assessed) * 100) : 0,
+      };
+    })
+    .sort((a, b) => b.assessed - a.assessed)
+    .map((row, i) => ({ ...row, color: CHART_COLORS[i % CHART_COLORS.length] }));
+  if (classFilter !== "all" && !classCollections.some((row) => row.className === classFilter)) {
+    classCollections.push({
+      className: classFilter,
+      assessed: 0,
+      collected: 0,
+      outstanding: 0,
+      pct: 0,
+      color: CHART_COLORS[classCollections.length % CHART_COLORS.length],
+    });
+  }
+
+  const feesCollected = monthlyTrend.reduce((n, month) => n + month.income, 0);
+  const outstandingFees = monthlyTrend.reduce((n, month) => n + month.feesPending, 0);
+  const totalExpensesPeriod = monthlyTrend.reduce((n, month) => n + month.expenses, 0);
+
+  const expenseCats = new Map<string, { name: string; amount: number; count: number }>();
+  let salaryTotal = 0;
+  let salaryCount = 0;
+  for (const row of finance?.expenses || []) {
+    if (methodFilter !== "all" && row.method !== methodFilter) continue;
+    const cat = expenseCats.get(row.name) || { name: row.name, amount: 0, count: 0 };
+    cat.amount += row.amount;
+    cat.count += row.count;
+    expenseCats.set(row.name, cat);
+  }
+  for (const row of finance?.salaries || []) {
+    if (methodFilter !== "all" && row.method !== methodFilter) continue;
+    salaryTotal += row.amount;
+    salaryCount += row.count;
+  }
+  const expenseBreakdown = [...expenseCats.values()]
+    .sort((a, b) => b.amount - a.amount)
+    .map((row, i) => ({
+      ...row,
+      color: CHART_COLORS[(i + (salaryTotal > 0 ? 1 : 0)) % CHART_COLORS.length],
+    }));
+  if (salaryTotal > 0) {
+    expenseBreakdown.unshift({
+      name: "Staff Salaries",
+      amount: salaryTotal,
+      count: salaryCount,
+      color: FINANCE_COLORS.primary,
+    });
+  }
+
+  const methodMap = new Map<string, { name: string; amount: number; count: number; color: string }>();
+  for (const row of finance?.fees || []) {
+    if (!row.collected) continue;
+    if (classFilter !== "all" && row.className !== classFilter) continue;
+    if (methodFilter !== "all" && row.method !== methodFilter) continue;
+    const name = row.method || "Other";
+    const current = methodMap.get(name) || {
+      name,
+      amount: 0,
+      count: 0,
+      color: METHOD_COLORS[name] || METHOD_COLORS.Other,
+    };
+    current.amount += row.collected;
+    current.count += row.count;
+    methodMap.set(name, current);
+  }
+
+  const revenueSources = months.map((month) => {
+    let tuition = 0;
+    let admission = 0;
+    let other = 0;
+    for (const row of finance?.fees || []) {
+      if (row.year !== month.year || row.month !== month.month || !row.collected) continue;
+      if (classFilter !== "all" && row.className !== classFilter) continue;
+      if (methodFilter !== "all" && row.method !== methodFilter) continue;
+      if (row.feeType === "admission") admission += row.collected;
+      else if (row.feeType === "stationery") other += row.collected;
+      else tuition += row.collected;
+    }
+    return { month: month.label, tuition, admission, examination: 0, transport: 0, other };
+  });
+
+  return {
+    monthlyTrend,
+    classCollections,
+    feesCollected,
+    outstandingFees,
+    assessedFees: feesCollected + outstandingFees,
+    totalExpensesPeriod,
+    net: feesCollected - totalExpensesPeriod,
+    revenueGrowthPct: prev ? momPct(last?.income || 0, prev.income) : 0,
+    expensesGrowthPct: prev ? momPct(last?.expenses || 0, prev.expenses) : 0,
+    outstandingChangePct: prev ? momPct(last?.feesPending || 0, prev.feesPending) : 0,
+    expenseBreakdown,
+    paymentMethods: [...methodMap.values()].sort((a, b) => b.amount - a.amount),
+    revenueSources,
+  };
+}
+
 const FinanceDashboard = () => {
   const { role } = useParams<{ role: Role }>();
   const r = (role || "admin") as Role;
   const navigate = useNavigate();
+  const { toast } = useToast();
+  const { selected, sessions, isAll, isLoading: sessionsLoading } = usePanelSession();
+  const financeSession =
+    !isAll && selected
+      ? selected
+      : sessions.find((s) => s.isActive) || sessions.find((s) => s.status === "active") || null;
+  const sessionFrom = sessionYmd(financeSession?.startDate);
+  const sessionTo = sessionYmd(financeSession?.endDate);
 
   const [periodView, setPeriodView] = useState<PeriodView>("monthly");
-  const [monthFilter, setMonthFilter] = useState("all");
   const [classFilter, setClassFilter] = useState("all");
   const [methodFilter, setMethodFilter] = useState<"all" | PaymentMethod>("all");
   const [txStatusFilter, setTxStatusFilter] = useState<"all" | TxStatus>("all");
   const [txTypeFilter, setTxTypeFilter] = useState<"all" | TxType>("all");
-  const [txSearch, setTxSearch] = useState("");
   const [dueSearch, setDueSearch] = useState("");
   const [txPage, setTxPage] = useState(1);
   const [duePage, setDuePage] = useState(1);
   const [selectedTx, setSelectedTx] = useState<FinanceTransaction | null>(null);
+  const [printingSheet, setPrintingSheet] = useState(false);
+  const [sheetFrom, setSheetFrom] = useState("");
+  const [sheetTo, setSheetTo] = useState("");
   const pageSize = 5;
 
+  const rangeReady = Boolean(sheetFrom && sheetTo && sheetFrom <= sheetTo);
+
   const {
-    data: overview,
+    data: finance,
     isLoading,
     isError,
     error,
     refetch,
-    isFetching,
   } = useQuery({
-    queryKey: ["finance-dashboard-overview"],
-    queryFn: () => fetchDashboardOverview(12),
+    queryKey: ["finance-dashboard-overview", sheetFrom, sheetTo],
+    queryFn: () => fetchFinanceDashboard(sheetFrom, sheetTo),
+    enabled: rangeReady,
+    placeholderData: keepPreviousData,
     staleTime: 60_000,
   });
 
   const { data: defaultersData } = useQuery({
-    queryKey: ["finance-dashboard-defaulters"],
-    queryFn: () => fetchFeeDefaulters({ page: 1, limit: 100 }),
+    queryKey: ["finance-dashboard-defaulters", sheetFrom, sheetTo],
+    queryFn: () =>
+      fetchFeeDefaulters({ page: 1, limit: 100, periodFrom: sheetFrom, periodTo: sheetTo }),
+    enabled: rangeReady,
+    placeholderData: keepPreviousData,
     staleTime: 60_000,
   });
 
-  const trends = overview?.charts.monthlyTrends || [];
-  const last = trends[trends.length - 1];
-  const prev = trends[trends.length - 2];
+  useEffect(() => {
+    if (sessionFrom && sessionTo) {
+      setSheetFrom(sessionFrom);
+      setSheetTo(sessionTo);
+      setTxPage(1);
+      return;
+    }
+    if (sessionsLoading) return;
+    const now = new Date();
+    const from = new Date(now.getFullYear(), now.getMonth() - 11, 1);
+    setSheetFrom(toYmd(from));
+    setSheetTo(toYmd(now));
+    setTxPage(1);
+  }, [financeSession?._id, sessionFrom, sessionTo, sessionsLoading]);
 
-  const feesCollected = overview?.kpis.feesCollectedAll || 0;
-  const outstandingFees = overview?.kpis.feesOutstandingAll || 0;
-  const assessedFees = feesCollected + outstandingFees;
-  const expensesMonth = overview?.kpis.expensesMonth || 0;
-  const salaryPaidMonth = overview?.kpis.salaryPaidMonth || 0;
-  const totalExpensesPeriod = trends.reduce((n, m) => n + (m.expenses || 0) + (m.salaryPaid || 0), 0);
-  const totalRevenuePeriod = trends.reduce((n, m) => n + (m.feesCollected || 0), 0);
-  const net = totalRevenuePeriod - totalExpensesPeriod;
-
-  const revenueGrowthPct = momPct(last?.feesCollected || 0, prev?.feesCollected || 0);
-  const expensesGrowthPct = momPct(
-    (last?.expenses || 0) + (last?.salaryPaid || 0),
-    (prev?.expenses || 0) + (prev?.salaryPaid || 0),
+  const figures = useMemo(
+    () => buildFinanceFigures(finance, sheetFrom, sheetTo, classFilter, methodFilter),
+    [finance, sheetFrom, sheetTo, classFilter, methodFilter],
   );
-  const outstandingChangePct = momPct(last?.feesPending || 0, prev?.feesPending || 0);
+  const {
+    monthlyTrend,
+    classCollections,
+    feesCollected,
+    outstandingFees,
+    assessedFees,
+    totalExpensesPeriod,
+    net,
+    revenueGrowthPct,
+    expensesGrowthPct,
+    outstandingChangePct,
+    expenseBreakdown,
+    paymentMethods,
+    revenueSources,
+  } = figures;
   const collectedGrowthPct = revenueGrowthPct;
   const rate = pctOf(feesCollected, assessedFees);
+  const todayKey = toYmd(new Date()).slice(0, 7);
+  const latestMonth =
+    [...monthlyTrend].reverse().find((month) => month.monthKey <= todayKey) ||
+    monthlyTrend[monthlyTrend.length - 1];
+  const latestCollected = latestMonth?.feesCollected || 0;
 
-  const monthlyTrend = useMemo(
-    () =>
-      trends.map((m) => {
-        const income = m.feesCollected || 0;
-        const expenses = (m.expenses || 0) + (m.salaryPaid || 0);
-        return {
-          month: m.label,
-          monthKey: `${m.year}-${String(m.month).padStart(2, "0")}`,
-          monthNum: m.month,
-          year: m.year,
-          income,
-          expenses,
-          feesCollected: m.feesCollected || 0,
-          feesPending: m.feesPending || 0,
-          net: income - expenses,
-        };
-      }),
-    [trends],
-  );
+  const sheetRangeError = Boolean(sheetFrom && sheetTo && sheetFrom > sheetTo);
+
+  const printBalanceSheet = async () => {
+    if (!sheetFrom || !sheetTo || sheetRangeError) return;
+    const preview = openReportPreviewTab("pdf");
+    setPrintingSheet(true);
+    try {
+      const blob = await fetchBalanceSheetPdf(sheetFrom, sheetTo, financeSession?._id);
+      const mode = deliverReportBlob(
+        blob,
+        `Balance-Sheet_${sheetFrom}_to_${sheetTo}.pdf`,
+        "pdf",
+        preview,
+      );
+      toast({
+        title: mode === "preview" ? "Balance sheet preview opened" : "Balance sheet downloaded",
+        description:
+          mode === "preview"
+            ? `${longDate(sheetFrom)} to ${longDate(sheetTo)}. Use Print or Download from the preview window.`
+            : `${longDate(sheetFrom)} to ${longDate(sheetTo)}.`,
+      });
+    } catch (e) {
+      preview?.close();
+      toast({
+        title: "Could not open balance sheet",
+        description: e instanceof Error ? e.message : undefined,
+        variant: "destructive",
+      });
+    } finally {
+      setPrintingSheet(false);
+    }
+  };
 
   const sparklines = useMemo(
     () => ({
@@ -351,78 +659,49 @@ const FinanceDashboard = () => {
     [monthlyTrend],
   );
 
-  const expenseBreakdown = useMemo(() => {
-    const cats = (overview?.charts.expensesByCategory || []).map((c, i) => ({
-      name: EXPENSE_CATEGORY_LABELS[c.category as ExpenseCategory] || c.category,
-      amount: c.total,
-      color: CHART_COLORS[i % CHART_COLORS.length],
-      count: c.count,
+  const expenseTotal = expenseBreakdown.reduce((n, c) => n + c.amount, 0);
+  const paymentMethodTotal = paymentMethods.reduce((n, m) => n + m.amount, 0);
+
+  const agingAnalysis = useMemo(() => {
+    const labels = ["1–30 days", "31–60 days", "61–90 days", "90+ days"];
+    const rows = (finance?.aging || []).filter(
+      (row) => classFilter === "all" || row.className === classFilter,
+    );
+    return labels.map((label, i) => ({
+      label,
+      amount: rows.filter((row) => row.label === label).reduce((n, row) => n + row.amount, 0),
+      students: rows.filter((row) => row.label === label).reduce((n, row) => n + row.students, 0),
+      color: AGING_COLORS[i % AGING_COLORS.length],
     }));
-    if (salaryPaidMonth > 0) {
-      cats.unshift({
-        name: "Staff Salaries",
-        amount: salaryPaidMonth,
-        color: FINANCE_COLORS.primary,
-        count: 0,
-      });
+  }, [finance, classFilter]);
+
+  const paymentStatusRows = useMemo(() => {
+    const totals = new Map<string, number>();
+    for (const row of finance?.paymentStatus || []) {
+      if (classFilter !== "all" && row.className !== classFilter) continue;
+      totals.set(row.name, (totals.get(row.name) || 0) + row.students);
     }
-    return cats;
-  }, [overview, salaryPaidMonth]);
-
-  const expenseTotal = expenseBreakdown.reduce((n, c) => n + c.amount, 0) || totalExpensesPeriod;
-
-  const paymentMethods = useMemo(() => {
-    const rows = overview?.charts.paymentMethods || [];
-    return rows.map((m) => ({
-      name: m.name === "Online" ? "Mobile Wallet" : m.name,
-      amount: m.amount,
-      count: m.count,
-      color: METHOD_COLORS[m.name] || METHOD_COLORS.Other,
+    const base =
+      (totals.get("Fully Paid") || 0) +
+      (totals.get("Partially Paid") || 0) +
+      (totals.get("Unpaid") || 0) || 1;
+    return ["Fully Paid", "Partially Paid", "Unpaid", "Overdue"].map((name) => ({
+      name,
+      students: totals.get(name) || 0,
+      pct: Math.round(((totals.get(name) || 0) / base) * 1000) / 10,
+      color: STATUS_COLORS[name] || FINANCE_COLORS.slate,
     }));
-  }, [overview]);
+  }, [finance, classFilter]);
 
-  const classCollections = useMemo(
-    () =>
-      (overview?.charts.feesByClass || []).map((c, i) => ({
-        ...c,
-        color: CHART_COLORS[i % CHART_COLORS.length],
-      })),
-    [overview],
-  );
-
-  const revenueSources = useMemo(
-    () =>
-      (overview?.charts.revenueByFeeType || []).map((m) => ({
-        month: m.label,
-        tuition: m.monthly,
-        admission: m.admission,
-        examination: 0,
-        transport: 0,
-        other: m.stationery,
-      })),
-    [overview],
-  );
-
-  const agingAnalysis = useMemo(
-    () =>
-      (overview?.charts.agingBuckets || []).map((b, i) => ({
-        ...b,
-        color: AGING_COLORS[i % AGING_COLORS.length],
-      })),
-    [overview],
-  );
-
-  const studentPaymentStatus = useMemo(
-    () =>
-      (overview?.charts.studentPaymentStatus || []).map((s) => ({
-        ...s,
-        color: STATUS_COLORS[s.name] || FINANCE_COLORS.slate,
-      })),
-    [overview],
-  );
+  const studentPaymentStatus = useMemo(() => {
+    if (txStatusFilter === "Paid") return paymentStatusRows.filter((s) => s.name === "Fully Paid");
+    if (txStatusFilter === "Pending") return paymentStatusRows.filter((s) => s.name !== "Fully Paid");
+    if (txStatusFilter === "Failed") return [];
+    return paymentStatusRows;
+  }, [paymentStatusRows, txStatusFilter]);
 
   const transactions = useMemo(() => {
-    const fees: FinanceTransaction[] = (overview?.widgets.recentPayments || []).map((p) => ({
+    const fees: DashboardTx[] = (finance?.recentPayments || []).map((p) => ({
       id: `FEE-${p.id.slice(-6).toUpperCase()}`,
       date: formatShortDate(p.paidAt),
       type: "Fee Payment",
@@ -430,19 +709,22 @@ const FinanceDashboard = () => {
       description: `${p.feeType} · ${monthLabel(p.month, p.year)}${p.voucherNumber ? ` · ${p.voucherNumber}` : ""}`,
       method: mapPaymentMethod(p.paymentMethod),
       amount: p.amount,
-      status: "Paid",
+      status: "Paid" as const,
+      ymd: toYmdFromUnknown(p.paidAt),
+      className: p.className,
     }));
-    const expenses: FinanceTransaction[] = (overview?.widgets.recentExpenses || []).map((e) => ({
+    const expenses: DashboardTx[] = (finance?.recentExpenses || []).map((e) => ({
       id: `EXP-${e.id.slice(-6).toUpperCase()}`,
       date: formatShortDate(e.expenseDate),
       type: "Expense",
       studentOrPayee: e.vendor || e.title,
-      description: EXPENSE_CATEGORY_LABELS[e.category as ExpenseCategory] || e.category,
+      description: e.categoryName || EXPENSE_CATEGORY_LABELS[e.category] || e.category,
       method: mapPaymentMethod(e.paymentMethod),
       amount: e.amount,
-      status: e.status === "paid" ? "Paid" : "Pending",
+      status: (e.status === "paid" ? "Paid" : "Pending") as "Paid" | "Pending",
+      ymd: toYmdFromUnknown(e.expenseDate),
     }));
-    const salaries: FinanceTransaction[] = (overview?.widgets.recentSalaries || []).map((s) => ({
+    const salaries: DashboardTx[] = (finance?.recentSalaries || []).map((s) => ({
       id: `SAL-${s.id.slice(-6).toUpperCase()}`,
       date: formatShortDate(s.paidAt) !== "—" ? formatShortDate(s.paidAt) : `${monthLabel(s.month, s.year)} ${s.year}`,
       type: "Salary",
@@ -450,14 +732,11 @@ const FinanceDashboard = () => {
       description: `Salary · ${monthLabel(s.month, s.year)} ${s.year}`,
       method: mapPaymentMethod(s.paymentMethod),
       amount: s.amount,
-      status: s.status === "paid" ? "Paid" : s.status === "cancelled" ? "Failed" : "Pending",
+      status: (s.status === "paid" ? "Paid" : s.status === "cancelled" ? "Failed" : "Pending") as TxStatus,
+      ymd: toYmdFromUnknown(s.paidAt) || `${s.year}-${String(s.month).padStart(2, "0")}-01`,
     }));
-    return [...fees, ...expenses, ...salaries].sort((a, b) => {
-      const da = new Date(a.date).getTime();
-      const db = new Date(b.date).getTime();
-      return (Number.isNaN(db) ? 0 : db) - (Number.isNaN(da) ? 0 : da);
-    });
-  }, [overview]);
+    return [...fees, ...expenses, ...salaries].sort((a, b) => b.ymd.localeCompare(a.ymd));
+  }, [finance]);
 
   const pendingDues = useMemo(
     () =>
@@ -491,18 +770,13 @@ const FinanceDashboard = () => {
     [classCollections],
   );
 
-  const unpaidStudents = studentPaymentStatus
-    .filter((s) => s.name !== "Fully Paid")
+  const unpaidStudents = paymentStatusRows
+    .filter((s) => s.name === "Partially Paid" || s.name === "Unpaid")
     .reduce((n, s) => n + s.students, 0);
 
   const avgMonthlyRevenue = monthlyTrend.length
     ? Math.round(monthlyTrend.reduce((n, m) => n + m.income, 0) / monthlyTrend.length)
     : 0;
-
-  const periodLabel =
-    overview?.period != null
-      ? `${monthLabel(overview.period.month, overview.period.year)} ${overview.period.year}`
-      : "Current period";
 
   const quickInsights = useMemo(() => {
     const items: { id: string; title: string; detail: string; tone: "success" | "purple" | "warning" | "primary" }[] =
@@ -513,13 +787,13 @@ const FinanceDashboard = () => {
         revenueGrowthPct >= 0
           ? `Fee collection up ${revenueGrowthPct}%`
           : `Fee collection down ${Math.abs(revenueGrowthPct)}%`,
-      detail: "vs. last month",
+      detail: "vs. previous month in range",
       tone: revenueGrowthPct >= 0 ? "success" : "warning",
     });
     items.push({
       id: "dues",
-      title: `${overview?.kpis.defaulterCount || 0} fee defaulters`,
-      detail: formatPkr(overview?.kpis.defaulterOutstanding || outstandingFees, true) + " outstanding",
+      title: `${unpaidStudents} students with unpaid fees`,
+      detail: formatPkr(outstandingFees, true) + " outstanding",
       tone: "purple",
     });
     if (peakMonth.month !== "—") {
@@ -537,46 +811,59 @@ const FinanceDashboard = () => {
       tone: "primary",
     });
     return items.slice(0, 4);
-  }, [revenueGrowthPct, overview, outstandingFees, peakMonth, net]);
+  }, [revenueGrowthPct, unpaidStudents, outstandingFees, peakMonth, net]);
 
   const trendData = useMemo(() => {
     if (periodView === "yearly") {
-      const income = monthlyTrend.reduce((n, m) => n + m.income, 0);
-      const expenses = monthlyTrend.reduce((n, m) => n + m.expenses, 0);
-      return [
-        {
-          month: periodLabel,
-          income,
-          expenses,
-          feesCollected,
-          feesPending: outstandingFees,
-          net: income - expenses,
-        },
-      ];
+      const byYear = new Map<number, (typeof monthlyTrend)[number]>();
+      for (const month of monthlyTrend) {
+        const row = byYear.get(month.year) || {
+          month: String(month.year),
+          monthKey: String(month.year),
+          monthNum: 0,
+          year: month.year,
+          income: 0,
+          expenses: 0,
+          feesCollected: 0,
+          feesPending: 0,
+          net: 0,
+        };
+        row.income += month.income;
+        row.expenses += month.expenses;
+        row.feesCollected += month.feesCollected;
+        row.feesPending += month.feesPending;
+        row.net += month.net;
+        byYear.set(month.year, row);
+      }
+      return [...byYear.values()];
     }
     if (periodView === "quarterly") {
-      const qs = [
-        { label: "Q1", months: monthlyTrend.filter((m) => m.monthNum >= 1 && m.monthNum <= 3) },
-        { label: "Q2", months: monthlyTrend.filter((m) => m.monthNum >= 4 && m.monthNum <= 6) },
-        { label: "Q3", months: monthlyTrend.filter((m) => m.monthNum >= 7 && m.monthNum <= 9) },
-        { label: "Q4", months: monthlyTrend.filter((m) => m.monthNum >= 10 && m.monthNum <= 12) },
-      ];
-      return qs
-        .filter((q) => q.months.length)
-        .map((q) => ({
-          month: q.label,
-          income: q.months.reduce((n, m) => n + m.income, 0),
-          expenses: q.months.reduce((n, m) => n + m.expenses, 0),
-          feesCollected: q.months.reduce((n, m) => n + m.feesCollected, 0),
-          feesPending: q.months.reduce((n, m) => n + m.feesPending, 0),
-          net: q.months.reduce((n, m) => n + m.net, 0),
-        }));
-    }
-    if (monthFilter !== "all") {
-      return monthlyTrend.filter((m) => m.month === monthFilter || m.monthKey === monthFilter);
+      const byQuarter = new Map<string, (typeof monthlyTrend)[number]>();
+      for (const month of monthlyTrend) {
+        const quarter = Math.ceil(month.monthNum / 3);
+        const key = `${month.year}-Q${quarter}`;
+        const row = byQuarter.get(key) || {
+          month: `Q${quarter} '${String(month.year).slice(2)}`,
+          monthKey: key,
+          monthNum: quarter,
+          year: month.year,
+          income: 0,
+          expenses: 0,
+          feesCollected: 0,
+          feesPending: 0,
+          net: 0,
+        };
+        row.income += month.income;
+        row.expenses += month.expenses;
+        row.feesCollected += month.feesCollected;
+        row.feesPending += month.feesPending;
+        row.net += month.net;
+        byQuarter.set(key, row);
+      }
+      return [...byQuarter.values()];
     }
     return monthlyTrend;
-  }, [periodView, monthFilter, monthlyTrend, periodLabel, feesCollected, outstandingFees]);
+  }, [periodView, monthlyTrend]);
 
   const classRows = useMemo(() => {
     if (classFilter === "all") return classCollections;
@@ -584,20 +871,17 @@ const FinanceDashboard = () => {
   }, [classFilter, classCollections]);
 
   const filteredTx = useMemo(() => {
-    const q = txSearch.trim().toLowerCase();
     return transactions.filter((t) => {
+      if (sheetFrom && sheetTo && sheetFrom <= sheetTo && t.ymd && (t.ymd < sheetFrom || t.ymd > sheetTo)) {
+        return false;
+      }
+      if (classFilter !== "all" && t.type === "Fee Payment" && t.className !== classFilter) return false;
       if (methodFilter !== "all" && t.method !== methodFilter) return false;
       if (txStatusFilter !== "all" && t.status !== txStatusFilter) return false;
       if (txTypeFilter !== "all" && t.type !== txTypeFilter) return false;
-      if (!q) return true;
-      return (
-        t.id.toLowerCase().includes(q) ||
-        t.studentOrPayee.toLowerCase().includes(q) ||
-        t.description.toLowerCase().includes(q) ||
-        t.type.toLowerCase().includes(q)
-      );
+      return true;
     });
-  }, [transactions, txSearch, methodFilter, txStatusFilter, txTypeFilter]);
+  }, [transactions, methodFilter, txStatusFilter, txTypeFilter, sheetFrom, sheetTo, classFilter]);
 
   const filteredDues = useMemo(() => {
     const q = dueSearch.trim().toLowerCase();
@@ -622,15 +906,17 @@ const FinanceDashboard = () => {
 
   const clearFilters = () => {
     setPeriodView("monthly");
-    setMonthFilter("all");
     setClassFilter("all");
     setMethodFilter("all");
     setTxStatusFilter("all");
     setTxTypeFilter("all");
-    setTxSearch("");
     setDueSearch("");
     setTxPage(1);
     setDuePage(1);
+    if (sessionFrom && sessionTo) {
+      setSheetFrom(sessionFrom);
+      setSheetTo(sessionTo);
+    }
   };
 
   const feesHref = moduleHref(r, "fees");
@@ -640,7 +926,21 @@ const FinanceDashboard = () => {
     { name: "Pending", value: outstandingFees, color: FINANCE_COLORS.softBlue },
   ];
 
-  if (isLoading) {
+  if (sheetRangeError) {
+    return (
+      <div className="min-h-[50vh] grid place-items-center px-4" style={{ backgroundColor: FINANCE_COLORS.pageBg }}>
+        <div className={cn(cardClass, "p-6 max-w-md text-center space-y-3")}>
+          <AlertTriangle className="h-8 w-8 text-amber-500 mx-auto" />
+          <p className="font-semibold text-[#10264D]">Start date must be on or before the end date</p>
+          <Button type="button" variant="outline" onClick={clearFilters}>
+            Clear
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  if (!finance || isLoading) {
     return (
       <div className="min-h-[50vh] grid place-items-center" style={{ backgroundColor: FINANCE_COLORS.pageBg }}>
         <div className="flex items-center gap-2 text-sm text-slate-500">
@@ -670,121 +970,102 @@ const FinanceDashboard = () => {
     <div className="min-h-full" style={{ backgroundColor: FINANCE_COLORS.pageBg }}>
       <div className="px-4 sm:px-6 lg:px-8 py-5 space-y-5">
         <div className={cn(cardClass, "p-3 sm:p-4")}>
-          <div className="flex flex-wrap items-center gap-2">
-            <Filter className="h-4 w-4 text-slate-400" />
-            <div className="relative flex-1 min-w-[160px] sm:max-w-[220px]">
-              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
-              <Input
-                value={txSearch}
-                onChange={(e) => {
-                  setTxSearch(e.target.value);
+          <div className="flex w-full flex-col gap-2 xl:flex-row xl:items-center xl:justify-between">
+            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+              <Filter className="hidden h-4 w-4 shrink-0 text-slate-400 sm:block" />
+              <DateRangePickerField
+                className="h-8 text-xs"
+                from={sheetFrom}
+                to={sheetTo}
+                onChange={(nextFrom, nextTo) => {
+                  setSheetFrom(nextFrom);
+                  setSheetTo(nextTo);
                   setTxPage(1);
                 }}
-                placeholder="Search transactions..."
-                className="h-8 pl-8 text-xs bg-slate-50 border-slate-200"
               />
+              <Select
+                value={classFilter}
+                onValueChange={(v) => {
+                  setClassFilter(v);
+                  setDuePage(1);
+                }}
+              >
+                <SelectTrigger className="h-8 w-[140px] text-xs">
+                  <SelectValue placeholder="Class" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Classes</SelectItem>
+                  {classCollections.map((c) => (
+                    <SelectItem key={c.className} value={c.className}>
+                      {c.className}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Select
+                value={methodFilter}
+                onValueChange={(v) => {
+                  setMethodFilter(v as "all" | PaymentMethod);
+                  setTxPage(1);
+                }}
+              >
+                <SelectTrigger className="h-8 w-[140px] text-xs">
+                  <SelectValue placeholder="Payment method" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Methods</SelectItem>
+                  {(["Cash", "Bank Transfer", "Mobile Wallet", "Cheque", "Other"] as PaymentMethod[]).map((m) => (
+                    <SelectItem key={m} value={m}>
+                      {m}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Select
+                value={txStatusFilter}
+                onValueChange={(v) => {
+                  setTxStatusFilter(v as "all" | TxStatus);
+                  setTxPage(1);
+                }}
+              >
+                <SelectTrigger className="h-8 w-[130px] text-xs">
+                  <SelectValue placeholder="Status" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Statuses</SelectItem>
+                  <SelectItem value="Paid">Paid</SelectItem>
+                  <SelectItem value="Pending">Pending</SelectItem>
+                  <SelectItem value="Failed">Failed</SelectItem>
+                </SelectContent>
+              </Select>
             </div>
-            <Select value={periodView} onValueChange={(v) => setPeriodView(v as PeriodView)}>
-              <SelectTrigger className="h-8 w-[120px] text-xs">
-                <SelectValue placeholder="Period" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="monthly">Monthly</SelectItem>
-                <SelectItem value="quarterly">Quarterly</SelectItem>
-                <SelectItem value="yearly">Yearly</SelectItem>
-              </SelectContent>
-            </Select>
-            <Select
-              value={monthFilter}
-              onValueChange={(v) => {
-                setMonthFilter(v);
-                setPeriodView("monthly");
-              }}
-            >
-              <SelectTrigger className="h-8 w-[110px] text-xs">
-                <SelectValue placeholder="Month" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All months</SelectItem>
-                {monthlyTrend.map((m) => (
-                  <SelectItem key={m.monthKey} value={m.month}>
-                    {m.month}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <Select
-              value={classFilter}
-              onValueChange={(v) => {
-                setClassFilter(v);
-                setDuePage(1);
-              }}
-            >
-              <SelectTrigger className="h-8 w-[120px] text-xs">
-                <SelectValue placeholder="Class" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All classes</SelectItem>
-                {classCollections.map((c) => (
-                  <SelectItem key={c.className} value={c.className}>
-                    {c.className}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <Select
-              value={methodFilter}
-              onValueChange={(v) => {
-                setMethodFilter(v as "all" | PaymentMethod);
-                setTxPage(1);
-              }}
-            >
-              <SelectTrigger className="h-8 w-[140px] text-xs">
-                <SelectValue placeholder="Payment method" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All methods</SelectItem>
-                {(["Cash", "Bank Transfer", "Mobile Wallet", "Cheque", "Other"] as PaymentMethod[]).map((m) => (
-                  <SelectItem key={m} value={m}>
-                    {m}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <Select
-              value={txStatusFilter}
-              onValueChange={(v) => {
-                setTxStatusFilter(v as "all" | TxStatus);
-                setTxPage(1);
-              }}
-            >
-              <SelectTrigger className="h-8 w-[120px] text-xs">
-                <SelectValue placeholder="Status" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All statuses</SelectItem>
-                <SelectItem value="Paid">Paid</SelectItem>
-                <SelectItem value="Pending">Pending</SelectItem>
-                <SelectItem value="Failed">Failed</SelectItem>
-              </SelectContent>
-            </Select>
-            <Badge
-              variant="outline"
-              className="h-8 border-emerald-200 bg-emerald-50 text-emerald-800 font-normal text-xs"
-            >
-              Live data{isFetching ? "…" : ""}
-            </Badge>
-            <Button type="button" variant="ghost" size="sm" className="h-8 text-xs" onClick={() => refetch()}>
-              Refresh
-            </Button>
-            <Button type="button" variant="ghost" size="sm" className="h-8 text-xs" onClick={clearFilters}>
-              <X className="h-3.5 w-3.5 mr-1" />
-              Clear
-            </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                size="sm"
+                className="h-8 text-xs"
+                disabled={printingSheet || !sheetFrom || !sheetTo || sheetRangeError}
+                onClick={() => void printBalanceSheet()}
+              >
+                {printingSheet ? (
+                  <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Printer className="mr-1 h-3.5 w-3.5" />
+                )}
+                Print Balance Sheet
+              </Button>
+              <Button type="button" variant="ghost" size="sm" className="h-8 text-xs" onClick={() => refetch()}>
+                Refresh
+              </Button>
+              <Button type="button" variant="ghost" size="sm" className="h-8 text-xs" onClick={clearFilters}>
+                <X className="mr-1 h-3.5 w-3.5" />
+                Clear
+              </Button>
+            </div>
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 2xl:grid-cols-4">
           <KpiCard
             label="Total Revenue"
             value={formatPkr(feesCollected)}
@@ -797,7 +1078,7 @@ const FinanceDashboard = () => {
           />
           <KpiCard
             label="Total Expenses"
-            value={formatPkr(totalExpensesPeriod || expensesMonth + salaryPaidMonth)}
+            value={formatPkr(totalExpensesPeriod)}
             changePct={expensesGrowthPct}
             icon={CreditCard}
             iconBg="rgba(36,120,232,0.12)"
@@ -817,7 +1098,7 @@ const FinanceDashboard = () => {
           />
           <KpiCard
             label="Collected Fees"
-            value={formatPkr(overview?.kpis.feesCollectedMonth || last?.feesCollected || 0)}
+            value={formatPkr(latestCollected)}
             changePct={collectedGrowthPct}
             icon={Receipt}
             iconBg="rgba(13,148,136,0.12)"
@@ -1057,7 +1338,7 @@ const FinanceDashboard = () => {
                     {d.name}
                   </span>
                   <span className="font-medium text-[#10264D]">
-                    {pctOf(d.amount, feesCollected)}%
+                    {pctOf(d.amount, paymentMethodTotal)}%
                     {d.count != null && <span className="text-slate-400 font-normal"> · {d.count}</span>}
                   </span>
                 </div>
@@ -1301,94 +1582,70 @@ const FinanceDashboard = () => {
                   <SelectValue placeholder="Type" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="all">All types</SelectItem>
+                  <SelectItem value="all">All Types</SelectItem>
                   <SelectItem value="Fee Payment">Fee Payment</SelectItem>
                   <SelectItem value="Expense">Expense</SelectItem>
                   <SelectItem value="Salary">Salary</SelectItem>
                 </SelectContent>
               </Select>
             </div>
-            <div className="overflow-x-auto">
-              <table className="w-full text-xs">
-                <thead>
-                  <tr className="text-left text-slate-500 border-b border-slate-100">
-                    <th className="px-4 py-2.5 font-medium">Date</th>
-                    <th className="px-2 py-2.5 font-medium">Type</th>
-                    <th className="px-2 py-2.5 font-medium">Description</th>
-                    <th className="px-2 py-2.5 font-medium text-right">Amount</th>
-                    <th className="px-4 py-2.5 font-medium">Status</th>
-                    <th className="px-2 py-2.5 font-medium"> </th>
+            <table className="w-full table-fixed text-xs">
+              <thead>
+                <tr className="text-left text-slate-500 border-b border-slate-100">
+                  <th className="w-[22%] px-3 py-2.5 font-medium">Date</th>
+                  <th className="w-[28%] px-2 py-2.5 font-medium">Type</th>
+                  <th className="w-[24%] px-2 py-2.5 font-medium text-right">Amount</th>
+                  <th className="w-[18%] px-2 py-2.5 font-medium">Status</th>
+                  <th className="w-[8%] px-2 py-2.5 font-medium"> </th>
+                </tr>
+              </thead>
+              <tbody>
+                {txSlice.map((t) => (
+                  <tr
+                    key={t.id}
+                    role="button"
+                    tabIndex={0}
+                    className="border-b border-slate-50 hover:bg-slate-50/80 cursor-pointer focus-visible:bg-slate-100 focus-visible:outline-none"
+                    onClick={() => setSelectedTx(t)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        setSelectedTx(t);
+                      }
+                    }}
+                    aria-label={`View transaction ${t.id}`}
+                  >
+                    <td className="px-3 py-2.5 text-slate-600">{t.date}</td>
+                    <td className="px-2 py-2.5 font-medium text-[#10264D]">{t.type}</td>
+                    <td className="px-2 py-2.5 text-right font-semibold text-[#10264D]">
+                      {formatPkr(t.amount)}
+                    </td>
+                    <td className="px-2 py-2.5">{statusBadge(t.status)}</td>
+                    <td className="px-2 py-2.5">
+                      <span className="inline-flex text-slate-400" aria-hidden>
+                        <Eye className="h-3.5 w-3.5" />
+                      </span>
+                    </td>
                   </tr>
-                </thead>
-                <tbody>
-                  {txSlice.map((t) => (
-                    <tr
-                      key={t.id}
-                      role="button"
-                      tabIndex={0}
-                      className="border-b border-slate-50 hover:bg-slate-50/80 cursor-pointer focus-visible:bg-slate-100 focus-visible:outline-none"
-                      onClick={() => setSelectedTx(t)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter" || e.key === " ") {
-                          e.preventDefault();
-                          setSelectedTx(t);
-                        }
-                      }}
-                      aria-label={`View transaction ${t.id}`}
-                    >
-                      <td className="px-4 py-2.5 whitespace-nowrap text-slate-600">{t.date}</td>
-                      <td className="px-2 py-2.5 text-[#10264D] font-medium whitespace-nowrap">{t.type}</td>
-                      <td className="px-2 py-2.5 text-slate-600 max-w-[140px] truncate">
-                        {t.studentOrPayee} — {t.description}
-                      </td>
-                      <td className="px-2 py-2.5 text-right font-semibold text-[#10264D] whitespace-nowrap">
-                        {formatPkr(t.amount)}
-                      </td>
-                      <td className="px-4 py-2.5">{statusBadge(t.status)}</td>
-                      <td className="px-2 py-2.5">
-                        <span className="inline-flex text-slate-400" aria-hidden>
-                          <Eye className="h-3.5 w-3.5" />
-                        </span>
-                      </td>
-                    </tr>
-                  ))}
-                  {!txSlice.length && (
-                    <tr>
-                      <td colSpan={6} className="px-4 py-8 text-center text-slate-500">
-                        No transactions match your filters.
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
-            <div className="px-4 py-2.5 flex items-center justify-between text-xs text-slate-500">
-              <span>
-                Page {txPage} of {txPages}
-              </span>
-              <div className="flex gap-1">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="h-7"
-                  disabled={txPage <= 1}
-                  onClick={() => setTxPage((p) => p - 1)}
-                >
-                  Prev
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="h-7"
-                  disabled={txPage >= txPages}
-                  onClick={() => setTxPage((p) => p + 1)}
-                >
-                  Next
-                </Button>
-              </div>
-            </div>
+                ))}
+                {!txSlice.length && (
+                  <tr>
+                    <td colSpan={5} className="px-4 py-8 text-center text-slate-500">
+                      No transactions match your filters.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+            <ListPagination
+              compact
+              page={txPage}
+              totalPages={txPages}
+              total={filteredTx.length}
+              pageSize={pageSize}
+              onPageChange={setTxPage}
+              noun="transactions"
+            />
           </div>
 
           <div className={cn(cardClass, "xl:col-span-4 overflow-hidden")}>
@@ -1490,31 +1747,19 @@ const FinanceDashboard = () => {
                 </tbody>
               </table>
             </div>
-            <div className="px-4 py-3 border-t border-slate-100 flex items-center justify-between gap-2">
+            <div className="border-t border-slate-100 px-4 py-2.5">
               <p className="text-xs font-semibold text-[#EF4444]">Total Pending {formatPkr(pendingTotal)}</p>
-              <div className="flex gap-1">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="h-7 text-xs"
-                  disabled={duePage <= 1}
-                  onClick={() => setDuePage((p) => p - 1)}
-                >
-                  Prev
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="h-7 text-xs"
-                  disabled={duePage >= duePages}
-                  onClick={() => setDuePage((p) => p + 1)}
-                >
-                  Next
-                </Button>
-              </div>
             </div>
+            <ListPagination
+              compact
+              page={duePage}
+              totalPages={duePages}
+              total={filteredDues.length}
+              pageSize={pageSize}
+              onPageChange={setDuePage}
+              noun="dues"
+              className="border-t-0"
+            />
           </div>
 
           <div className={cn(cardClass, "xl:col-span-3 p-4")}>

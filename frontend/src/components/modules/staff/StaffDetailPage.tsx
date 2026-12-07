@@ -1,27 +1,30 @@
-import { useMemo, useState, type ReactNode } from "react";
-import { Link } from "react-router-dom";
+import { useMemo, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
   ArrowLeft,
   Calendar,
-  ChevronDown,
+  CheckCircle2,
   Clock,
-  Download,
-  FileSpreadsheet,
   FileText,
   KeyRound,
+  Mail,
+  Phone,
   Receipt,
   User,
+  UserX,
+  Wallet,
 } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import PanelStatCard from "@/components/modules/PanelStatCard";
+import { DefaulterListDownload } from "@/components/modules/student-management/DefaulterListDownload";
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+  deliverReportBlob,
+  openReportPreviewTab,
+  safeReportFileToken,
+} from "@/lib/reportDownload";
 import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/hooks/use-toast";
 import { resolveUploadUrl } from "@/lib/api";
@@ -32,6 +35,7 @@ import {
   fetchStaffUsers,
   normalizeModulePermissions,
   roleDisplayLabel,
+  displayEmail,
   type ModuleRegistryEntry,
   type PermissionDefinition,
   type RoleOption,
@@ -41,6 +45,7 @@ import {
 import {
   fetchAcademySalaries,
   fetchAcademySalarySummary,
+  salaryNetAmount,
   type AcademySalaryRecord,
 } from "@/lib/studentManagementApi";
 import { fetchStaffAttendanceHistory, type StaffAttendanceRecord } from "@/lib/aiAttendanceApi";
@@ -49,6 +54,16 @@ import { formatPkr, MONTH_NAMES } from "@/components/modules/student-management/
 import { DAY_LABELS, DAY_ORDER, subjectColor } from "@/components/modules/timetable/constants";
 import type { Weekday } from "@/lib/configApi";
 import { moduleHref } from "@/lib/panelMenus";
+import {
+  applyBackendModulePermissions,
+  emptyActionCaps,
+  resolveModuleCaps,
+  type ModuleActionCaps,
+} from "@/lib/permissions";
+import { usePermissions } from "@/hooks/usePermissions";
+import type { Role } from "@/lib/auth";
+import StaffAdvancesTab from "@/components/modules/student-management/StaffAdvancesTab";
+import { cn, formatClockTime } from "@/lib/utils";
 
 function roleNameOf(user?: StaffUser | null) {
   const r = user?.role;
@@ -57,19 +72,33 @@ function roleNameOf(user?: StaffUser | null) {
 }
 
 function fmtTime(iso?: string) {
-  if (!iso) return "—";
-  try {
-    return new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-  } catch {
-    return "—";
-  }
+  return formatClockTime(iso);
 }
 
 function fmtDate(iso?: string) {
   if (!iso) return "—";
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "—";
-  return d.toLocaleDateString();
+  return d.toLocaleDateString([], { year: "numeric", month: "short", day: "numeric" });
+}
+
+function fmtDateTime(iso?: string) {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "—";
+  return d.toLocaleString("en-US", {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: true,
+  });
+}
+
+function staffDisplayId(userId: string) {
+  const tail = userId.replace(/[^a-f0-9]/gi, "").slice(-4).toUpperCase() || "0000";
+  return `STF-${tail}`;
 }
 
 function StatusPill({ status }: { status: string }) {
@@ -87,15 +116,6 @@ function StatusPill({ status }: { status: string }) {
     <span className={`text-xs font-semibold rounded-full px-2 py-0.5 capitalize ${colors[status] || "bg-muted text-muted-foreground"}`}>
       {status.replace("_", " ")}
     </span>
-  );
-}
-
-function StatCard({ label, value, tone }: { label: string; value: ReactNode; tone?: string }) {
-  return (
-    <Card className="p-4">
-      <div className="text-xs text-muted-foreground">{label}</div>
-      <div className={`font-display text-xl font-bold ${tone || "text-primary"}`}>{value}</div>
-    </Card>
   );
 }
 
@@ -193,9 +213,25 @@ function StaffPermissionsPanel({
   );
 }
 
-export default function StaffDetailPage({ staffId }: { staffId: string }) {
+export default function StaffDetailPage({
+  staffId,
+  caps,
+}: {
+  staffId: string;
+  caps?: ModuleActionCaps;
+}) {
   const { user } = useAuth();
   const { toast } = useToast();
+  const { perms } = usePermissions();
+  const viewerRole = (user?.role ?? "admin") as Role;
+  // Advances & Loans has its own permission — only show the block to people who can view it.
+  const canViewAdvances = resolveModuleCaps(
+    "advances-loans",
+    applyBackendModulePermissions(perms[viewerRole], user?.modulePermissions, viewerRole, user?.isSystemAdmin)["advances-loans"],
+    user?.modulePermissions,
+    viewerRole,
+    user?.isSystemAdmin,
+  ).canView;
   const role = user?.role || "admin";
   const backHref = moduleHref(role, "staff-management");
   const now = new Date();
@@ -203,6 +239,20 @@ export default function StaffDetailPage({ staffId }: { staffId: string }) {
   const [year, setYear] = useState(now.getFullYear());
   const [sessionId, setSessionId] = useState("");
   const [exporting, setExporting] = useState<StaffReportFormat | null>(null);
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  const staffTabs = ["permissions", "payroll", "attendance", "timetable", "report"] as const;
+  const tabFromUrl = searchParams.get("tab") || "";
+  const activeTab = (staffTabs as readonly string[]).includes(tabFromUrl)
+    ? tabFromUrl
+    : "permissions";
+
+  const setActiveTab = (next: string) => {
+    const params = new URLSearchParams(searchParams);
+    if (next === "permissions") params.delete("tab");
+    else params.set("tab", next);
+    setSearchParams(params, { replace: true });
+  };
 
   const { data: staffList = [], isLoading: staffLoading } = useQuery({
     queryKey: ["users-module-list", "staff"],
@@ -267,6 +317,7 @@ export default function StaffDetailPage({ staffId }: { staffId: string }) {
 
   const handleExport = async (format: StaffReportFormat) => {
     setExporting(format);
+    const preview = openReportPreviewTab(format);
     try {
       const blob = await exportStaffReport(staffId, {
         format,
@@ -274,14 +325,21 @@ export default function StaffDetailPage({ staffId }: { staffId: string }) {
         year,
         sessionId: activeSessionId || undefined,
       });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = format === "pdf" ? `staff-report.pdf` : `staff-report.xlsx`;
-      a.click();
-      URL.revokeObjectURL(url);
-      toast({ title: format === "pdf" ? "PDF downloaded" : "Excel downloaded" });
+      const staffToken = safeReportFileToken(staff?.name || "staff");
+      const monthToken = safeReportFileToken(MONTH_NAMES[month - 1] || String(month));
+      const mode = deliverReportBlob(
+        blob,
+        `${staffToken}_${monthToken}-${year}.${format}`,
+        format,
+        preview,
+      );
+      toast({
+        title: mode === "preview" ? "Report preview opened" : "Excel downloaded",
+        description:
+          mode === "preview" ? "Use Print or Download from the preview window." : undefined,
+      });
     } catch {
+      preview?.close();
       toast({ title: "Export failed", variant: "destructive" });
     } finally {
       setExporting(null);
@@ -306,60 +364,200 @@ export default function StaffDetailPage({ staffId }: { staffId: string }) {
 
   const imgSrc = staff.profileImage ? resolveUploadUrl(staff.profileImage) : undefined;
   const roleLabel = roleDisplayLabel(roleNameOf(staff));
+  const moduleCount = Object.values(normalizeModulePermissions(staff.modulePermissions)).filter(
+    (a) => a.length > 0,
+  ).length;
 
   return (
-    <div className="px-4 sm:px-6 lg:px-8 py-6 space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex items-start gap-3 min-w-0">
-          <Button variant="ghost" size="sm" className="mt-1" asChild>
-            <Link to={backHref} aria-label="Back to staff list">
-              <ArrowLeft className="h-4 w-4" />
-            </Link>
-          </Button>
-          <div className="h-14 w-14 rounded-full bg-muted overflow-hidden border border-border shrink-0">
-            {imgSrc ? <img src={imgSrc} alt="" className="h-full w-full object-cover" /> : <User className="h-7 w-7 m-3.5 text-muted-foreground" />}
+    <div className="w-full px-4 sm:px-6 lg:px-8 py-6 space-y-4">
+      <div className="rounded-xl border-0 bg-white px-4 py-3 sm:px-5 sm:py-3.5 shadow-sm ring-1 ring-black/[0.04]">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex min-w-0 items-center gap-3">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary">
+              <User className="h-5 w-5 text-primary-foreground" strokeWidth={2.25} />
+            </span>
+            <div className="min-w-0">
+              <h2 className="text-lg sm:text-xl font-bold tracking-tight text-[#1a2b4b] leading-tight">
+                Staff Account Details
+              </h2>
+              <p className="mt-0.5 text-xs sm:text-sm leading-snug text-slate-500 max-w-xl">
+                Manage staff information, account status and access.
+              </p>
+            </div>
           </div>
-          <div className="min-w-0">
-            <h2 className="font-display text-xl font-bold text-primary truncate">{staff.name}</h2>
-            <p className="text-sm text-muted-foreground">
-              {roleLabel}
-              {staff.email ? ` · ${staff.email}` : ""}
-              {staff.phone ? ` · ${staff.phone}` : ""}
-            </p>
-            <p className="text-xs mt-1">
-              Monthly salary <span className="font-semibold text-primary">{formatPkr(staff.salary)}</span>
-              {" · "}
-              {staff.isActive ? "Active" : "Inactive"}
+          <div className="shrink-0 rounded-lg bg-primary/10 px-3 py-2 max-w-[14rem]">
+            <p className="text-xs sm:text-sm italic leading-snug text-[#1a2b4b]/80">
+              <span className="mr-1 text-primary not-italic font-serif text-base leading-none">
+                &ldquo;
+              </span>
+              Teachers plant seeds that grow forever.
+              <span className="ml-0.5 text-primary not-italic font-serif text-base leading-none">
+                &rdquo;
+              </span>
             </p>
           </div>
         </div>
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button variant="outline" size="sm" className="gap-1" disabled={!!exporting}>
-              <Download className="h-4 w-4" />
-              {exporting ? "Exporting…" : "Complete report"}
-              <ChevronDown className="h-3.5 w-3.5 opacity-70" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            <DropdownMenuItem className="gap-2" onClick={() => void handleExport("xlsx")}>
-              <FileSpreadsheet className="h-4 w-4" /> Excel (.xlsx)
-            </DropdownMenuItem>
-            <DropdownMenuItem className="gap-2" onClick={() => void handleExport("pdf")}>
-              <FileText className="h-4 w-4" /> PDF report
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
       </div>
 
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <StatCard label="Paid" value={formatPkr(salarySummary?.totalPaid)} tone="text-accent" />
-        <StatCard label="Pending" value={formatPkr(salarySummary?.totalPending)} tone="text-destructive" />
-        <StatCard label="Vouchers" value={salarySummary?.recordsCount ?? salaries.length} />
-        <StatCard label="Present (month)" value={attCounts.present} />
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-stretch">
+        <div className="xl:col-span-7 rounded-2xl border-0 bg-white p-5 sm:p-6 shadow-sm ring-1 ring-black/[0.04]">
+          <div className="flex flex-col sm:flex-row gap-5 sm:items-start">
+            <div className="h-24 w-24 sm:h-28 sm:w-28 shrink-0 rounded-full overflow-hidden bg-slate-100 ring-4 ring-slate-50 flex items-center justify-center">
+              {imgSrc ? (
+                <img src={imgSrc} alt="" className="h-full w-full object-cover" />
+              ) : (
+                <User className="h-10 w-10 text-slate-400" />
+              )}
+            </div>
+            <div className="min-w-0 flex-1 space-y-4">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-[#1a2b4b] truncate">
+                  {staff.name}
+                </h2>
+                <span
+                  className={cn(
+                    "inline-flex text-xs font-semibold rounded-full px-2.5 py-0.5",
+                    staff.isActive
+                      ? "bg-emerald-100 text-emerald-700"
+                      : "bg-slate-100 text-slate-600",
+                  )}
+                >
+                  {staff.isActive ? "Active" : "Inactive"}
+                </span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-x-4 gap-y-4">
+                <div className="space-y-4">
+                  <div className="flex items-start gap-2.5 min-w-0">
+                    <User className="h-4 w-4 mt-0.5 shrink-0 text-slate-400" />
+                    <div className="min-w-0">
+                      <p className="text-xs text-slate-500">Staff ID</p>
+                      <p className="text-sm font-semibold text-[#1a2b4b] tabular-nums">
+                        {staffDisplayId(staff._id)}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-start gap-2.5 min-w-0">
+                    <Calendar className="h-4 w-4 mt-0.5 shrink-0 text-slate-400" />
+                    <div className="min-w-0">
+                      <p className="text-xs text-slate-500">Joined on</p>
+                      <p className="text-sm font-semibold text-[#1a2b4b]">
+                        {fmtDate(staff.createdAt)}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+                <div className="flex items-start gap-2.5 min-w-0">
+                  <Mail className="h-4 w-4 mt-0.5 shrink-0 text-slate-400" />
+                  <div className="min-w-0">
+                    <p className="text-xs text-slate-500">Email</p>
+                    <p className="text-sm font-medium text-primary break-all">
+                      {displayEmail(staff.email)}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-start gap-2.5 min-w-0">
+                  <Phone className="h-4 w-4 mt-0.5 shrink-0 text-slate-400" />
+                  <div className="min-w-0">
+                    <p className="text-xs text-slate-500">Phone</p>
+                    <p className="text-sm font-semibold text-[#1a2b4b]">
+                      {staff.phone || "—"}
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="xl:col-span-5 grid grid-cols-2 gap-3 sm:gap-4">
+          <PanelStatCard
+            label="Account Status"
+            value={staff.isActive ? "Active" : "Inactive"}
+            hint={staff.isActive ? "Can access the portal" : "Login disabled"}
+            icon={staff.isActive ? CheckCircle2 : UserX}
+            iconWrapClass={staff.isActive ? "bg-[#d1fae5]" : "bg-[#fee2e2]"}
+            iconClass={staff.isActive ? "text-[#059669]" : "text-[#dc2626]"}
+          />
+          <PanelStatCard
+            label="Role"
+            value={roleLabel || "Staff"}
+            hint="Staff account"
+            icon={User}
+            iconWrapClass="bg-[#ede9fe]"
+            iconClass="text-[#7c3aed]"
+          />
+          <button
+            type="button"
+            className="text-left rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+            onClick={() => setActiveTab("permissions")}
+          >
+            <PanelStatCard
+              label="Modules"
+              value={moduleCount}
+              hint="View permissions"
+              hintClass="text-primary"
+              icon={KeyRound}
+              iconWrapClass="bg-[#dbeafe]"
+              iconClass="text-[#2563eb]"
+            />
+          </button>
+          <PanelStatCard
+            label="Last Login"
+            value={staff.lastLogin ? fmtDateTime(staff.lastLogin) : "Never"}
+            valueClass="text-base sm:text-lg leading-snug"
+            hint={staff.lastLogin ? "Most recent sign-in" : "Has not signed in yet"}
+            icon={Clock}
+            iconWrapClass="bg-[#ffedd5]"
+            iconClass="text-[#ea580c]"
+          />
+        </div>
       </div>
 
-      <Tabs defaultValue="permissions">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <PanelStatCard
+          label="Paid"
+          value={formatPkr(salarySummary?.totalPaid)}
+          hint="Salary paid"
+          icon={Wallet}
+          iconWrapClass="bg-[#d1fae5]"
+          iconClass="text-[#059669]"
+        />
+        <PanelStatCard
+          label="Pending"
+          value={formatPkr(salarySummary?.totalPending)}
+          hint="Awaiting payment"
+          icon={Receipt}
+          iconWrapClass="bg-[#fee2e2]"
+          iconClass="text-[#dc2626]"
+        />
+        <PanelStatCard
+          label="Vouchers"
+          value={salarySummary?.recordsCount ?? salaries.length}
+          hint="Salary records"
+          icon={FileText}
+          iconWrapClass="bg-[#dbeafe]"
+          iconClass="text-[#2563eb]"
+        />
+        <PanelStatCard
+          label="Present (month)"
+          value={attCounts.present}
+          hint={`${MONTH_NAMES[month - 1]} ${year}`}
+          icon={CheckCircle2}
+          iconWrapClass="bg-[#ede9fe]"
+          iconClass="text-[#7c3aed]"
+        />
+      </div>
+
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        <DefaulterListDownload
+          size="default"
+          label="Print / Export"
+          exporting={exporting}
+          onDownload={(format) => void handleExport(format)}
+        />
+      </div>
+
+      <Tabs value={activeTab} onValueChange={setActiveTab}>
         <TabsList className="flex flex-wrap h-auto gap-1">
           <TabsTrigger value="permissions" className="gap-1">
             <KeyRound className="h-3.5 w-3.5" /> Permissions
@@ -392,6 +590,8 @@ export default function StaffDetailPage({ staffId }: { staffId: string }) {
                     <th className="text-left p-3">Period</th>
                     <th className="text-left p-3">Voucher</th>
                     <th className="text-left p-3">Amount</th>
+                    <th className="text-left p-3">Advance / loan</th>
+                    <th className="text-left p-3">Net</th>
                     <th className="text-left p-3">Status</th>
                     <th className="text-left p-3">Paid on</th>
                     <th className="text-left p-3">Method</th>
@@ -399,16 +599,20 @@ export default function StaffDetailPage({ staffId }: { staffId: string }) {
                 </thead>
                 <tbody>
                   {salaryLoading && (
-                    <tr><td colSpan={6} className="p-6 text-center text-muted-foreground">Loading payroll…</td></tr>
+                    <tr><td colSpan={8} className="p-6 text-center text-muted-foreground">Loading payroll…</td></tr>
                   )}
                   {!salaryLoading && salaries.length === 0 && (
-                    <tr><td colSpan={6} className="p-6 text-center text-muted-foreground">No salary vouchers yet.</td></tr>
+                    <tr><td colSpan={8} className="p-6 text-center text-muted-foreground">No salary vouchers yet.</td></tr>
                   )}
                   {salaries.map((r: AcademySalaryRecord) => (
                     <tr key={r._id} className="border-t">
                       <td className="p-3">{MONTH_NAMES[(r.month || 1) - 1]} {r.year}</td>
                       <td className="p-3 font-mono text-xs">{r.voucherNumber || "—"}</td>
                       <td className="p-3">{formatPkr(r.amount)}</td>
+                      <td className="p-3 text-rose-600">
+                        {(r.advanceDeductionTotal || 0) > 0 ? `− ${formatPkr(r.advanceDeductionTotal)}` : "—"}
+                      </td>
+                      <td className="p-3 font-semibold">{formatPkr(salaryNetAmount(r))}</td>
                       <td className="p-3"><StatusPill status={r.status} /></td>
                       <td className="p-3 text-muted-foreground">{fmtDate(r.paidAt)}</td>
                       <td className="p-3 capitalize">{r.paymentMethod?.replace("_", " ") || "—"}</td>
@@ -418,6 +622,13 @@ export default function StaffDetailPage({ staffId }: { staffId: string }) {
               </table>
             </div>
           </Card>
+          {canViewAdvances ? (
+            <div className="pt-2">
+              <div className="mb-2 font-semibold text-primary">Advances & loans</div>
+              {/* Read-only here; give / edit from Finance → Advances & Loans. */}
+              <StaffAdvancesTab caps={{ ...emptyActionCaps(), canView: true }} staffId={staffId} />
+            </div>
+          ) : null}
         </TabsContent>
 
         <TabsContent value="attendance" className="mt-4 space-y-3">

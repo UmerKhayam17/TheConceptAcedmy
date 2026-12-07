@@ -1,6 +1,6 @@
 import { getApiRoot, parseJson } from "@/lib/api";
 
-export type Role = "admin" | "accountant" | "teacher" | "parent" | "student";
+export type Role = "admin" | "accountant" | "teacher" | "non_teaching_staff" | "parent" | "student";
 
 export interface SessionUser {
   id: string;
@@ -9,24 +9,35 @@ export interface SessionUser {
   role: Role;
   profileImage?: string | null;
   modulePermissions?: Record<string, string[]>;
+  /** Bootstrap admin (SEED_ADMIN_EMAIL) — full access; other admins use modulePermissions. */
+  isSystemAdmin?: boolean;
 }
 
-const USER_KEY = "tces_user";
+/** localStorage key of the signed-in user. Exported so listeners (App, useAuth) share one name. */
+export const USER_KEY = "tces_user";
 const ACCESS_KEY = "tces_access";
-const REFRESH_LOCK_KEY = "tces_refresh_lock";
+/** Legacy cross-tab refresh lock — no longer used (backend no longer rotates per refresh). */
+const LEGACY_REFRESH_LOCK_KEY = "tces_refresh_lock";
 
 const AUTH_EVT = "tces-auth-change";
+/** Refresh access token this long before JWT exp (works with ~15m access lifetime). */
 const REFRESH_BUFFER_MS = 90_000;
+const REFRESH_RETRY_ATTEMPTS = 3;
+const RESTORE_RETRY_MS = 4_000;
+/** Give up on a single /auth request after this long so a hung backend cannot stall the UI. */
+const AUTH_REQUEST_TIMEOUT_MS = 8_000;
 
 const authChannel =
   typeof BroadcastChannel !== "undefined" ? new BroadcastChannel("tces-auth") : null;
 
 /** In-memory only — never persist access JWT in localStorage (XSS can steal it). */
 let memoryAccessToken: string | null = null;
+let restoreRetryTimer: ReturnType<typeof setTimeout> | null = null;
 
 function purgeLegacyAccessTokenStorage() {
   try {
     localStorage.removeItem(ACCESS_KEY);
+    localStorage.removeItem(LEGACY_REFRESH_LOCK_KEY);
     sessionStorage.removeItem(ACCESS_KEY);
   } catch {
     /* ignore */
@@ -64,10 +75,21 @@ function persistUser(user: SessionUser) {
   localStorage.setItem(USER_KEY, JSON.stringify(user));
 }
 
+/** Browser-stored choices that belong to one signed-in user and must not carry over. */
+const PER_USER_STORAGE_KEYS = ["parent_selected_student_id"];
+const PER_USER_SESSION_KEYS = ["panel:academic-session-id"];
+
 export function clearStorage() {
   localStorage.removeItem(USER_KEY);
+  try {
+    PER_USER_STORAGE_KEYS.forEach((k) => localStorage.removeItem(k));
+    PER_USER_SESSION_KEYS.forEach((k) => sessionStorage.removeItem(k));
+  } catch {
+    /* storage blocked — nothing to clear */
+  }
   setAccessToken(null);
   stopProactiveRefresh();
+  stopRestoreRetry();
 }
 
 /** Clear session and notify listeners (route guards redirect to login). */
@@ -79,7 +101,16 @@ export function invalidateSession() {
 
 export function normalizeRole(role: string | undefined): Role | null {
   const r = String(role || "").toLowerCase();
-  if (r === "admin" || r === "accountant" || r === "teacher" || r === "parent" || r === "student") return r;
+  if (
+    r === "admin" ||
+    r === "accountant" ||
+    r === "teacher" ||
+    r === "non_teaching_staff" ||
+    r === "parent" ||
+    r === "student"
+  ) {
+    return r;
+  }
   return null;
 }
 
@@ -112,6 +143,13 @@ function stopProactiveRefresh() {
   }
 }
 
+function stopRestoreRetry() {
+  if (restoreRetryTimer) {
+    clearTimeout(restoreRetryTimer);
+    restoreRetryTimer = null;
+  }
+}
+
 function scheduleProactiveRefresh(token: string) {
   stopProactiveRefresh();
   const exp = decodeTokenExpiryMs(token);
@@ -124,18 +162,24 @@ function scheduleProactiveRefresh(token: string) {
   }, delay);
 }
 
-function broadcastToken(token: string) {
-  authChannel?.postMessage({ type: "token", accessToken: token });
+/** Soft retry after temporary restore failures (backend restart / HMR race). */
+function scheduleRestoreRetry() {
+  stopRestoreRetry();
+  restoreRetryTimer = setTimeout(() => {
+    restoreRetryTimer = null;
+    void restoreSessionOnce().catch(() => {
+      /* ignore */
+    });
+  }, RESTORE_RETRY_MS);
 }
 
+/**
+ * Only logout is shared across tabs. Each tab refreshes its own access token: the backend
+ * keeps the refresh cookie stable between refreshes, so tabs never invalidate each other.
+ */
 if (authChannel) {
   authChannel.onmessage = (event) => {
-    const data = event.data as { type?: string; accessToken?: string };
-    if (data?.type === "token" && data.accessToken) {
-      setAccessToken(data.accessToken);
-      scheduleProactiveRefresh(data.accessToken);
-      dispatch();
-    }
+    const data = event.data as { type?: string };
     if (data?.type === "logout") {
       clearStorage();
       dispatch();
@@ -147,36 +191,25 @@ function sleep(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-function tryAcquireRefreshLock(): boolean {
+/** fetch that aborts after AUTH_REQUEST_TIMEOUT_MS (the abort surfaces as a thrown error). */
+async function fetchWithTimeout(url: string, init: RequestInit): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), AUTH_REQUEST_TIMEOUT_MS);
   try {
-    const now = Date.now();
-    const raw = localStorage.getItem(REFRESH_LOCK_KEY);
-    if (raw) {
-      const lock = JSON.parse(raw) as { ts?: number };
-      if (lock.ts && now - lock.ts < 15_000) return false;
-    }
-    localStorage.setItem(REFRESH_LOCK_KEY, JSON.stringify({ ts: now }));
-    return true;
-  } catch {
-    return true;
-  }
-}
-
-function releaseRefreshLock() {
-  try {
-    localStorage.removeItem(REFRESH_LOCK_KEY);
-  } catch {
-    /* ignore */
+    return await fetch(url, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
   }
 }
 
 async function fetchMe(accessToken: string): Promise<SessionUser | null> {
   try {
-    const res = await fetch(`${getApiRoot()}/auth/me`, {
+    const res = await fetchWithTimeout(`${getApiRoot()}/auth/me`, {
       method: "GET",
       credentials: "include",
       headers: { Authorization: `Bearer ${accessToken}` },
     });
+    if (res.status === 401 || res.status === 403) return null;
     if (!res.ok) return null;
     const body = await parseJson<{ success?: boolean; data?: SessionUser }>(res);
     const d = body.data;
@@ -190,46 +223,76 @@ async function fetchMe(accessToken: string): Promise<SessionUser | null> {
       role,
       profileImage: (d as SessionUser).profileImage || null,
       modulePermissions: d.modulePermissions,
+      isSystemAdmin: Boolean((d as SessionUser).isSystemAdmin),
     };
   } catch {
     return null;
   }
 }
 
-type RefreshResult = { token: string | null; authFailed: boolean };
+type RefreshResult = {
+  token: string | null;
+  /** Backend confirmed the refresh session is invalid/revoked (401/403). */
+  authFailed: boolean;
+  /** Network error, timeout, or HTTP 5xx / other soft failure. */
+  temporaryFailure: boolean;
+};
 
 async function fetchRefreshOnce(): Promise<RefreshResult> {
   try {
-    const res = await fetch(`${getApiRoot()}/auth/refresh`, {
+    const res = await fetchWithTimeout(`${getApiRoot()}/auth/refresh`, {
       method: "POST",
       credentials: "include",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({}),
     });
     if (res.status === 401 || res.status === 403) {
-      return { token: null, authFailed: true };
+      return { token: null, authFailed: true, temporaryFailure: false };
+    }
+    if (res.status >= 500 || res.status === 429) {
+      return { token: null, authFailed: false, temporaryFailure: true };
     }
     if (!res.ok) {
-      return { token: null, authFailed: false };
+      return { token: null, authFailed: false, temporaryFailure: true };
     }
     const body = await parseJson<{ success?: boolean; data?: { accessToken?: string } }>(res);
     const token = body.data?.accessToken || null;
-    return { token, authFailed: !token };
+    if (!token) {
+      return { token: null, authFailed: false, temporaryFailure: true };
+    }
+    return { token, authFailed: false, temporaryFailure: false };
   } catch {
-    return { token: null, authFailed: false };
+    return { token: null, authFailed: false, temporaryFailure: true };
   }
 }
 
+async function fetchRefreshWithRetry(attempts = REFRESH_RETRY_ATTEMPTS): Promise<RefreshResult> {
+  let last: RefreshResult = { token: null, authFailed: false, temporaryFailure: true };
+  for (let i = 0; i < attempts; i++) {
+    if (i > 0) {
+      await sleep(300 * 2 ** (i - 1));
+    }
+    last = await fetchRefreshOnce();
+    if (last.token || last.authFailed) return last;
+  }
+  return last;
+}
+
 let refreshPromise: Promise<string | null> | null = null;
+/** Outcome of the most recent refresh attempt (for restoreSession soft-fail handling). */
+let lastRefreshMeta: RefreshResult | null = null;
 
 export type RefreshOptions = {
   /** Skip “token still valid” short-circuit — required after a 401 from the API. */
   force?: boolean;
-  /** When true, a definitive refresh 401 clears the client session. */
+  /**
+   * When true, clear the client session only if the backend confirms the refresh
+   * token is invalid/revoked (401/403). Never logs out on network/5xx.
+   */
   logoutOnAuthFailure?: boolean;
 };
 
-/** Refresh access token using httpOnly cookie. Single-flight per tab; coordinates across tabs. */
+/** Refresh access token using httpOnly cookie. Single-flight per tab. */
 export async function refreshAccessToken(options: RefreshOptions = {}): Promise<string | null> {
   const { force = false, logoutOnAuthFailure = false } = options;
 
@@ -241,37 +304,21 @@ export async function refreshAccessToken(options: RefreshOptions = {}): Promise<
       return existing;
     }
 
-    const hasLock = tryAcquireRefreshLock();
-    if (!hasLock) {
-      // Wait for the other tab to finish refresh + BroadcastChannel update.
-      for (let i = 0; i < 40; i++) {
-        await sleep(250);
-        const token = getAccessToken();
-        if (token && (force ? !isAccessTokenExpiringSoon(token, REFRESH_BUFFER_MS / 2) : !isAccessTokenExpiringSoon(token, 0))) {
-          return token;
-        }
-      }
+    const result = await fetchRefreshWithRetry();
+    lastRefreshMeta = result;
+
+    if (result.token) {
+      setAccessToken(result.token);
+      scheduleProactiveRefresh(result.token);
+      stopRestoreRetry();
+      return result.token;
     }
 
-    try {
-      const result = await fetchRefreshOnce();
-
-      if (result.token) {
-        setAccessToken(result.token);
-        scheduleProactiveRefresh(result.token);
-        broadcastToken(result.token);
-        dispatch();
-        return result.token;
-      }
-
-      if (result.authFailed && logoutOnAuthFailure) {
-        invalidateSession();
-      }
-
-      return null;
-    } finally {
-      if (hasLock) releaseRefreshLock();
+    if (result.authFailed && logoutOnAuthFailure) {
+      invalidateSession();
     }
+
+    return null;
   })().finally(() => {
     refreshPromise = null;
   });
@@ -288,45 +335,61 @@ export async function ensureAccessToken(): Promise<string | null> {
   return refreshAccessToken({ force: !token || isAccessTokenExpiringSoon(token, 0) });
 }
 
-/** Restore session using access token and/or httpOnly refresh cookie. */
+/**
+ * Restore session using access token and/or httpOnly refresh cookie.
+ * Temporary backend/network failures do not clear the session.
+ */
 export async function restoreSession(): Promise<SessionUser | null> {
   const cachedUser = readStoredUser();
-  let token = getAccessToken();
+  const token = getAccessToken();
 
   if (token && !isAccessTokenExpiringSoon(token, 0)) {
     const user = await fetchMe(token);
     if (user) {
       persistUser(user);
       scheduleProactiveRefresh(token);
+      stopRestoreRetry();
       dispatch();
       return user;
     }
   }
 
+  // Soft path: never logout on network/5xx — only when refresh meta says authFailed.
   const newToken = await refreshAccessToken({
     force: true,
-    logoutOnAuthFailure: Boolean(cachedUser),
+    logoutOnAuthFailure: false,
   });
+
   if (newToken) {
     const user = await fetchMe(newToken);
     if (user) {
       persistUser(user);
+      stopRestoreRetry();
       dispatch();
       return user;
     }
+    // Got access token but /me failed softy — keep token, use cache if present.
+    if (cachedUser) {
+      scheduleProactiveRefresh(newToken);
+      stopRestoreRetry();
+      dispatch();
+      return cachedUser;
+    }
   }
 
-  // Soft restore: keep cached profile only when we still have a usable in-memory access token.
-  if (cachedUser && getAccessToken() && !isAccessTokenExpiringSoon(getAccessToken(), 0)) {
-    scheduleProactiveRefresh(getAccessToken()!);
+  if (lastRefreshMeta?.authFailed) {
+    if (cachedUser) {
+      clearStorage();
+      dispatch();
+    }
+    return null;
+  }
+
+  // Temporary failure (backend down / HMR race): keep cached profile, retry soon.
+  if (cachedUser) {
+    scheduleRestoreRetry();
     dispatch();
     return cachedUser;
-  }
-
-  if (cachedUser && !getAccessToken()) {
-    // Stale local user with no way to refresh — clear so guards send to login.
-    clearStorage();
-    dispatch();
   }
 
   return null;
@@ -363,6 +426,7 @@ export async function loginWithPassword(email: string, password: string): Promis
         role?: string;
         profileImage?: string | null;
         modulePermissions?: Record<string, string[]>;
+        isSystemAdmin?: boolean;
       };
     };
   }>(res);
@@ -370,7 +434,27 @@ export async function loginWithPassword(email: string, password: string): Promis
     const msg = body.message || (res.status === 401 ? "Invalid email or password." : "Sign-in failed.");
     throw new Error(msg);
   }
-  const { accessToken, user: u } = body.data;
+  return adoptLoginSession({ accessToken: body.data.accessToken, user: body.data.user });
+}
+
+export interface LoginSessionPayload {
+  accessToken: string;
+  user: {
+    id: string;
+    name: string;
+    email: string;
+    role?: string;
+    profileImage?: string | null;
+    modulePermissions?: Record<string, string[]>;
+    isSystemAdmin?: boolean;
+  };
+}
+
+/**
+ * Switch this tab to a session the server just issued (login response shape).
+ * Also used after a database restore, which replaces every account's stored login.
+ */
+export function adoptLoginSession({ accessToken, user: u }: LoginSessionPayload): SessionUser {
   const role = normalizeRole(u.role);
   if (!role) throw new Error("Unknown account role.");
   const session: SessionUser = {
@@ -380,11 +464,12 @@ export async function loginWithPassword(email: string, password: string): Promis
     role,
     profileImage: u.profileImage || null,
     modulePermissions: u.modulePermissions,
+    isSystemAdmin: Boolean(u.isSystemAdmin),
   };
   setAccessToken(accessToken);
   scheduleProactiveRefresh(accessToken);
-  broadcastToken(accessToken);
   persistUser(session);
+  stopRestoreRetry();
   dispatch();
   return session;
 }
@@ -416,6 +501,7 @@ function buildAuthedHeaders(init: RequestInit, token: string | null): Record<str
 
 /**
  * Authenticated fetch with proactive token refresh and automatic 401 → force refresh → retry.
+ * Logs out only when refresh is confirmed invalid — not on network/5xx.
  */
 export async function authedFetch(path: string, init: RequestInit = {}, retried = false): Promise<Response> {
   const token = await ensureAccessToken();

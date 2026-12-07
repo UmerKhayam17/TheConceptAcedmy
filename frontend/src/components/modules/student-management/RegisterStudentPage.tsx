@@ -20,7 +20,6 @@ import {
   ArrowLeft,
   Briefcase,
   Building2,
-  Calendar,
   CircleCheck,
   GraduationCap,
   Globe,
@@ -40,16 +39,13 @@ import {
   User,
   Users,
 } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { cn, localYmd } from "@/lib/utils";
 import {
   cnicValidationMessage,
   formatCnicInput,
-  formatLandlineInput,
   formatMobileInput,
   isValidCnic,
-  isValidLandline,
   isValidMobile,
-  landlineValidationMessage,
   mobileValidationMessage,
 } from "@/lib/pkFieldFormat";
 import { useToast } from "@/hooks/use-toast";
@@ -61,6 +57,8 @@ import {
 } from "@/lib/studentManagementMenus";
 import {
   fetchAcademyClasses,
+  fetchAdditionalCharges,
+  fetchConcessionCategories,
   fetchDisciplinesByClassWithMeta,
   fetchEnrollmentSubjects,
   fetchSectionsByClass,
@@ -77,14 +75,27 @@ import {
   type EnrollmentSubjectLayout,
   type FeePreview,
 } from "@/lib/studentManagementApi";
+import { chargeAppliesToStudent } from "@/lib/additionalCharges";
 import {
   buildStudentPayload,
   defaultRegisterForm,
   emptyAcademicRow,
+  indicativePercent,
   mapStudentToForm,
   type AcademicRow,
+  type FeeReliefType,
 } from "./registerStudentForm";
-import { formatDate } from "./studentDisplayUtils";
+import { DateDmYInput } from "@/components/ui/date-dmy-input";
+import { AdditionalChargesChecklist } from "./AdditionalChargesChecklist";
+import { ClassProgramOptions } from "@/components/modules/ClassProgramSelect";
+import { formatDate, formatPkr } from "./studentDisplayUtils";
+import { ExemptionRemarksInput } from "./ExemptionRemarksInput";
+import {
+  FeeModeSelector,
+  FreeStudentBadge,
+  isFullFeeWaiver,
+  type FeeMode,
+} from "./FeeModeSelector";
 
 function deriveChoiceSelections(
   layout: EnrollmentSubjectLayout,
@@ -173,12 +184,14 @@ function sectionShellClass(isActivate: boolean, last = false) {
 }
 
 function FormField({
+  id,
   label,
   required,
   className,
   error,
   children,
 }: {
+  id?: string;
   label: string;
   required?: boolean;
   className?: string;
@@ -186,15 +199,27 @@ function FormField({
   children: React.ReactNode;
 }) {
   return (
-    <div className={cn("space-y-1.5", className)}>
-      <Label>
+    <div id={id} className={cn("space-y-1.5", className)}>
+      <Label className={cn(error && "text-destructive")}>
         {label}
         {required && <span className="text-destructive ml-0.5">*</span>}
       </Label>
       {children}
-      {error && <p className="text-xs text-destructive">{error}</p>}
+      {error ? <p className="text-xs text-destructive">{error}</p> : null}
     </div>
   );
+}
+
+type SubmitBlocker = { message: string; fieldId: string };
+
+function scrollToSubmitField(fieldId: string) {
+  const el = document.getElementById(fieldId);
+  if (!el) return;
+  el.scrollIntoView({ behavior: "smooth", block: "center" });
+  const focusable = el.matches("input, select, textarea, button")
+    ? el
+    : el.querySelector<HTMLElement>("input, select, textarea, button");
+  window.setTimeout(() => focusable?.focus?.(), 280);
 }
 
 function IconInput({
@@ -274,6 +299,7 @@ export default function RegisterStudentPage({
   const { user } = useAuth();
   const [form, setForm] = useState(defaultRegisterForm);
   const [feePreview, setFeePreview] = useState<FeePreview | null>(null);
+  const [feeMode, setFeeMode] = useState<FeeMode>("normal");
   const [formReady, setFormReady] = useState(!studentId);
   const [choiceSelections, setChoiceSelections] = useState<Record<string, string>>({});
   const [photoFile, setPhotoFile] = useState<File | null>(null);
@@ -284,7 +310,17 @@ export default function RegisterStudentPage({
     mobileNo: false,
     contactPhoneRes: false,
   });
+  const [showSubmitErrors, setShowSubmitErrors] = useState(false);
   const autoPackageSectionRef = useRef<string | null>(null);
+  /** When true, next fee preview fills payables to list price (after subject/class change). */
+  const defaultPayablesRef = useRef(true);
+  const feeModeRef = useRef<FeeMode>("normal");
+  feeModeRef.current = feeMode;
+
+  const { data: concessionCategories = [] } = useQuery({
+    queryKey: ["concession-categories"],
+    queryFn: fetchConcessionCategories,
+  });
 
   const routes =
     routesProp ?? (user?.role ? academyStudentRoutes(user.role, "registration") : null);
@@ -314,7 +350,9 @@ export default function RegisterStudentPage({
 
   useEffect(() => {
     if (existingStudent) {
+      defaultPayablesRef.current = false;
       setForm(mapStudentToForm(existingStudent));
+      setFeeMode(isFullFeeWaiver(existingStudent) ? "waiver" : "normal");
       setPhotoFile(null);
       setPhotoPreview(
         existingStudent.photoImage ? resolveUploadUrl(existingStudent.photoImage) : null,
@@ -429,6 +467,122 @@ export default function RegisterStudentPage({
     enabled: Boolean(form.classId),
   });
 
+  const { data: allCharges = [] } = useQuery({
+    queryKey: ["additional-charges"],
+    queryFn: fetchAdditionalCharges,
+    enabled: Boolean(form.classId),
+  });
+
+  const chargeStudentStub = {
+    _id: existingStudent?._id || "new",
+    classId: form.classId,
+    sectionId: form.sectionId,
+  } as Pick<AcademyStudent, "_id" | "classId" | "sectionId">;
+
+  const enrollmentMonth = new Date().getMonth() + 1;
+  const applicableCharges = allCharges.filter(
+    (c) => c.status === "active" && chargeAppliesToStudent(c, chargeStudentStub, enrollmentMonth),
+  );
+
+  const selectedChargesTotal = applicableCharges
+    .filter((c) => form.defaultChargeIds.includes(c._id))
+    .reduce((sum, c) => sum + (Number(c.amount) || 0), 0);
+
+  const recurringChargesTotal = applicableCharges
+    .filter(
+      (c) =>
+        form.defaultChargeIds.includes(c._id) &&
+        (c.frequency === "every_month" ||
+          (c.frequency === "selected_months" && (c.months || []).map(Number).includes(enrollmentMonth))),
+    )
+    .reduce((sum, c) => sum + (Number(c.amount) || 0), 0);
+
+  const subjectsKey = form.selectedSubjects.slice().sort().join(",");
+
+  // New registrations: when class/subjects change, next preview resets payables for the active fee mode.
+  useEffect(() => {
+    if (isEdit || isActivate) return;
+    defaultPayablesRef.current = true;
+    setForm((f) => ({
+      ...f,
+      monthlyPayable: "",
+      admissionPayable: "",
+      monthlyFeeDiscount: "0",
+      admissionFeeDiscount: "0",
+    }));
+  }, [form.classId, form.isFullPackage, subjectsKey, isEdit, isActivate]);
+
+  const applyFeeMode = (mode: FeeMode, listMonthly: number, listAdmission: number) => {
+    if (mode === "waiver") {
+      return {
+        monthlyPayable: "0",
+        admissionPayable: "0",
+        monthlyFeeDiscount: String(listMonthly),
+        admissionFeeDiscount: String(listAdmission),
+      };
+    }
+    return {
+      monthlyPayable: String(listMonthly),
+      admissionPayable: String(listAdmission),
+      monthlyFeeDiscount: "0",
+      admissionFeeDiscount: "0",
+    };
+  };
+
+  /**
+   * Monthly tuition discount comes only from the chosen relief:
+   * none → full fee, concession → category % (editable), exemption → amount + remarks.
+   */
+  const reliefFor = (
+    f: ReturnType<typeof defaultRegisterForm>,
+    listMonthly: number,
+    recomputePercent: boolean,
+  ) => {
+    if (!f.feeReliefType) {
+      return { reliefAmount: "0", monthlyFeeDiscount: "0", monthlyPayable: String(listMonthly) };
+    }
+    let amt = Number(f.reliefAmount) || 0;
+    const pct = Number(f.concessionPercent) || 0;
+    if (recomputePercent && f.feeReliefType === "concession" && pct > 0) {
+      amt = Math.round((listMonthly * pct) / 100);
+    }
+    amt = Math.min(Math.max(0, Math.round(amt)), listMonthly);
+    return {
+      reliefAmount: String(amt),
+      monthlyFeeDiscount: String(amt),
+      monthlyPayable: String(listMonthly - amt),
+    };
+  };
+
+  const setRelief = (patch: Partial<ReturnType<typeof defaultRegisterForm>>, recomputePercent = false) => {
+    const listMonthly = feePreview?.monthlyFee ?? 0;
+    setForm((f) => {
+      const next = { ...f, ...patch, reliefDirty: true };
+      return { ...next, ...reliefFor(next, listMonthly, recomputePercent) };
+    });
+  };
+
+  const handleFeeModeChange = (mode: FeeMode) => {
+    setFeeMode(mode);
+    const listMonthly = feePreview?.monthlyFee ?? 0;
+    const listAdmission = feePreview?.admissionFee ?? 0;
+    setForm((f) => ({
+      ...f,
+      ...applyFeeMode(mode, listMonthly, listAdmission),
+      // Free student = full tuition exemption; back to normal clears the relief.
+      ...(mode === "waiver"
+        ? {
+            feeReliefType: "exemption" as FeeReliefType,
+            reliefAmount: String(listMonthly),
+            exemptionRemarks: "Full Fee Waiver",
+            concessionCategory: "",
+            concessionPercent: "0",
+          }
+        : { feeReliefType: "" as FeeReliefType, reliefAmount: "0", exemptionRemarks: "", concessionCategory: "", concessionPercent: "0" }),
+      reliefDirty: true,
+    }));
+  };
+
   useEffect(() => {
     if (!form.classId) {
       setFeePreview(null);
@@ -456,7 +610,61 @@ export default function RegisterStudentPage({
         monthlyFeeDiscount: Number(form.monthlyFeeDiscount) || 0,
         admissionFeeDiscount: Number(form.admissionFeeDiscount) || 0,
       })
-        .then(setFeePreview)
+        .then((preview) => {
+          setFeePreview(preview);
+          setForm((f) => {
+            const listMonthly = preview.monthlyFee || 0;
+            const listAdmission = preview.admissionFee || 0;
+            const mode = feeModeRef.current;
+
+            if (defaultPayablesRef.current) {
+              defaultPayablesRef.current = false;
+              const reset = { ...f, ...applyFeeMode(mode, listMonthly, listAdmission) };
+              return mode === "waiver" ? reset : { ...reset, ...reliefFor(reset, listMonthly, true) };
+            }
+
+            if (mode === "waiver") {
+              const waived = applyFeeMode("waiver", listMonthly, listAdmission);
+              if (
+                waived.monthlyPayable === f.monthlyPayable &&
+                waived.admissionPayable === f.admissionPayable &&
+                waived.monthlyFeeDiscount === f.monthlyFeeDiscount &&
+                waived.admissionFeeDiscount === f.admissionFeeDiscount
+              ) {
+                return f;
+              }
+              return { ...f, ...waived };
+            }
+
+            const { reliefAmount, monthlyPayable } = reliefFor(f, listMonthly, false);
+            const admissionPayable = String(
+              Math.min(Math.max(0, Number(f.admissionPayable) || 0), listAdmission),
+            );
+            const monthlyFeeDiscount = String(
+              Math.max(0, listMonthly - (Number(monthlyPayable) || 0)),
+            );
+            const admissionFeeDiscount = String(
+              Math.max(0, listAdmission - (Number(admissionPayable) || 0)),
+            );
+            if (
+              reliefAmount === f.reliefAmount &&
+              monthlyPayable === f.monthlyPayable &&
+              admissionPayable === f.admissionPayable &&
+              monthlyFeeDiscount === f.monthlyFeeDiscount &&
+              admissionFeeDiscount === f.admissionFeeDiscount
+            ) {
+              return f;
+            }
+            return {
+              ...f,
+              reliefAmount,
+              monthlyPayable,
+              admissionPayable,
+              monthlyFeeDiscount,
+              admissionFeeDiscount,
+            };
+          });
+        })
         .catch(() => setFeePreview(null));
     }, 300);
     return () => clearTimeout(t);
@@ -477,8 +685,10 @@ export default function RegisterStudentPage({
       if (mobileErr) throw new Error(mobileErr);
       const cnicErr = cnicValidationMessage(form.fatherGuardianCnic);
       if (cnicErr) throw new Error(cnicErr);
-      const landlineErr = landlineValidationMessage(form.contactPhoneRes);
-      if (landlineErr) throw new Error(landlineErr);
+      if (form.contactPhoneRes.trim()) {
+        const contactErr = mobileValidationMessage(form.contactPhoneRes);
+        if (contactErr) throw new Error(contactErr);
+      }
 
       const body = buildStudentPayload(form);
       if (isActivate && studentId) {
@@ -508,6 +718,10 @@ export default function RegisterStudentPage({
       qc.invalidateQueries({ queryKey: ["academy-students"] });
       qc.invalidateQueries({ queryKey: ["academy-student", studentId] });
       qc.invalidateQueries({ queryKey: ["academy-student-record", studentId] });
+      qc.invalidateQueries({ queryKey: ["academy-fees"] });
+      qc.invalidateQueries({ queryKey: ["academy-fees-summary"] });
+      qc.invalidateQueries({ queryKey: ["academy-fee-history"] });
+      qc.invalidateQueries({ queryKey: ["fee-defaulters"] });
       if (creds) {
         setCredentials(creds);
         toast({
@@ -517,7 +731,12 @@ export default function RegisterStudentPage({
         return;
       }
       if (isEdit) {
-        toast({ title: "Student updated" });
+        const feeWarnings = (student as { feeWarnings?: string[] }).feeWarnings;
+        if (feeWarnings?.length) {
+          toast({ title: "Student updated — check the discount", description: feeWarnings.join(" "), variant: "destructive" });
+        } else {
+          toast({ title: "Student updated" });
+        }
         if (asDialog) onOpenChange?.(false);
         else navigate(detailHref);
       } else {
@@ -603,59 +822,96 @@ export default function RegisterStudentPage({
     return form.selectedSubjects.length > 0;
   })();
 
-  const submitBlockers = (() => {
-    const missing: string[] = [];
-    if (!form.studentName.trim()) missing.push("Student name");
-    if (!form.fatherName.trim()) missing.push("Father's name");
-    if (!form.dateOfBirth) missing.push("Date of birth");
-    if (!form.gender) missing.push("Gender");
-    if (!isValidMobile(form.mobileNo)) missing.push("Valid mobile number (03XX-XXXXXXX)");
+  const submitBlockers = ((): SubmitBlocker[] => {
+    const missing: SubmitBlocker[] = [];
+    if (!form.studentName.trim()) {
+      missing.push({ message: "Student name is required", fieldId: "field-student-name" });
+    }
+    if (!form.fatherName.trim()) {
+      missing.push({ message: "Father's name is required", fieldId: "field-father-name" });
+    }
+    if (!form.dateOfBirth) {
+      missing.push({ message: "Date of birth is required", fieldId: "field-date-of-birth" });
+    }
+    if (!form.gender) {
+      missing.push({ message: "Gender is required", fieldId: "field-gender" });
+    }
+    if (!isValidMobile(form.mobileNo)) {
+      missing.push({
+        message: mobileValidationMessage(form.mobileNo) || "Mobile number is required",
+        fieldId: "field-mobile-no",
+      });
+    }
     if (form.fatherGuardianCnic.trim() && !isValidCnic(form.fatherGuardianCnic)) {
-      missing.push("Valid CNIC (13 digits)");
+      missing.push({
+        message: cnicValidationMessage(form.fatherGuardianCnic) || "CNIC must be 13 digits",
+        fieldId: "field-cnic",
+      });
     }
-    if (form.contactPhoneRes.trim() && !isValidLandline(form.contactPhoneRes)) {
-      missing.push("Valid contact number (0XX-XXXXXXX)");
+    if (form.contactPhoneRes.trim() && !isValidMobile(form.contactPhoneRes)) {
+      missing.push({
+        message: mobileValidationMessage(form.contactPhoneRes) || "Residence phone is invalid",
+        fieldId: "field-contact-phone",
+      });
     }
-    if (!form.classId) missing.push("Class");
-    if (!form.sectionId) missing.push("Section");
-    if (requiresDiscipline && !form.disciplineId) missing.push("Discipline / Stream");
+    if (!form.classId) {
+      missing.push({ message: "Class is required", fieldId: "field-class" });
+    }
+    if (!form.sectionId) {
+      missing.push({ message: "Section is required", fieldId: "field-section" });
+    }
+    if (requiresDiscipline && !form.disciplineId) {
+      missing.push({ message: "Discipline / Stream is required", fieldId: "field-discipline" });
+    }
     if (!subjectSelectionValid) {
-      if (form.isFullPackage && hasChoiceGroups) {
-        missing.push("One elective per group (section 6)");
-      } else {
-        missing.push("Subjects or full package (section 6)");
-      }
+      missing.push({
+        message: form.isFullPackage && hasChoiceGroups
+          ? "Select one elective per group (section 6)"
+          : "Select subjects or full package (section 6)",
+        fieldId: "field-subjects",
+      });
     }
     if (!isEdit && !isAccountsEnrollment) {
-      if (!form.guardianEmail.trim()) missing.push("Guardian email (section 2)");
+      if (!form.guardianEmail.trim()) {
+        missing.push({
+          message: "Guardian email is required (section 2)",
+          fieldId: "field-guardian-email",
+        });
+      }
       if (form.parentPassword.trim().length < 8) {
-        missing.push("Parent login password — min 8 characters (section 2)");
+        missing.push({
+          message: "Parent login password must be at least 8 characters (section 2)",
+          fieldId: "field-parent-password",
+        });
       }
     }
     return missing;
   })();
 
-  const canSubmit =
-    form.studentName.trim()
-    && form.fatherName.trim()
-    && form.dateOfBirth
-    && form.gender
-    && isValidMobile(form.mobileNo)
-    && (!form.fatherGuardianCnic.trim() || isValidCnic(form.fatherGuardianCnic))
-    && (!form.contactPhoneRes.trim() || isValidLandline(form.contactPhoneRes))
-    && form.classId
-    && form.sectionId
-    && (!requiresDiscipline || Boolean(form.disciplineId))
-    && subjectSelectionValid
-    && (isEdit || isAccountsEnrollment
-      ? true
-      : Boolean(form.guardianEmail.trim()) && form.parentPassword.trim().length >= 8);
+  const canSubmit = submitBlockers.length === 0;
+
+  const fieldErrors = (() => {
+    if (!showSubmitErrors) return {} as Record<string, string>;
+    const map: Record<string, string> = {};
+    for (const b of submitBlockers) map[b.fieldId] = b.message;
+    return map;
+  })();
+
+  const fieldErr = (fieldId: string) => fieldErrors[fieldId] ?? null;
 
   const selectedClassName = classes.find((c) => c._id === form.classId)?.className;
 
-  const cnicError = fieldTouched.fatherGuardianCnic ? cnicValidationMessage(form.fatherGuardianCnic) : null;
-  const mobileError = fieldTouched.mobileNo ? mobileValidationMessage(form.mobileNo) : null;
-  const contactError = fieldTouched.contactPhoneRes ? landlineValidationMessage(form.contactPhoneRes) : null;
+  const cnicError =
+    fieldErr("field-cnic")
+    ?? (fieldTouched.fatherGuardianCnic ? cnicValidationMessage(form.fatherGuardianCnic) : null);
+  const mobileError =
+    fieldErr("field-mobile-no")
+    ?? (fieldTouched.mobileNo ? mobileValidationMessage(form.mobileNo) : null);
+  const contactError =
+    fieldErr("field-contact-phone")
+    ?? (fieldTouched.contactPhoneRes && form.contactPhoneRes.trim()
+      ? mobileValidationMessage(form.contactPhoneRes)
+      : null);
 
   const handleClose = () => {
     if (asDialog) onOpenChange?.(false);
@@ -770,29 +1026,52 @@ export default function RegisterStudentPage({
             </div>
           </div>
           <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            <FormField label="Student name" required>
+            <FormField
+              id="field-student-name"
+              label="Student name"
+              required
+              error={fieldErr("field-student-name")}
+            >
               <IconInput
                 icon={User}
+                id="input-student-name"
                 placeholder="e.g. Ali Ahmed Khan"
+                className={cn(fieldErr("field-student-name") && "border-destructive")}
                 value={form.studentName}
                 onChange={(e) => setForm((f) => ({ ...f, studentName: e.target.value }))}
               />
             </FormField>
-            <FormField label="Father's name" required>
+            <FormField
+              id="field-father-name"
+              label="Father's name"
+              required
+              error={fieldErr("field-father-name")}
+            >
               <IconInput
                 icon={Users}
+                id="input-father-name"
                 placeholder="e.g. Muhammad Ahmed Khan"
+                className={cn(fieldErr("field-father-name") && "border-destructive")}
                 value={form.fatherName}
                 onChange={(e) => setForm((f) => ({ ...f, fatherName: e.target.value }))}
               />
             </FormField>
-            <FormField label="Date of birth" required>
-              <IconInput
-                icon={Calendar}
-                type="date"
+            <FormField
+              id="field-date-of-birth"
+              label="Date of birth"
+              required
+              error={fieldErr("field-date-of-birth")}
+            >
+              <DateDmYInput
+                id="input-date-of-birth"
                 value={form.dateOfBirth}
-                onChange={(e) => setForm((f) => ({ ...f, dateOfBirth: e.target.value }))}
+                onChange={(iso) => setForm((f) => ({ ...f, dateOfBirth: iso }))}
+                maxIso={localYmd()}
+                className={cn(fieldErr("field-date-of-birth") && "[&_input]:border-destructive")}
               />
+              {!fieldErr("field-date-of-birth") && (
+                <p className="text-xs text-muted-foreground mt-1">Format: dd/mm/yyyy</p>
+              )}
             </FormField>
             <FormField label="Nationality">
               <IconInput
@@ -802,9 +1081,16 @@ export default function RegisterStudentPage({
                 onChange={(e) => setForm((f) => ({ ...f, nationality: e.target.value }))}
               />
             </FormField>
-            <FormField label="Gender" required>
+            <FormField
+              id="field-gender"
+              label="Gender"
+              required
+              error={fieldErr("field-gender")}
+            >
               <IconSelect
                 icon={Users}
+                id="input-gender"
+                className={cn(fieldErr("field-gender") && "border-destructive")}
                 value={form.gender}
                 onChange={(e) => setForm((f) => ({ ...f, gender: e.target.value }))}
               >
@@ -862,11 +1148,13 @@ export default function RegisterStudentPage({
               />
             </FormField>
             <FormField
+              id="field-cnic"
               label="Father / Guardian CNIC no."
               error={cnicError}
             >
               <IconInput
                 icon={IdCard}
+                id="input-cnic"
                 type="tel"
                 inputMode="numeric"
                 placeholder="35201-1234567-1"
@@ -893,22 +1181,38 @@ export default function RegisterStudentPage({
                 onChange={(e) => setForm((f) => ({ ...f, guardianWorkAddress: e.target.value }))}
               />
             </FormField>
-            <FormField label="Guardian email" required={!isEdit && !isAccountsEnrollment}>
+            <FormField
+              id="field-guardian-email"
+              label="Guardian email"
+              required={!isEdit && !isAccountsEnrollment}
+              error={fieldErr("field-guardian-email")}
+            >
               <IconInput
                 icon={Mail}
+                id="input-guardian-email"
                 type="email"
                 placeholder="guardian@email.com"
+                className={cn(fieldErr("field-guardian-email") && "border-destructive")}
                 value={form.guardianEmail}
                 onChange={(e) => setForm((f) => ({ ...f, guardianEmail: e.target.value }))}
               />
             </FormField>
             {!isEdit && !isAccountsEnrollment && (
-              <FormField label="Parent login password" required>
+              <FormField
+                id="field-parent-password"
+                label="Parent login password"
+                required
+                error={fieldErr("field-parent-password")}
+              >
                 <div className="relative">
                   <KeyRound className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                   <Input
+                    id="input-parent-password"
                     type="text"
-                    className="pl-9 font-mono"
+                    className={cn(
+                      "pl-9 font-mono",
+                      fieldErr("field-parent-password") && "border-destructive",
+                    )}
                     placeholder="Concept@1234"
                     value={form.parentPassword}
                     onChange={(e) => setForm((f) => ({ ...f, parentPassword: e.target.value }))}
@@ -926,9 +1230,10 @@ export default function RegisterStudentPage({
         <section className={sectionShellClass(isActivate || isDirect)}>
           <SectionTitle>3. Contact & address</SectionTitle>
           <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            <FormField label="Mobile no." required error={mobileError}>
+            <FormField id="field-mobile-no" label="Mobile no." required error={mobileError}>
               <IconInput
                 icon={Smartphone}
+                id="input-mobile-no"
                 type="tel"
                 inputMode="numeric"
                 placeholder="03XX-XXXXXXX"
@@ -939,16 +1244,17 @@ export default function RegisterStudentPage({
                 onBlur={() => setFieldTouched((t) => ({ ...t, mobileNo: true }))}
               />
             </FormField>
-            <FormField label="Contact no. (residence)" error={contactError}>
+            <FormField id="field-contact-phone" label="Contact no. (residence)" error={contactError}>
               <IconInput
                 icon={Phone}
+                id="input-contact-phone"
                 type="tel"
                 inputMode="numeric"
-                placeholder="042-XXXXXXX"
-                maxLength={11}
+                placeholder="03XX-XXXXXXX"
+                maxLength={12}
                 className={cn(contactError && "border-destructive")}
                 value={form.contactPhoneRes}
-                onChange={(e) => setForm((f) => ({ ...f, contactPhoneRes: formatLandlineInput(e.target.value) }))}
+                onChange={(e) => setForm((f) => ({ ...f, contactPhoneRes: formatMobileInput(e.target.value) }))}
                 onBlur={() => setFieldTouched((t) => ({ ...t, contactPhoneRes: true }))}
               />
             </FormField>
@@ -1067,10 +1373,11 @@ export default function RegisterStudentPage({
           >
             6. Class & subject selection
           </SectionTitle>
-          <FormField label="Class" required>
+          <FormField id="field-class" label="Class" required error={fieldErr("field-class")}>
             <IconSelect
               id="enroll-class"
               icon={GraduationCap}
+              className={cn(fieldErr("field-class") && "border-destructive")}
               value={form.classId}
               onChange={(e) => {
                 setForm((f) => ({
@@ -1084,17 +1391,15 @@ export default function RegisterStudentPage({
                 setChoiceSelections({});
               }}
             >
-              <option value="">Choose class to enroll…</option>
-              {classes.map((c) => (
-                <option key={c._id} value={c._id}>{c.className}</option>
-              ))}
+              <ClassProgramOptions classes={classes} emptyLabel="Choose class to enroll…" />
             </IconSelect>
           </FormField>
 
-          <FormField label="Section" required>
+          <FormField id="field-section" label="Section" required error={fieldErr("field-section")}>
             <IconSelect
               id="enroll-section"
               icon={GraduationCap}
+              className={cn(fieldErr("field-section") && "border-destructive")}
               value={form.sectionId}
               onChange={(e) => {
                 setForm((f) => ({
@@ -1115,10 +1420,16 @@ export default function RegisterStudentPage({
           </FormField>
 
           {requiresDiscipline && (
-            <FormField label="Discipline / Stream" required>
+            <FormField
+              id="field-discipline"
+              label="Discipline / Stream"
+              required
+              error={fieldErr("field-discipline")}
+            >
               <IconSelect
                 id="enroll-discipline"
                 icon={GraduationCap}
+                className={cn(fieldErr("field-discipline") && "border-destructive")}
                 value={form.disciplineId}
                 onChange={(e) => {
                   setForm((f) => ({
@@ -1147,8 +1458,14 @@ export default function RegisterStudentPage({
           )}
 
           {form.classId && form.sectionId && (!requiresDiscipline || form.disciplineId) && (
-            <div className="space-y-4 rounded-lg border bg-muted/20 p-4">
-              <p className="text-sm font-medium">
+            <div
+              id="field-subjects"
+              className={cn(
+                "space-y-4 rounded-lg border bg-muted/20 p-4",
+                fieldErr("field-subjects") && "border-destructive",
+              )}
+            >
+              <p className={cn("text-sm font-medium", fieldErr("field-subjects") && "text-destructive")}>
                 Subjects for {selectedClassName}
                 {form.disciplineId
                   ? ` · ${disciplines.find((d) => d._id === form.disciplineId)?.name || "stream"}`
@@ -1344,46 +1661,209 @@ export default function RegisterStudentPage({
                           {form.selectedSubjects.length} subject{form.selectedSubjects.length > 1 ? "s" : ""} selected
                         </p>
                       )}
-                      {!subjectSelectionValid && displayCoreSubjects.length > 0 && (
+                      {!subjectSelectionValid && displayCoreSubjects.length > 0 && !fieldErr("field-subjects") && (
                         <p className="text-sm text-destructive">Select at least one subject or choose full package.</p>
                       )}
                     </>
                   )}
                 </div>
               )}
+              {fieldErr("field-subjects") ? (
+                <p className="text-xs text-destructive">{fieldErr("field-subjects")}</p>
+              ) : null}
+            </div>
+          )}
+
+          <FeeModeSelector
+            value={feeMode}
+            onChange={handleFeeModeChange}
+            disabled={!feePreview}
+            relief={{
+              value: form.feeReliefType,
+              onChange: (type) => {
+                // Leaving a full waiver restores the normal admission fee too.
+                if (feeMode === "waiver") handleFeeModeChange("normal");
+                setRelief({
+                  feeReliefType: type,
+                  reliefAmount: "0",
+                  concessionCategory: "",
+                  concessionPercent: "0",
+                  exemptionRemarks: "",
+                });
+              },
+            }}
+          />
+
+          {feeMode === "waiver" && (
+            <div className="flex items-center gap-2 rounded-lg border border-emerald-600/30 bg-emerald-500/10 px-3 py-2">
+              <FreeStudentBadge />
+              <span className="text-sm text-emerald-900 dark:text-emerald-200">
+                Full waiver — monthly and admission payable are ₨ 0
+              </span>
             </div>
           )}
 
           <div className="grid sm:grid-cols-2 gap-4">
-            <FormField label="Monthly fee discount (PKR)">
+            {form.feeReliefType === "legacy" && feeMode !== "waiver" && (
+              <div className="space-y-1 sm:col-span-2 rounded-lg border p-3 text-sm">
+                <p className="font-medium">
+                  Legacy discount: ₨ {(Number(form.monthlyFeeDiscount) || 0).toLocaleString()} / month
+                  {feePreview && indicativePercent(Number(form.monthlyFeeDiscount) || 0, feePreview.monthlyFee)
+                    ? ` (\u2248${indicativePercent(Number(form.monthlyFeeDiscount) || 0, feePreview.monthlyFee)}% of current fee)`
+                    : ""}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  Given before concession categories existed. The fixed amount is kept as is; the % is indicative
+                  only. Choose Concession or Exemption above to convert it.
+                </p>
+                {feePreview && (Number(existingStudent?.monthlyFeeDiscount) || 0) > feePreview.monthlyFee && (
+                  <p className="text-xs text-destructive">
+                    The saved discount (₨ {(Number(existingStudent?.monthlyFeeDiscount) || 0).toLocaleString()}) is
+                    more than the new monthly fee (₨ {feePreview.monthlyFee.toLocaleString()}). It will be capped at
+                    the fee.
+                  </p>
+                )}
+                {feePreview && (
+                  <p className="text-xs text-muted-foreground">
+                    Monthly tuition payable:{" "}
+                    <span className="font-semibold text-foreground">
+                      ₨ {(Number(form.monthlyPayable) || 0).toLocaleString()}
+                    </span>
+                  </p>
+                )}
+              </div>
+            )}
+            {form.feeReliefType && form.feeReliefType !== "legacy" && feeMode !== "waiver" && (
+            <div className="space-y-3 sm:col-span-2 rounded-lg border p-3">
+              <div className="grid sm:grid-cols-3 gap-3">
+                {form.feeReliefType === "concession" && (
+                  <FormField label="Concession category">
+                    <select
+                      className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm disabled:opacity-70"
+                      value={form.concessionCategory}
+                      onChange={(e) => {
+                        const cat = concessionCategories.find((c) => c.key === e.target.value);
+                        setRelief(
+                          {
+                            concessionCategory: e.target.value,
+                            concessionPercent: String(Number(cat?.discountPercent) || 0),
+                          },
+                          true,
+                        );
+                      }}
+                    >
+                      <option value="">
+                        {form.reliefDirty || form.concessionCategory ? "— Select category —" : "No category (old discount)"}
+                      </option>
+                      {concessionCategories
+                        .filter((c) => c.isActive || c.key === form.concessionCategory)
+                        .map((c) => (
+                          <option key={c._id} value={c.key}>
+                            {c.name} ({Number(c.discountPercent) || 0}%)
+                          </option>
+                        ))}
+                    </select>
+                  </FormField>
+                )}
+                {form.feeReliefType === "exemption" && (
+                  <FormField label="Exemption remarks" className="sm:col-span-2">
+                    <ExemptionRemarksInput
+                      value={form.exemptionRemarks}
+                      onChange={(v) => setRelief({ exemptionRemarks: v })}
+                    />
+                  </FormField>
+                )}
+                {form.feeReliefType && (
+                  <FormField
+                    label={form.feeReliefType === "concession" ? "Concession (PKR / month)" : "Exemption (PKR / month)"}
+                  >
+                    <IconInput
+                      icon={Tag}
+                      type="number"
+                      min={0}
+                      step={1}
+                      max={feePreview?.monthlyFee}
+                      value={form.reliefAmount}
+                      disabled={form.feeReliefType === "concession" && !form.concessionCategory && form.reliefDirty}
+                      onChange={(e) => setRelief({ reliefAmount: e.target.value })}
+                    />
+                  </FormField>
+                )}
+              </div>
+              {feePreview && (
+                <p className="text-xs text-muted-foreground">
+                  Monthly tuition payable:{" "}
+                  <span className="font-semibold text-foreground">
+                    ₨ {(Number(form.monthlyPayable) || 0).toLocaleString()}
+                  </span>
+                  {` (₨ ${feePreview.monthlyFee.toLocaleString()} − ${
+                    form.feeReliefType === "exemption" ? "exemption" : "concession"
+                  } ₨ ${(Number(form.monthlyFeeDiscount) || 0).toLocaleString()})`}
+                </p>
+              )}
+              {form.reliefDirty && form.feeReliefType === "concession" && !form.concessionCategory && (
+                <p className="text-xs text-destructive">Choose a concession category.</p>
+              )}
+              {form.reliefDirty && form.feeReliefType === "exemption" && !form.exemptionRemarks.trim() && (
+                <p className="text-xs text-destructive">Enter or choose exemption remarks.</p>
+              )}
+            </div>
+            )}
+            <FormField label="Admission total payable (PKR)">
               <IconInput
                 icon={Tag}
                 type="number"
                 min={0}
                 step={1}
-                placeholder="0"
-                value={form.monthlyFeeDiscount}
-                onChange={(e) => setForm((f) => ({ ...f, monthlyFeeDiscount: e.target.value }))}
+                max={feePreview?.admissionFee}
+                placeholder={feePreview ? String(feePreview.admissionFee) : "0"}
+                value={form.admissionPayable}
+                disabled={feeMode === "waiver"}
+                onChange={(e) => {
+                  const raw = e.target.value;
+                  const list = feePreview?.admissionFee ?? 0;
+                  const payable = Math.min(Math.max(0, Number(raw) || 0), list || Number(raw) || 0);
+                  setFeeMode("normal");
+                  setForm((f) => ({
+                    ...f,
+                    admissionPayable: raw,
+                    admissionFeeDiscount: list
+                      ? String(Math.max(0, list - payable))
+                      : f.admissionFeeDiscount,
+                  }));
+                }}
               />
               <p className="text-xs text-muted-foreground mt-1">
-                Applied on the first-month challan and every later monthly challan
-              </p>
-            </FormField>
-            <FormField label="Admission fee discount (PKR)">
-              <IconInput
-                icon={Tag}
-                type="number"
-                min={0}
-                step={1}
-                placeholder="0"
-                value={form.admissionFeeDiscount}
-                onChange={(e) => setForm((f) => ({ ...f, admissionFeeDiscount: e.target.value }))}
-              />
-              <p className="text-xs text-muted-foreground mt-1">
-                One-time; included in the first-month challan only
+                One-time admission amount. Discount is calculated automatically
+                {feePreview
+                  ? ` (list ₨ ${feePreview.admissionFee.toLocaleString()} − discount ₨ ${(Number(form.admissionFeeDiscount) || 0).toLocaleString()})`
+                  : ""}
               </p>
             </FormField>
           </div>
+
+          {form.classId && (
+            <div className="rounded-md border">
+              <div className="px-3 py-2 border-b text-xs font-medium text-muted-foreground">
+                Additional charges for this student (optional)
+              </div>
+              <AdditionalChargesChecklist
+                charges={applicableCharges}
+                selectedIds={form.defaultChargeIds}
+                onChange={(ids) => setForm((f) => ({ ...f, defaultChargeIds: ids }))}
+                emptyLabel="No additional charges apply to this class/section yet."
+              />
+              {selectedChargesTotal > 0 && (
+                <p className="px-3 py-2 border-t text-xs text-muted-foreground">
+                  Selected charges add {formatPkr(selectedChargesTotal)} on the first-month challan
+                  {recurringChargesTotal > 0
+                    ? ` and ${formatPkr(recurringChargesTotal)} on later months when applicable`
+                    : ""}
+                  .
+                </p>
+              )}
+            </div>
+          )}
 
           {feePreview && (
             <div className="rounded-lg border border-accent/30 bg-accent/5 p-4 grid sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7 gap-3 text-sm">
@@ -1415,17 +1895,31 @@ export default function RegisterStudentPage({
               </div>
               <div>
                 <span className="text-muted-foreground">First month due</span>
-                <p className="font-bold text-lg text-accent">₨ {feePreview.totalFee.toLocaleString()}</p>
+                <p className="font-bold text-lg text-accent">
+                  ₨ {(feePreview.totalFee + selectedChargesTotal).toLocaleString()}
+                </p>
+                {selectedChargesTotal > 0 && (
+                  <p className="text-[11px] text-muted-foreground mt-0.5">
+                    includes {formatPkr(selectedChargesTotal)} charges
+                  </p>
+                )}
               </div>
               <div>
                 <span className="text-muted-foreground">Next months</span>
                 <p className="font-bold text-lg">
                   ₨{" "}
-                  {Math.max(
-                    0,
-                    (feePreview.monthlyFee || 0) - (feePreview.monthlyFeeDiscount || 0),
+                  {(
+                    Math.max(
+                      0,
+                      (feePreview.monthlyFee || 0) - (feePreview.monthlyFeeDiscount || 0),
+                    ) + recurringChargesTotal
                   ).toLocaleString()}
                 </p>
+                {recurringChargesTotal > 0 && (
+                  <p className="text-[11px] text-muted-foreground mt-0.5">
+                    includes {formatPkr(recurringChargesTotal)} charges
+                  </p>
+                )}
               </div>
             </div>
           )}
@@ -1439,8 +1933,7 @@ export default function RegisterStudentPage({
             Cancel
           </Button>
           <Button
-            disabled={saveMut.isPending || !canSubmit}
-            title={!canSubmit ? submitBlockers.join("; ") : undefined}
+            disabled={saveMut.isPending}
             className={cn((isActivate || isDirect) && "gap-2")}
             onClick={() => {
               setFieldTouched({
@@ -1448,6 +1941,19 @@ export default function RegisterStudentPage({
                 mobileNo: true,
                 contactPhoneRes: true,
               });
+              if (!canSubmit) {
+                setShowSubmitErrors(true);
+                const first = submitBlockers[0];
+                toast({
+                  title: "Missing required fields",
+                  description: first?.message
+                    ?? submitBlockers.map((b) => b.message).join("; "),
+                  variant: "destructive",
+                });
+                if (first) scrollToSubmitField(first.fieldId);
+                return;
+              }
+              setShowSubmitErrors(false);
               saveMut.mutate();
             }}
           >
@@ -1519,7 +2025,8 @@ export default function RegisterStudentPage({
               </div>
             </div>
             <p className="text-xs text-muted-foreground">
-              Only parents have portal access. Share these credentials with the family. Default password is Concept@1234.
+              Only parents have portal access. Share these credentials with the family. Default
+              password is Concept@1234.
             </p>
           </div>
         )}

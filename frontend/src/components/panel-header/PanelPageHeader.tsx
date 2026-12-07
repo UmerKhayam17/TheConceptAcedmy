@@ -1,4 +1,5 @@
 import type { ComponentType } from "react";
+import { useLocation } from "react-router-dom";
 import { ChevronRight, Menu } from "lucide-react";
 import { useSidebar } from "@/components/ui/sidebar";
 import NotificationBell from "@/components/NotificationBell";
@@ -34,11 +35,13 @@ function PageIdentity({
   icon: Icon,
   breadcrumbParent,
   breadcrumbCurrent,
+  showBreadcrumb = true,
 }: {
   title: string;
   icon: ComponentType<{ className?: string }>;
   breadcrumbParent: string;
   breadcrumbCurrent: string;
+  showBreadcrumb?: boolean;
 }) {
   return (
     <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
@@ -47,11 +50,13 @@ function PageIdentity({
         <h1 className="truncate text-[18px] font-bold leading-6 text-[#10244A] sm:text-[19px]">
           {title}
         </h1>
-        <nav aria-label="Breadcrumb" className="mt-0.5 hidden items-center gap-1 sm:flex">
-          <span className="truncate text-[11px] text-slate-400">{breadcrumbParent}</span>
-          <ChevronRight className="h-3 w-3 shrink-0 text-slate-300" aria-hidden />
-          <span className="truncate text-[11px] font-medium text-slate-500">{breadcrumbCurrent}</span>
-        </nav>
+        {showBreadcrumb ? (
+          <nav aria-label="Breadcrumb" className="mt-0.5 hidden items-center gap-1 sm:flex">
+            <span className="truncate text-[11px] text-slate-400">{breadcrumbParent}</span>
+            <ChevronRight className="h-3 w-3 shrink-0 text-slate-300" aria-hidden />
+            <span className="truncate text-[11px] font-medium text-slate-500">{breadcrumbCurrent}</span>
+          </nav>
+        ) : null}
       </div>
     </div>
   );
@@ -76,11 +81,33 @@ export default function PanelPageHeader({
   allowAllSessions?: boolean;
   showSearch?: boolean;
 }) {
+  const { pathname } = useLocation();
   const { sessionId, setSessionId, headerSearch, setHeaderSearch } = usePanelSession();
   const showMobileExtras = showSession || showSearch;
+  const showBreadcrumb = user.role !== "parent";
+  const parentPhoneHome =
+    user.role === "parent" &&
+    (pathname === "/panel/parent" ||
+      pathname === "/panel/parent/" ||
+      pathname.startsWith("/panel/parent/chat") ||
+      pathname.startsWith("/panel/parent/notifications") ||
+      pathname.startsWith("/panel/parent/announcements") ||
+      pathname.startsWith("/panel/parent/attendance") ||
+      pathname.startsWith("/panel/parent/exams/date-sheet") ||
+      pathname.startsWith("/panel/parent/exams/report-card") ||
+      pathname.startsWith("/panel/parent/timetable") ||
+      pathname.startsWith("/panel/parent/settings") ||
+      pathname.startsWith("/panel/parent/contact") ||
+      pathname.startsWith("/panel/parent/parent-meetings") ||
+      pathname.startsWith("/panel/parent/students"));
 
   return (
-    <header className="z-30 w-full shrink-0 border-b border-[#DCE4EF] bg-white">
+    <header
+      className={cn(
+        "sticky top-0 z-30 w-full shrink-0 border-b border-[#DCE4EF] bg-white",
+        parentPhoneHome && "hidden md:block",
+      )}
+    >
       <div className="flex h-[72px] w-full items-center justify-between gap-3 px-4 sm:px-5 lg:px-6">
         <div className="flex min-w-0 items-center gap-3 sm:gap-4">
           <SidebarToggle />
@@ -89,6 +116,7 @@ export default function PanelPageHeader({
             icon={icon}
             breadcrumbParent={breadcrumbParent}
             breadcrumbCurrent={breadcrumbCurrent}
+            showBreadcrumb={showBreadcrumb}
           />
         </div>
 

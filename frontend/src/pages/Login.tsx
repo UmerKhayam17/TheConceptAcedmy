@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
 import { z } from "zod";
 import {
@@ -25,6 +25,9 @@ import { useAuth } from "@/hooks/useAuth";
 import SEO from "@/components/SEO";
 import PwaInstallPrompt from "@/components/PwaInstallPrompt";
 import campus from "@/assets/login-campus.jpg";
+import AcademyLoader, { Spokes } from "@/components/AcademyLoader";
+import { hideBootSplash } from "@/lib/bootSplash";
+import { prefetchDashboardFor, prefetchPanelShell } from "@/lib/prefetchPanel";
 
 const schema = z.object({
   email: z.string().trim().email("Enter a valid email").max(255),
@@ -74,22 +77,38 @@ const Login = () => {
   const [submitting, setSubmitting] = useState(false);
   const [fieldError, setFieldError] = useState<{ field: "email" | "password"; message: string } | null>(null);
 
+  useEffect(() => {
+    if (!loading && !user) hideBootSplash();
+  }, [loading, user]);
+
+  // While the user types, quietly download the panel code so login opens it faster.
+  useEffect(() => {
+    if (loading || user) return;
+    const t = window.setTimeout(prefetchPanelShell, 1500);
+    return () => window.clearTimeout(t);
+  }, [loading, user]);
+
   if (loading) {
     return (
-      <div
-        className="flex min-h-screen flex-col items-center justify-center bg-[#071426]"
-        role="status"
-        aria-live="polite"
-        aria-label="Loading the academy portal"
-      >
-        <div className="relative grid h-20 w-20 place-items-center">
-          <span className="absolute inset-0 rounded-full border-2 border-[#D9A441]/25" />
-          <span className="absolute inset-0 rounded-full border-2 border-transparent border-t-[#F4B72A] motion-safe:animate-spin" />
-          <GraduationCap className="h-8 w-8 text-[#F4B72A]" strokeWidth={1.75} />
-        </div>
-        <p className="mt-6 text-sm font-semibold tracking-[0.22em] text-white">THE CONCEPT ACADEMY</p>
-        <p className="mt-2 text-[11px] tracking-[0.28em] text-[#D9A441]">LEARN • GROW • SUCCEED</p>
-      </div>
+      <AcademyLoader
+        web={
+          <div
+            className="flex min-h-screen flex-col items-center justify-center bg-[#071426]"
+            role="status"
+            aria-live="polite"
+            aria-label="Loading the academy portal"
+          >
+            <div className="relative grid h-20 w-20 place-items-center">
+              <span className="absolute inset-0">
+                <Spokes size={80} color="#F4B72A" />
+              </span>
+              <GraduationCap className="h-8 w-8 text-[#F4B72A]" strokeWidth={1.75} />
+            </div>
+            <p className="mt-6 text-sm font-semibold tracking-[0.22em] text-white">THE CONCEPT ACADEMY</p>
+            <p className="mt-2 text-[11px] tracking-[0.28em] text-[#D9A441]">LEARN • GROW • SUCCEED</p>
+          </div>
+        }
+      />
     );
   }
 
@@ -110,6 +129,7 @@ const Login = () => {
     setSubmitting(true);
     try {
       const session = await loginWithPassword(parsed.data.email, parsed.data.password);
+      prefetchDashboardFor(session.role);
       toast({ title: `Welcome, ${session.name}`, description: `Signed in as ${session.role}.` });
       navigate(panelPathFor(session.role), { replace: true });
     } catch (err) {

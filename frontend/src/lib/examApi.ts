@@ -1,4 +1,4 @@
-import { parseJson } from "@/lib/api";
+import { getApiRoot, parseJson } from "@/lib/api";
 import { authedFetch } from "@/lib/auth";
 import type { CreatedByUser } from "@/lib/createdBy";
 import type { AcademyClass, AcademySubject } from "@/lib/studentManagementApi";
@@ -38,7 +38,10 @@ export interface SubjectMark {
   obtained: number;
   total: number;
   grade?: string;
+  isAbsent?: boolean;
   remarks?: string;
+  /** Scanned answer sheet URL (same idea as class-test testPaperImage). */
+  paperImage?: string;
 }
 
 export interface ExamResult {
@@ -48,6 +51,9 @@ export interface ExamResult {
     studentId?: string;
     studentName: string;
     fatherName?: string;
+    rollNumber?: string;
+    phone?: string;
+    contactPhoneRes?: string;
   };
   exam?: Exam | string;
   subjectMarks: SubjectMark[];
@@ -67,6 +73,8 @@ export interface ExamStudentRow {
     studentId: string;
     studentName: string;
     fatherName?: string;
+    rollNumber?: string;
+    sectionName?: string;
     isFullPackage?: boolean;
   };
   subjects: AcademySubject[];
@@ -111,13 +119,42 @@ export function saveExamMarks(
   examId: string,
   marks: {
     studentId: string;
-    subjectMarks: { subject: string; obtained: number; total: number }[];
+    subjectMarks: {
+      subject: string;
+      obtained: number;
+      total: number;
+      isAbsent?: boolean;
+      remarks?: string;
+      paperImage?: string;
+    }[];
   }[]
 ) {
   return api<ExamResult[]>(`/exams/${examId}/results`, {
     method: "POST",
     body: JSON.stringify({ marks }),
   });
+}
+
+export async function uploadExamPaper(
+  examId: string,
+  studentId: string,
+  subjectId: string,
+  file: File
+): Promise<{ paperImage: string }> {
+  const fd = new FormData();
+  fd.append("testPaper", file);
+  const res = await authedFetch(
+    `/exams/${examId}/students/${studentId}/subjects/${subjectId}/paper`,
+    { method: "POST", body: fd }
+  );
+  const body = await parseJson<{
+    success?: boolean;
+    data?: { paperImage: string };
+    message?: string;
+  }>(res);
+  if (!res.ok) throw new Error(body.message || "Upload failed");
+  if (!body.data?.paperImage) throw new Error("Invalid upload response");
+  return body.data;
 }
 
 export function publishResult(resultId: string) {
@@ -134,4 +171,158 @@ export function fetchStudentExamResults(studentId: string) {
 
 export function resultPdfUrl(resultId: string) {
   return `${getApiRoot()}/results/${resultId}/pdf`;
+}
+
+export async function fetchResultCardPdf(resultId: string) {
+  const res = await authedFetch(`/results/${resultId}/pdf`);
+  if (!res.ok) {
+    const body = await parseJson<{ message?: string }>(res);
+    throw new Error(body.message || "Failed to load result card");
+  }
+  return res.blob();
+}
+
+/** Opens result card PDF in a new tab. */
+export async function previewResultCardPdf(resultId: string) {
+  const preview = window.open("about:blank", "_blank");
+  try {
+    const blob = await fetchResultCardPdf(resultId);
+    const url = URL.createObjectURL(blob);
+    if (preview && !preview.closed) {
+      preview.location.replace(url);
+      preview.focus();
+    } else {
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `result-card-${resultId}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    }
+    window.setTimeout(() => URL.revokeObjectURL(url), 120_000);
+  } catch (err) {
+    preview?.close();
+    throw err;
+  }
+}
+
+/** Opens result card PDF and triggers the browser print dialog. */
+export async function printResultCardPdf(resultId: string) {
+  const preview = window.open("about:blank", "_blank");
+  try {
+    const blob = await fetchResultCardPdf(resultId);
+    const url = URL.createObjectURL(blob);
+    if (preview && !preview.closed) {
+      preview.location.replace(url);
+      window.setTimeout(() => {
+        try {
+          preview.focus();
+          preview.print();
+        } catch {
+          /* browser PDF viewer */
+        }
+      }, 800);
+    } else {
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `result-card-${resultId}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    }
+    window.setTimeout(() => URL.revokeObjectURL(url), 120_000);
+  } catch (err) {
+    preview?.close();
+    throw err;
+  }
+}
+
+export async function fetchExamAwardListPdf(examId: string, subjectId?: string) {
+  const q = subjectId ? `?subjectId=${encodeURIComponent(subjectId)}` : "";
+  const res = await authedFetch(`/exams/${examId}/award-list.pdf${q}`);
+  if (!res.ok) {
+    const body = await parseJson<{ message?: string }>(res);
+    throw new Error(body.message || "Failed to load award list");
+  }
+  return res.blob();
+}
+
+/** Opens exam award list PDF in a new tab (one subject, or all date-sheet subjects). */
+export async function previewExamAwardListPdf(examId: string, subjectId?: string) {
+  const preview = window.open("about:blank", "_blank");
+  try {
+    const blob = await fetchExamAwardListPdf(examId, subjectId);
+    const url = URL.createObjectURL(blob);
+    if (preview && !preview.closed) {
+      preview.location.replace(url);
+      preview.focus();
+    } else {
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = subjectId
+        ? `award-list-exam-${examId}-${subjectId}.pdf`
+        : `award-list-exam-${examId}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    }
+    window.setTimeout(() => URL.revokeObjectURL(url), 120_000);
+  } catch (err) {
+    preview?.close();
+    throw err;
+  }
+}
+
+export type ExamMarksReportView = "exam" | "subject" | "student";
+
+export async function fetchExamMarksReportPdf(
+  examId: string,
+  opts?: {
+    view?: ExamMarksReportView;
+    subjectId?: string;
+    studentId?: string;
+  }
+) {
+  const params = new URLSearchParams();
+  params.set("view", opts?.view || "exam");
+  if (opts?.subjectId) params.set("subjectId", opts.subjectId);
+  if (opts?.studentId) params.set("studentId", opts.studentId);
+  const res = await authedFetch(`/exams/${examId}/marks-report.pdf?${params.toString()}`);
+  if (!res.ok) {
+    const body = await parseJson<{ message?: string }>(res);
+    throw new Error(body.message || "Failed to load marks report");
+  }
+  return res.blob();
+}
+
+/** Opens filled exam marks report PDF (exam / subject / student wise). */
+export async function previewExamMarksReportPdf(
+  examId: string,
+  opts?: {
+    view?: ExamMarksReportView;
+    subjectId?: string;
+    studentId?: string;
+  }
+) {
+  const preview = window.open("about:blank", "_blank");
+  try {
+    const blob = await fetchExamMarksReportPdf(examId, opts);
+    const url = URL.createObjectURL(blob);
+    const view = opts?.view || "exam";
+    if (preview && !preview.closed) {
+      preview.location.replace(url);
+      preview.focus();
+    } else {
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `marks-report-${view}-${examId}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    }
+    window.setTimeout(() => URL.revokeObjectURL(url), 120_000);
+  } catch (err) {
+    preview?.close();
+    throw err;
+  }
 }

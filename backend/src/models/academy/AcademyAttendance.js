@@ -14,10 +14,10 @@ const academyAttendanceSchema = new mongoose.Schema(
       enum: ['present', 'absent', 'late', 'leave'],
       default: 'present',
     },
-    /** manual | ai — how this day was marked */
+    /** manual | ai | auto (end-of-day absent job) — how this day was marked */
     source: {
       type: String,
-      enum: ['manual', 'ai'],
+      enum: ['manual', 'ai', 'auto'],
       default: 'manual',
     },
     checkIn: { type: Date },
@@ -27,6 +27,8 @@ const academyAttendanceSchema = new mongoose.Schema(
     notes: { type: String, trim: true },
     markedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    /** When absent parent alerts were confirmed/sent (null = pending admin confirm). */
+    parentNotifiedAt: { type: Date, default: null },
   },
   { timestamps: true, collection: 'attendances' }
 );

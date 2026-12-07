@@ -3,6 +3,9 @@ const AcademyAssessment = require('../../models/academy/AcademyAssessment');
 const AcademyStudent = require('../../models/academy/AcademyStudent');
 const AcademySubject = require('../../models/academy/AcademySubject');
 const { hasAnySubjectEnrollment, isEnrolledInSubject } = require('./studentEnrollment');
+const { sortStudentsByRollAsc } = require('../../utils/academyStudentSort');
+const { dayBounds } = require('../../utils/schoolDay');
+const parentNotify = require('../parentNotifyService');
 
 async function assertStudent(id) {
   const student = await AcademyStudent.findById(id);
@@ -19,7 +22,8 @@ async function listByStudent(studentId) {
     .populate('recordedBy', 'name email')
     .populate({
       path: 'classTestId',
-      select: 'title createdBy teacherId',
+      // seriesLabel + occurrenceIndex let the parent app group subject tests ("Test 1") like admin.
+      select: 'title seriesLabel occurrenceIndex createdBy teacherId',
       populate: [
         { path: 'createdBy', select: 'name email' },
         { path: 'teacherId', select: 'name email' },
@@ -52,12 +56,13 @@ async function createAssessment(studentId, body, userId) {
     examDate: body.examDate,
     totalMarks: body.totalMarks,
     obtainedMarks: body.obtainedMarks,
+    isAbsent: Boolean(body.isAbsent),
     remarks: body.remarks || '',
     testPaperImage: body.testPaperImage || '',
     recordedBy: userId,
     createdBy: userId,
   });
-  return AcademyAssessment.findById(doc._id)
+  const saved = await AcademyAssessment.findById(doc._id)
     .populate('subjectId', 'subjectName subjectCode')
     .populate('createdBy', 'name email')
     .populate('recordedBy', 'name email')
@@ -66,6 +71,9 @@ async function createAssessment(studentId, body, userId) {
       { path: 'teacherId', select: 'name email' },
     ] })
     .lean();
+  // New marks only: later corrections to the same entry don't re-alert parents.
+  parentNotify.marksPosted([saved]);
+  return saved;
 }
 
 async function updateAssessment(id, body, userId) {
@@ -91,6 +99,7 @@ async function updateAssessment(id, body, userId) {
       ...(body.examDate !== undefined && { examDate: body.examDate }),
       ...(body.totalMarks !== undefined && { totalMarks: body.totalMarks }),
       ...(body.obtainedMarks !== undefined && { obtainedMarks: body.obtainedMarks }),
+      ...(body.isAbsent !== undefined && { isAbsent: Boolean(body.isAbsent) }),
       ...(body.remarks !== undefined && { remarks: body.remarks }),
       ...(body.testPaperImage !== undefined && { testPaperImage: body.testPaperImage || '' }),
       ...(userId && { recordedBy: userId }),
@@ -114,12 +123,11 @@ async function removeAssessment(id) {
   return doc;
 }
 
+/** Day bounds in the academy timezone. YYYY-MM-DD is a calendar day; anything else is an instant. */
 function dayRange(examDate) {
-  const d = new Date(examDate);
-  const start = new Date(d);
-  start.setHours(0, 0, 0, 0);
-  const end = new Date(d);
-  end.setHours(23, 59, 59, 999);
+  const trimmed = String(examDate || '').trim();
+  const day = /^\d{4}-\d{2}-\d{2}$/.test(trimmed) ? trimmed : new Date(examDate);
+  const { start, end } = dayBounds(day);
   return { start, end };
 }
 
@@ -132,11 +140,14 @@ async function getClassTestEntry({ classId, subjectId, title, assessmentType, ex
   if (sectionId) studentQ.sectionId = sectionId;
 
   const students = await AcademyStudent.find(studentQ)
-    .select('studentId studentName fatherName isFullPackage selectedSubjects classId sectionId')
-    .sort({ studentName: 1 })
+    .select(
+      'studentId studentName fatherName rollNumber isFullPackage selectedSubjects classId sectionId'
+    )
     .lean();
 
-  const enrolled = students.filter((s) => isEnrolledInSubject(s, subjectId));
+  const enrolled = sortStudentsByRollAsc(
+    students.filter((s) => isEnrolledInSubject(s, subjectId))
+  );
 
   let existingByStudent = {};
   if (title && assessmentType && examDate) {

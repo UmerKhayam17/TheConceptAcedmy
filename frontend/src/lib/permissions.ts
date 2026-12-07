@@ -4,6 +4,7 @@
 // on a constrained scope (kept distinct so labels in the UI match the spec sheet).
 
 import { Role } from "./auth";
+import { HUB_LEAF_KEYS } from "./sectionModuleKeys";
 
 export type PermLevel =
   | "none"
@@ -18,46 +19,82 @@ export const PERM_RANK: Record<PermLevel, number> = {
   none: 0, view: 1, mark: 2, grade: 3, process: 4, crud: 5, full: 6,
 };
 
-export const canRead  = (p: PermLevel) => PERM_RANK[p] >= PERM_RANK.view;
+export const canRead = (p: PermLevel) => PERM_RANK[p] >= PERM_RANK.view;
 export const canWrite = (p: PermLevel) => PERM_RANK[p] >= PERM_RANK.mark;
-export const canCRUD  = (p: PermLevel) => PERM_RANK[p] >= PERM_RANK.crud;
+export const canCRUD = (p: PermLevel) => PERM_RANK[p] >= PERM_RANK.crud;
 
 export type ModuleKey =
   | "dashboard"
-  | "users"
+  | "parents"
   | "staff-management"
+  | "admins"
+  /** Route hubs (URL slugs) — permission checks use leaf keys */
   | "student-management"
+  | "system-config"
+  | "timetable"
+  | "exams"
+  /** Academic setup leaves */
+  | "sessions"
+  | "session-history"
+  | "holidays"
+  | "classes"
+  | "sections"
+  | "subjects"
+  | "disciplines"
+  | "test-catalog"
+  | "exam-catalog"
+  | "rooms"
+  | "periods"
+  | "timetable-rules"
+  | "expense-categories"
+  | "concession-categories"
+  | "teachers"
+  | "subject-teachers"
+  /** Student ops leaves */
+  | "student-registration"
+  | "change-section"
   | "students"
   | "my-classes"
   | "my-subjects"
   | "attendance"
   | "staff-attendance"
   | "ai-attendance"
-  | "timetable"
+  /** Timetable leaves */
+  | "timetable-builder"
+  | "timetable-board"
+  | "timetable-view"
+  /** Examination leaves */
+  | "exam-tests"
+  | "exam-term"
+  | "exam-date-sheet"
+  | "exam-report-card"
   | "homework"
   | "study-materials"
   | "lesson-plans"
-  | "exams"
   | "student-progress"
   | "behaviour"
   | "parent-meetings"
   | "online-classes"
   | "library"
   | "school-calendar"
+  | "academic-calendar"
   | "notifications"
   | "leave"
   | "finance-dashboard"
+  | "fee-structure"
   | "fees"
   | "salary"
+  | "advances-loans"
   | "expenses"
   | "chat"
   | "announcements"
   | "reports"
   | "datasheets"
-  | "system-config"
   | "settings"
+  | "contact"
   | "permissions"
-  | "permission-catalog";
+  | "permission-catalog"
+  | "backup";
 
 export interface ModuleDef {
   key: ModuleKey;
@@ -72,12 +109,14 @@ export interface ModuleDef {
 
 export const MODULES: ModuleDef[] = [
   { key: "dashboard", label: "Dashboard", icon: "LayoutDashboard", desc: "Overview & key metrics" },
+  // Route hubs (URL slugs) — not shown as permission rows; leaves are granted instead
   {
     key: "system-config",
     label: "Sessions & timetable",
     shortLabel: "Sessions",
     icon: "SlidersHorizontal",
     desc: "Academic sessions and timetable infrastructure",
+    showInNav: false,
   },
   {
     key: "student-management",
@@ -85,7 +124,45 @@ export const MODULES: ModuleDef[] = [
     shortLabel: "Enrollment",
     icon: "School",
     desc: "Classes, sections, subjects & student registration",
+    showInNav: false,
   },
+  {
+    key: "timetable",
+    label: "Timetable",
+    icon: "Calendar",
+    desc: "View class and own schedules",
+    showInNav: false,
+  },
+  {
+    key: "exams",
+    label: "Examination",
+    shortLabel: "Examination",
+    icon: "Award",
+    desc: "Test scheduling and exams — enter marks for assigned subjects",
+    showInNav: false,
+  },
+  // Academic setup leaves
+  { key: "sessions", label: "Sessions", icon: "GraduationCap", desc: "Academic sessions" },
+  { key: "session-history", label: "Session History", icon: "History", desc: "Past academic sessions" },
+  { key: "holidays", label: "Holidays", icon: "CalendarRange", desc: "Public holidays, Islamic dates, and school vacations" },
+  { key: "classes", label: "Classes", icon: "School", desc: "Class definitions" },
+  { key: "sections", label: "Sections", icon: "Layers", desc: "Class sections" },
+  { key: "subjects", label: "Subjects", icon: "BookOpen", desc: "Subjects and weightage" },
+  { key: "disciplines", label: "Disciplines", icon: "Route", desc: "Discipline / stream definitions" },
+  { key: "test-catalog", label: "Assessment Catalog — Tests", shortLabel: "Tests", icon: "ClipboardList", desc: "Test types and catalog" },
+  { key: "exam-catalog", label: "Assessment Catalog — Exams", shortLabel: "Exam catalog", icon: "Award", desc: "Exam types and catalog" },
+  { key: "rooms", label: "Rooms", icon: "DoorOpen", desc: "Classrooms and facilities" },
+  { key: "periods", label: "Academy Time Configuration", shortLabel: "Periods", icon: "Clock", desc: "Period and bell schedule" },
+  { key: "timetable-rules", label: "Timetable Rules", icon: "SlidersHorizontal", desc: "Timetable generation rules" },
+  { key: "expense-categories", label: "Expense Categories", icon: "Tags", desc: "Categories used when recording academy expenses" },
+  { key: "concession-categories", label: "Concession Discount Categories", icon: "BadgePercent", desc: "Fee concession discount types and percentages used at registration" },
+  { key: "teachers", label: "Teachers", icon: "UserCircle", desc: "Teacher directory in setup" },
+  { key: "subject-teachers", label: "Subject Teachers", icon: "Link2", desc: "Assign teachers to subjects" },
+  { key: "timetable-builder", label: "Timetable Builder", icon: "LayoutGrid", desc: "Build and publish timetables" },
+  { key: "timetable-board", label: "Class Board", icon: "Table2", desc: "Class timetable board" },
+  // Student ops
+  { key: "student-registration", label: "Register Student", icon: "UserPlus", desc: "Register and enroll students" },
+  { key: "change-section", label: "Change Section", icon: "ArrowLeftRight", desc: "Move students between sections" },
   {
     key: "students",
     label: "My Students",
@@ -95,12 +172,12 @@ export const MODULES: ModuleDef[] = [
   },
   { key: "my-classes", label: "My Classes", icon: "School", desc: "View assigned classes" },
   { key: "my-subjects", label: "My Subjects", icon: "BookOpen", desc: "View assigned subjects" },
-  { key: "attendance", label: "Attendance", icon: "ClipboardList", desc: "Daily student attendance" },
+  { key: "attendance", label: "Student Attendance", icon: "ClipboardList", desc: "Daily student attendance" },
   {
     key: "staff-attendance",
-    label: "My Attendance",
+    label: "Staff Attendance",
     icon: "Clock",
-    desc: "Own attendance and correction requests",
+    desc: "Mark and review teacher / staff attendance",
   },
   {
     key: "ai-attendance",
@@ -108,7 +185,12 @@ export const MODULES: ModuleDef[] = [
     icon: "ScanFace",
     desc: "Face enrollment, cameras, and sync with recognition service",
   },
-  { key: "timetable", label: "Timetable", icon: "Calendar", desc: "View class and own schedules" },
+  { key: "timetable-view", label: "Student Timetable", icon: "CalendarDays", desc: "View class and student schedules" },
+  // Examination leaves
+  { key: "exam-tests", label: "Test Scheduling", icon: "ClipboardList", desc: "Schedule and mark class tests" },
+  { key: "exam-term", label: "Exams", icon: "Award", desc: "Term / mid / final exams and marks" },
+  { key: "exam-date-sheet", label: "Date sheet", icon: "CalendarDays", desc: "Exam date sheets and schedules" },
+  { key: "exam-report-card", label: "Report Card", icon: "FileBadge", desc: "Generate and view report cards" },
   {
     key: "homework",
     label: "Homework / Assignments",
@@ -127,13 +209,6 @@ export const MODULES: ModuleDef[] = [
     label: "Lesson Plans",
     icon: "ListChecks",
     desc: "Create and view lesson plans",
-  },
-  {
-    key: "exams",
-    label: "Assessments",
-    shortLabel: "Assessments",
-    icon: "Award",
-    desc: "Tests and exams — enter marks for assigned subjects",
   },
   {
     key: "student-progress",
@@ -168,6 +243,12 @@ export const MODULES: ModuleDef[] = [
     desc: "School events calendar",
   },
   {
+    key: "academic-calendar",
+    label: "Academic Calendar",
+    icon: "CalendarRange",
+    desc: "Plan lesson plans, homework, events and holidays across the session",
+  },
+  {
     key: "notifications",
     label: "Notifications",
     icon: "BellRing",
@@ -187,8 +268,16 @@ export const MODULES: ModuleDef[] = [
     icon: "Wallet",
     desc: "Fees, expenses, and financial analytics overview",
   },
+  { key: "fee-structure", label: "Fee Structure", icon: "Wallet", desc: "Define fee structures" },
   { key: "fees", label: "Fee management", icon: "Wallet", desc: "Collect and track fees" },
   { key: "salary", label: "Staff salary", icon: "DollarSign", desc: "Monthly teacher & staff payroll" },
+  {
+    key: "advances-loans",
+    label: "Advances & Loans",
+    shortLabel: "Advances",
+    icon: "HandCoins",
+    desc: "Staff advances and loans recovered from salary",
+  },
   { key: "expenses", label: "Academy expenses", icon: "Receipt", desc: "Operating costs & expenses" },
   { key: "chat", label: "Messages", icon: "MessageSquare", desc: "Messaging with students, parents, and staff" },
   {
@@ -198,20 +287,38 @@ export const MODULES: ModuleDef[] = [
     icon: "Bell",
     desc: "Announcements for assigned classes",
   },
-  { key: "reports", label: "Reports", icon: "BarChart3", desc: "Analytics & exports" },
+  // Reports module hidden for now
+  // { key: "reports", label: "Reports", icon: "BarChart3", desc: "Analytics & exports" },
   { key: "datasheets", label: "Datasheets", icon: "FileText", desc: "Create & manage spreadsheets" },
-  { key: "users", label: "Users management", shortLabel: "Users", icon: "Users", desc: "All accounts including parents" },
-  { key: "staff-management", label: "Staff management", shortLabel: "Staff", icon: "UserCog", desc: "Teachers and accountants only" },
-  { key: "permissions", label: "Permissions", icon: "KeyRound", desc: "Roles, API & module access" },
+  { key: "parents", label: "Parents", shortLabel: "Parents", icon: "Users", desc: "Parent portal accounts" },
+  { key: "staff-management", label: "Staff", shortLabel: "Staff", icon: "UserCog", desc: "Teachers and accountants" },
+  { key: "admins", label: "Admins", shortLabel: "Admins", icon: "Shield", desc: "Administration accounts" },
+  // Permission panels temporarily hidden.
+  // { key: "permissions", label: "Permissions", icon: "KeyRound", desc: "Roles, API & module access" },
+  // {
+  //   key: "permission-catalog",
+  //   label: "API permissions",
+  //   shortLabel: "API permissions",
+  //   icon: "ListTree",
+  //   desc: "Full table of permission definitions",
+  //   showInNav: false,
+  // },
+
+  { key: "settings", label: "My Profile", icon: "User", desc: "Update profile and change password" },
   {
-    key: "permission-catalog",
-    label: "API permissions",
-    shortLabel: "API permissions",
-    icon: "ListTree",
-    desc: "Full table of permission definitions",
+    key: "backup",
+    label: "Database Backup",
+    icon: "DatabaseBackup",
+    desc: "Download or restore a full backup of the academy database",
+    // Main (system) admin only — linked from the Administration sidebar group, not role menus.
     showInNav: false,
   },
-  { key: "settings", label: "My Profile", icon: "User", desc: "Update profile and change password" },
+  {
+    key: "contact",
+    label: "Contact Us",
+    icon: "Phone",
+    desc: "Phone, email, hours and send a message to the academy",
+  },
 ];
 
 /** Every panel module key (from MODULES — add new modules there first). */
@@ -242,12 +349,41 @@ export const SIDEBAR_NAV_GROUPS: { id: string; label: string; modules: ModuleKey
   {
     id: "academic-setup",
     label: "Academic Setup",
-    modules: ["system-config", "student-management", "timetable"],
+    modules: [
+      "sessions",
+      "session-history",
+      "holidays",
+      "classes",
+      "sections",
+      "subjects",
+      "disciplines",
+      "test-catalog",
+      "exam-catalog",
+      "rooms",
+      "periods",
+      "timetable-rules",
+      "expense-categories",
+      "concession-categories",
+      "timetable-builder",
+      "timetable-board",
+    ],
   },
   {
     id: "student-management",
     label: "Student Management",
-    modules: ["students", "attendance", "ai-attendance", "staff-attendance"],
+    modules: [
+      "student-registration",
+      "students",
+      "attendance",
+      "ai-attendance",
+      "change-section",
+      "timetable-view",
+    ],
+  },
+  {
+    id: "teacher-management",
+    label: "Teacher Management",
+    modules: ["teachers", "subject-teachers", "staff-attendance"],
   },
   {
     id: "teaching",
@@ -258,43 +394,88 @@ export const SIDEBAR_NAV_GROUPS: { id: string; label: string; modules: ModuleKey
       "homework",
       "study-materials",
       "lesson-plans",
-      "exams",
+      "exam-tests",
+      "exam-term",
+      "exam-date-sheet",
+      "exam-report-card",
       "student-progress",
       "behaviour",
       "parent-meetings",
       "online-classes",
     ],
   },
-  { id: "finance", label: "Finance", modules: ["finance-dashboard", "fees", "salary", "expenses"] },
+  {
+    id: "finance",
+    label: "Finance",
+    modules: ["finance-dashboard", "fee-structure", "fees", "salary", "advances-loans", "expenses"],
+  },
   {
     id: "communication",
     label: "Communication",
-    modules: ["chat", "announcements", "notifications", "library", "school-calendar", "leave"],
+    modules: ["chat", "announcements", "notifications", "library", "school-calendar", "academic-calendar", "leave"],
   },
-  { id: "reports", label: "Reports", modules: ["reports", "datasheets"] },
+  // Reports module hidden for now
+  // { id: "reports", label: "Reports", modules: ["reports", "datasheets"] },
+  { id: "reports", label: "Reports", modules: ["datasheets"] },
   {
     id: "administration",
     label: "Administration",
-    modules: ["users", "staff-management", "permissions", "settings"],
+    // Permission panels temporarily hidden — omit "permissions".
+    modules: ["parents", "staff-management", "admins", "settings"],
   },
 ];
+
+const STUDENT_MGMT_LEAF_VIEW: Partial<Record<ModuleKey, PermLevel>> = {
+  classes: "view",
+  sections: "view",
+  subjects: "view",
+  disciplines: "view",
+  "student-registration": "view",
+  "change-section": "view",
+  "fee-structure": "view",
+};
+
+const STUDENT_MGMT_LEAF_PROCESS: Partial<Record<ModuleKey, PermLevel>> = {
+  classes: "process",
+  sections: "process",
+  subjects: "process",
+  disciplines: "process",
+  "student-registration": "process",
+  "change-section": "process",
+  "fee-structure": "process",
+};
+
+const EXAM_LEAF_VIEW: Partial<Record<ModuleKey, PermLevel>> = {
+  "exam-tests": "view",
+  "exam-term": "view",
+  "exam-date-sheet": "view",
+  "exam-report-card": "view",
+};
+
+const TIMETABLE_LEAF_VIEW: Partial<Record<ModuleKey, PermLevel>> = {
+  "timetable-builder": "view",
+  "timetable-board": "view",
+  "timetable-view": "view",
+};
 
 // Default matrix — admin is always full on every MODULES entry (do not list by hand).
 export const DEFAULT_PERMISSIONS: Record<Role, Record<ModuleKey, PermLevel>> = {
   admin: fullAccessMatrix(),
   accountant: modulePermMatrix({
     dashboard: "view",
-    "student-management": "process",
+    ...STUDENT_MGMT_LEAF_PROCESS,
     students: "view",
     attendance: "view",
     "staff-attendance": "view",
-    exams: "view",
+    ...EXAM_LEAF_VIEW,
     "school-calendar": "view",
+    "academic-calendar": "view",
     notifications: "view",
     leave: "mark",
     "finance-dashboard": "view",
     fees: "crud",
     salary: "process",
+    "advances-loans": "grade",
     expenses: "crud",
     chat: "view",
     reports: "view",
@@ -303,23 +484,24 @@ export const DEFAULT_PERMISSIONS: Record<Role, Record<ModuleKey, PermLevel>> = {
   }),
   teacher: modulePermMatrix({
     dashboard: "full",
-    "student-management": "view",
+    ...STUDENT_MGMT_LEAF_VIEW,
     students: "view",
     "my-classes": "view",
     "my-subjects": "view",
     attendance: "mark",
     "staff-attendance": "view",
-    timetable: "view",
+    ...TIMETABLE_LEAF_VIEW,
     homework: "crud",
     "study-materials": "crud",
     "lesson-plans": "grade",
-    exams: "grade",
+    ...EXAM_LEAF_VIEW,
     "student-progress": "view",
     behaviour: "grade",
     "parent-meetings": "grade",
     "online-classes": "crud",
     library: "view",
     "school-calendar": "view",
+    "academic-calendar": "grade",
     notifications: "view",
     leave: "mark",
     salary: "view",
@@ -328,29 +510,37 @@ export const DEFAULT_PERMISSIONS: Record<Role, Record<ModuleKey, PermLevel>> = {
     reports: "view",
     settings: "view",
   }),
+  /** Support staff: dashboard only by default — the admin grants more via Roles & Permissions. */
+  non_teaching_staff: modulePermMatrix({
+    dashboard: "view",
+  }),
   parent: modulePermMatrix({
     dashboard: "view",
     students: "view",
     attendance: "view",
-    timetable: "view",
-    exams: "view",
+    "timetable-view": "view",
+    ...EXAM_LEAF_VIEW,
     chat: "view",
     announcements: "view",
     notifications: "view",
-    "school-calendar": "view",
+    "academic-calendar": "view",
+    settings: "view",
+    contact: "view",
+    "parent-meetings": "view",
   }),
   student: modulePermMatrix({
     dashboard: "view",
     students: "view",
     attendance: "view",
-    timetable: "view",
+    ...TIMETABLE_LEAF_VIEW,
     homework: "view",
     "study-materials": "view",
-    exams: "view",
+    ...EXAM_LEAF_VIEW,
     "student-progress": "view",
     "online-classes": "view",
     library: "view",
     "school-calendar": "view",
+    "academic-calendar": "view",
     notifications: "view",
     fees: "view",
     chat: "view",
@@ -363,11 +553,91 @@ export const DEFAULT_PERMISSIONS: Record<Role, Record<ModuleKey, PermLevel>> = {
 const PERM_KEY = "tces_permissions_v1";
 const PERM_EVT = "tces-permissions-change";
 
+/** Legacy coarse backend keys → leaf panel keys (client-side expand). */
+export const LEGACY_BACKEND_EXPANSION: Record<string, string[]> = {
+  exam: ["examTests", "examTerm", "examDateSheet", "examReportCard"],
+  config: [
+    "sessions",
+    "sessionHistory",
+    "holidays",
+    "rooms",
+    "periods",
+    "timetableRules",
+    "testCatalog",
+    "examCatalog",
+    "teachers",
+    "subjectTeachers",
+    "expenseCategories",
+    "concessionCategories",
+  ],
+  studentManagement: [
+    "classes",
+    "sections",
+    "subjects",
+    "disciplines",
+    "studentRegistration",
+    "changeSection",
+    "feeStructure",
+  ],
+  timetable: ["timetableBuilder", "timetableBoard", "timetableView"],
+  user: ["parentUsers", "staffUsers", "adminUsers"],
+};
+
+export function expandBackendModulePermissions(
+  backendPerms?: Record<string, string[]>,
+): Record<string, string[]> {
+  if (!backendPerms || typeof backendPerms !== "object") return {};
+  const out: Record<string, string[]> = { ...backendPerms };
+  const merge = (a: string[] | undefined, b: string[]) =>
+    [...new Set([...(a || []), ...b])];
+
+  Object.entries(LEGACY_BACKEND_EXPANSION).forEach(([legacy, leaves]) => {
+    const actions = backendPerms[legacy];
+    if (!Array.isArray(actions) || actions.length === 0) return;
+    leaves.forEach((leaf) => {
+      out[leaf] = merge(out[leaf], actions);
+    });
+  });
+  return out;
+}
+
 export const BACKEND_MODULE_KEY_MAP: Record<string, ModuleKey> = {
+  // Coarse hubs (still mapped for routing / legacy payloads)
   exam: "exams",
+  config: "system-config",
+  studentManagement: "student-management",
+  timetable: "timetable",
+  // Examination leaves
+  examTests: "exam-tests",
+  examTerm: "exam-term",
+  examDateSheet: "exam-date-sheet",
+  examReportCard: "exam-report-card",
+  // Academic setup leaves
+  sessions: "sessions",
+  sessionHistory: "session-history",
+  holidays: "holidays",
+  classes: "classes",
+  sections: "sections",
+  subjects: "subjects",
+  disciplines: "disciplines",
+  testCatalog: "test-catalog",
+  examCatalog: "exam-catalog",
+  rooms: "rooms",
+  periods: "periods",
+  timetableRules: "timetable-rules",
+  teachers: "teachers",
+  subjectTeachers: "subject-teachers",
+  expenseCategories: "expense-categories",
+  concessionCategories: "concession-categories",
+  studentRegistration: "student-registration",
+  changeSection: "change-section",
+  feeStructure: "fee-structure",
+  timetableBuilder: "timetable-builder",
+  timetableBoard: "timetable-board",
+  timetableView: "timetable-view",
+  // Existing
   attendance: "attendance",
   student: "students",
-  studentManagement: "student-management",
   myClasses: "my-classes",
   mySubjects: "my-subjects",
   homework: "homework",
@@ -379,22 +649,24 @@ export const BACKEND_MODULE_KEY_MAP: Record<string, ModuleKey> = {
   onlineClasses: "online-classes",
   library: "library",
   schoolCalendar: "school-calendar",
+  academicCalendar: "academic-calendar",
   notifications: "notifications",
   profile: "settings",
   leave: "leave",
   staffAttendance: "staff-attendance",
   aiAttendance: "ai-attendance",
   fee: "fees",
-  timetable: "timetable",
   announcement: "announcements",
   chat: "chat",
   reports: "reports",
   datasheets: "datasheets",
   salary: "salary",
+  staffAdvance: "advances-loans",
   academyExpense: "expenses",
-  config: "system-config",
   role: "permissions",
-  user: "users",
+  parentUsers: "parents",
+  staffUsers: "staff-management",
+  adminUsers: "admins",
 };
 
 const PANEL_MODULE_TO_BACKEND_KEY: Partial<Record<ModuleKey, string>> = (() => {
@@ -499,11 +771,12 @@ function mergeActionCaps(a: ModuleActionCaps, b: ModuleActionCaps): ModuleAction
   };
 }
 
-/** Panel Fee Management uses academy APIs under studentManagement permissions. */
+/** Panel Fee Management merges fee + feeStructure (and legacy studentManagement). */
 function capsForFeesModule(backendPerms: Record<string, string[]>): ModuleActionCaps {
   const feeCaps = capsFromBackendActions(backendPerms.fee || []);
+  const structureCaps = capsFromBackendActions(backendPerms.feeStructure || []);
   const academyCaps = capsFromBackendActions(backendPerms.studentManagement || []);
-  return mergeActionCaps(feeCaps, academyCaps);
+  return mergeActionCaps(mergeActionCaps(feeCaps, structureCaps), academyCaps);
 }
 
 function capsForSalaryModule(backendPerms: Record<string, string[]>): ModuleActionCaps {
@@ -518,41 +791,104 @@ function capsForExpensesModule(backendPerms: Record<string, string[]>): ModuleAc
   return mergeActionCaps(expenseCaps, academyCaps);
 }
 
+/** Union caps across hub leaves (for hub-level redirects when no section yet). */
+export function resolveHubAnyLeafCaps(
+  hubKey: ModuleKey,
+  rolePermLevel: PermLevel,
+  backendPerms?: Record<string, string[]>,
+  role?: Role,
+  isSystemAdmin?: boolean,
+): ModuleActionCaps {
+  const leaves = HUB_LEAF_KEYS[hubKey];
+  if (!leaves?.length) {
+    return emptyActionCaps();
+  }
+  // Resolve leaf caps without re-entering hub branch
+  const expanded = expandBackendModulePermissions(backendPerms);
+  const secondaryAdmin = role === "admin" && !isSystemAdmin;
+  if (isSystemAdmin) return capsFromPermLevel("full");
+  if (secondaryAdmin || sessionHasExplicitModulePayload(expanded)) {
+    return leaves.reduce((acc, leaf) => {
+      const bk = PANEL_MODULE_TO_BACKEND_KEY[leaf];
+      const arr = bk ? expanded[bk] : undefined;
+      return mergeActionCaps(acc, capsFromBackendActions(Array.isArray(arr) ? arr : []));
+    }, emptyActionCaps());
+  }
+  return leaves.reduce(
+    (acc, leaf) => mergeActionCaps(acc, capsFromPermLevel(rolePermLevel)),
+    emptyActionCaps(),
+  );
+}
+
 export function resolveModuleCaps(
   moduleKey: ModuleKey,
   rolePermLevel: PermLevel,
   backendPerms?: Record<string, string[]>,
   role?: Role,
+  isSystemAdmin?: boolean,
 ): ModuleActionCaps {
-  // Admin always has full UI access to every module (including newly added ones).
-  if (role === "admin") return capsFromPermLevel("full");
+  // Full database backup/restore: main admin only, never grantable to other roles.
+  if (moduleKey === "backup") return isSystemAdmin ? capsFromPermLevel("full") : emptyActionCaps();
 
-  const explicit = sessionHasExplicitModulePayload(backendPerms);
+  // Seeded system admin only — full UI access to every module (including newly added ones).
+  if (isSystemAdmin) return capsFromPermLevel("full");
+
+  // Contact Us is always available to parents (no backend module key yet).
+  if (role === "parent" && moduleKey === "contact") {
+    return capsFromPermLevel("view");
+  }
+
+  // Parent ↔ teacher meeting booking: always on for parents and teachers
+  // (the API authorises each action by role and ownership).
+  if (moduleKey === "parent-meetings" && (role === "parent" || role === "teacher")) {
+    return capsFromPermLevel(role === "teacher" ? "grade" : "view");
+  }
+
+  const expanded = expandBackendModulePermissions(backendPerms);
+
+  // Secondary admins always use their dynamic matrix (empty = no access).
+  const secondaryAdmin = role === "admin" && !isSystemAdmin;
+  const explicit = secondaryAdmin || sessionHasExplicitModulePayload(expanded);
   const backendKey = PANEL_MODULE_TO_BACKEND_KEY[moduleKey];
-  if (explicit && backendPerms) {
+  if (explicit) {
+    if (!backendPerms) return emptyActionCaps();
     if (moduleKey === "fees") {
-      return capsForFeesModule(backendPerms);
+      return capsForFeesModule(expanded);
     }
     if (moduleKey === "salary") {
-      return capsForSalaryModule(backendPerms);
+      return capsForSalaryModule(expanded);
     }
     if (moduleKey === "expenses") {
-      return capsForExpensesModule(backendPerms);
+      return capsForExpensesModule(expanded);
+    }
+    if (moduleKey === "holidays") {
+      if (Object.prototype.hasOwnProperty.call(expanded, "holidays")) {
+        const arr = expanded.holidays;
+        return capsFromBackendActions(Array.isArray(arr) ? arr : []);
+      }
+      const fromSessions = expanded.sessions || expanded.config || [];
+      if (fromSessions.length) return capsFromBackendActions(fromSessions);
+      return emptyActionCaps();
     }
     if (moduleKey === "permission-catalog") {
-      const arr = backendPerms.role;
+      const arr = expanded.role;
       return capsFromBackendActions(Array.isArray(arr) ? arr : []);
     }
+    // Hub keys: any leaf grants view for the hub shell
+    if (
+      moduleKey === "exams" ||
+      moduleKey === "system-config" ||
+      moduleKey === "student-management" ||
+      moduleKey === "timetable"
+    ) {
+      return resolveHubAnyLeafCaps(moduleKey, rolePermLevel, expanded, role, isSystemAdmin);
+    }
     if (backendKey !== undefined) {
-      if (Object.prototype.hasOwnProperty.call(backendPerms, backendKey)) {
-        const arr = backendPerms[backendKey];
+      if (Object.prototype.hasOwnProperty.call(expanded, backendKey)) {
+        const arr = expanded[backendKey];
         return capsFromBackendActions(Array.isArray(arr) ? arr : []);
       }
       return emptyActionCaps();
-    }
-    if (moduleKey === "staff-management") {
-      const arr = backendPerms.user;
-      return capsFromBackendActions(Array.isArray(arr) ? arr : []);
     }
     return emptyActionCaps();
   }
@@ -565,26 +901,34 @@ function emptyPanelMatrix(): Record<ModuleKey, PermLevel> {
 
 /**
  * Combine default/local role matrix with modulePermissions from `/auth/me`.
- * Admin always gets full access to every entry in MODULES (ignores sparse backend maps).
- * When the API sends real module rows for other roles, the menu is built from that payload.
+ * System admin always gets full access; secondary admins and staff use the backend matrix.
+ * When the API sends real module rows, the menu is built from that payload.
  */
 export function applyBackendModulePermissions(
   rolePerms: Record<ModuleKey, PermLevel>,
   backendPerms?: Record<string, string[]>,
   role?: Role,
+  isSystemAdmin?: boolean,
 ): Record<ModuleKey, PermLevel> {
-  if (role === "admin") return fullAccessMatrix();
+  if (isSystemAdmin) return fullAccessMatrix();
 
-  if (!backendPerms || typeof backendPerms !== "object") return rolePerms;
+  const secondaryAdmin = role === "admin" && !isSystemAdmin;
+  if (!backendPerms || typeof backendPerms !== "object") {
+    return secondaryAdmin ? emptyPanelMatrix() : rolePerms;
+  }
 
-  const hasExplicitBackend = Object.entries(backendPerms).some(
+  const expanded = expandBackendModulePermissions(backendPerms);
+
+  const hasExplicitBackend = Object.entries(expanded).some(
     ([, actions]) => Array.isArray(actions) && actions.length > 0,
   );
-  if (!hasExplicitBackend) return rolePerms;
+  if (!hasExplicitBackend) {
+    return secondaryAdmin ? emptyPanelMatrix() : rolePerms;
+  }
 
   const next: Record<ModuleKey, PermLevel> = emptyPanelMatrix();
 
-  Object.entries(backendPerms).forEach(([moduleName, actions]) => {
+  Object.entries(expanded).forEach(([moduleName, actions]) => {
     const key = BACKEND_MODULE_KEY_MAP[moduleName];
     if (!key || !Array.isArray(actions)) return;
     if (actions.length === 0) {
@@ -596,34 +940,61 @@ export function applyBackendModulePermissions(
     if (level !== "none") next[key] = level;
   });
 
-  if (backendPerms.studentManagement) {
-    const feeLevel = permLevelFromActionCaps(capsForFeesModule(backendPerms));
+  // Infer hub levels from leaves for any code still checking hub keys
+  (Object.keys(HUB_LEAF_KEYS) as ModuleKey[]).forEach((hub) => {
+    const leaves = HUB_LEAF_KEYS[hub] || [];
+    const best = leaves.reduce((rank, leaf) => {
+      const lvl = next[leaf] || "none";
+      return Math.max(rank, PERM_RANK[lvl] || 0);
+    }, 0);
+    if (best > 0) {
+      const level = (Object.entries(PERM_RANK).find(([, r]) => r === best)?.[0] || "view") as PermLevel;
+      next[hub] = level;
+    }
+  });
+
+  if (expanded.studentManagement || expanded.feeStructure) {
+    const feeLevel = permLevelFromActionCaps(capsForFeesModule(expanded));
     if (feeLevel !== "none") next.fees = feeLevel;
-    const salaryLevel = permLevelFromActionCaps(capsForSalaryModule(backendPerms));
+    const salaryLevel = permLevelFromActionCaps(capsForSalaryModule(expanded));
     if (salaryLevel !== "none") next.salary = salaryLevel;
-    const expenseLevel = permLevelFromActionCaps(capsForExpensesModule(backendPerms));
+    const expenseLevel = permLevelFromActionCaps(capsForExpensesModule(expanded));
     if (expenseLevel !== "none") next.expenses = expenseLevel;
   }
-  if (backendPerms.user) {
-    const userLevel = permLevelFromActionCaps(capsFromBackendActions(backendPerms.user));
-    if (userLevel !== "none") next["staff-management"] = userLevel;
-  }
-  if (backendPerms.role) {
-    const roleLevel = permLevelFromActionCaps(capsFromBackendActions(backendPerms.role));
+  if (expanded.role) {
+    const roleLevel = permLevelFromActionCaps(capsFromBackendActions(expanded.role));
     if (roleLevel !== "none") next["permission-catalog"] = roleLevel;
   }
-  if (backendPerms.salary) {
-    const salaryLevel = permLevelFromActionCaps(capsForSalaryModule(backendPerms));
+  if (expanded.salary) {
+    const salaryLevel = permLevelFromActionCaps(capsForSalaryModule(expanded));
     if (salaryLevel !== "none") next.salary = salaryLevel;
   }
-  if (backendPerms.academyExpense) {
-    const expenseLevel = permLevelFromActionCaps(capsForExpensesModule(backendPerms));
+  if (expanded.academyExpense) {
+    const expenseLevel = permLevelFromActionCaps(capsForExpensesModule(expanded));
     if (expenseLevel !== "none") next.expenses = expenseLevel;
+  }
+  if ((!next.holidays || next.holidays === "none") && next.sessions && next.sessions !== "none") {
+    next.holidays = next.sessions;
   }
 
   // Finance dashboard is a client analytics view for anyone with fee access.
   if (next.fees && next.fees !== "none") {
     next["finance-dashboard"] = "view";
+  }
+
+  // Parent account drawer always needs My Profile (own settings), even when
+  // an older parent account was provisioned without the profile key.
+  if (role === "parent" && (!next.settings || next.settings === "none")) {
+    next.settings = "view";
+  }
+  if (role === "parent" && (!next.contact || next.contact === "none")) {
+    next.contact = "view";
+  }
+  if (role === "parent" && (!next["parent-meetings"] || next["parent-meetings"] === "none")) {
+    next["parent-meetings"] = "view";
+  }
+  if (role === "teacher" && (!next["parent-meetings"] || next["parent-meetings"] === "none")) {
+    next["parent-meetings"] = "grade";
   }
 
   return next;
