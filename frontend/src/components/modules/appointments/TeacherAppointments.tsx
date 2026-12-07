@@ -426,8 +426,6 @@ export default function TeacherAppointments({ adminView = false }: { adminView?:
 const PLAN_STATUS: Record<PlanPeriodStatus, { label: string; cls: string }> = {
   free: { label: "Open for meetings", cls: "bg-[#DCFCE7] text-[#166534] ring-[#BBF7D0]" },
   class: { label: "Your class", cls: "bg-[#FEF3C7] text-[#92400E] ring-[#FDE68A]" },
-  rest: { label: "Rest after back-to-back classes", cls: "bg-[#EDE9FE] text-[#5B21B6] ring-[#DDD6FE]" },
-  unavailable: { label: "Outside your timetable availability", cls: "bg-[#F1F5F9] text-[#64748B] ring-[#E2E8F0]" },
 };
 
 function AvailabilityEditor() {
@@ -462,7 +460,6 @@ function AvailabilityEditor() {
 
   const set = (patch: Partial<TeacherAvailability>) => setForm({ ...form, ...patch });
   const week = planQ.data?.week || {};
-  const maxRun = planQ.data?.maxConsecutive;
 
   return (
     <div className="space-y-4">
@@ -520,9 +517,8 @@ function AvailabilityEditor() {
       <div className={cn(cardClass, "space-y-2")}>
         <p className="font-bold text-[#1a2b4b]">Your meeting periods (from the timetable)</p>
         <p className="text-[13px] text-muted-foreground">
-          Parents can book you in any period where you have no class, on days you teach.
-          {maxRun ? ` After more than ${maxRun} back-to-back classes, the next free period is kept for rest.` : ""} To change these, the
-          timetable has to change.
+          On days you teach, parents can book you in every period where you have no lecture. Periods with your
+          lectures are shown to parents as blocked. To change these, the timetable has to change.
         </p>
         <div className="flex flex-wrap gap-2 pt-1">
           {(Object.keys(PLAN_STATUS) as PlanPeriodStatus[]).map((k) => (

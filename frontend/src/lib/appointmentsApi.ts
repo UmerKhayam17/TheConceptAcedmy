@@ -138,10 +138,8 @@ export const completeAppointment = (id: string, note?: string) =>
 export const fetchMyAvailability = () => api<TeacherAvailability>("/availability");
 export const saveMyAvailability = (body: TeacherAvailability) =>
   api<TeacherAvailability>("/availability", json("PUT", body));
-export type PlanPeriodStatus = "class" | "free" | "rest" | "unavailable";
+export type PlanPeriodStatus = "class" | "free";
 export interface MeetingPlan {
-  /** Timetable setting: after more back-to-back classes than this, the next free period is rest. */
-  maxConsecutive: number | null;
   week: Partial<
     Record<Weekday, { onCampus: boolean; periods: { label: string; startTime: string; endTime: string; status: PlanPeriodStatus }[] }>
   >;

@@ -5,9 +5,10 @@
  * from the published timetable: periods where the teacher is at the academy but has no class) → request is `pending` and the teacher is notified →
  * teacher approves / rejects (parent notified) → either side may cancel (other side notified).
  *
- * A slot is NOT bookable when it is in the past, on a non-working day, approved holiday or
- * the teacher's leave day, in a rest period after a long run of back-to-back classes,
- * or already held by another pending/approved booking.
+ * Every period of a teaching day is listed. Periods where the teacher has a lecture are
+ * shown as blocked ("in_class"); every other period is bookable unless it is in the past
+ * or already held by another pending/approved booking. Non-working days, holidays and
+ * the teacher's leave days are closed.
  */
 const mongoose = require('mongoose');
 const Appointment = require('../models/Appointment');
@@ -19,7 +20,6 @@ const TeacherAssignment = require('../models/timetable/TeacherAssignment');
 const TimetableVersion = require('../models/timetable/TimetableVersion');
 const ScheduleSlot = require('../models/timetable/ScheduleSlot');
 const PeriodTemplate = require('../models/timetable/PeriodTemplate');
-const TeacherProfile = require('../models/timetable/TeacherProfile');
 const TimetableSettings = require('../models/timetable/TimetableSettings');
 const StaffAttendance = require('../models/StaffAttendance');
 const ApiError = require('../utils/ApiError');
@@ -213,13 +213,11 @@ async function assertTeacherTeachesChild(req, teacherId, studentId) {
 
 // ─── meeting periods from the timetable ──────────────────────────────────────
 //
-// Teachers do not enter meeting hours. A teacher's meeting periods are the academy's
-// lecture periods on a day they teach, where they have no class of their own:
-//   - a day with no classes at all → the teacher is not at the academy → no meetings
-//   - periods outside their timetable availability profile (if one is set) → not offered
-//   - after more than `defaultMaxConsecutive` back-to-back classes (timetable settings),
-//     the next free period is a rest period → not offered
-// Each free period is cut into `slotMinutes` pieces for booking.
+// Teachers do not enter meeting hours. On a day they teach, every lecture period of the
+// academy is listed: periods with one of their own lectures are 'class' (shown to parents as
+// blocked), every other period is 'free' and open for meetings. A day with no classes at
+// all means the teacher is not at the academy, so there are no meetings that day.
+// Each period is cut into `slotMinutes` pieces for booking.
 
 const WEEK = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
 
@@ -243,7 +241,7 @@ async function timetableContext(sessionId) {
       .select('_id periodTemplate')
       .populate({ path: 'periodTemplate', select: 'slots' })
       .lean(),
-    TimetableSettings.findOne({ session: sessionId }).select('defaultMaxConsecutive defaultPeriodTemplate').lean(),
+    TimetableSettings.findOne({ session: sessionId }).select('defaultPeriodTemplate').lean(),
   ]);
   let fallback = null;
   if (settings?.defaultPeriodTemplate) {
@@ -259,14 +257,13 @@ async function timetableContext(sessionId) {
     versionIds: versions.map((v) => v._id),
     periodsByVersion,
     fallbackPeriods: lecturePeriods(fallback),
-    maxConsecutive: Math.max(1, Number(settings?.defaultMaxConsecutive) || 2),
   };
 }
 
 /**
  * Weekly meeting plan for each teacher.
  * @returns {Map<teacherId, Record<weekday, { onCampus: boolean, periods: Array<{
- *   label, startTime, endTime, status: 'class'|'free'|'rest'|'unavailable' }> }>>}
+ *   label, startTime, endTime, status: 'class'|'free' }> }>>}
  */
 async function teacherWeekPlans(teacherIds, sessionId) {
   const ids = [...new Set(teacherIds.map(String))].filter(isObjectId);
@@ -275,21 +272,15 @@ async function teacherWeekPlans(teacherIds, sessionId) {
   const tids = ids.map((id) => new mongoose.Types.ObjectId(id));
   const ctx = await timetableContext(sessionId);
 
-  const [slots, profiles] = await Promise.all([
-    ctx.versionIds.length
-      ? ScheduleSlot.find({
-          timetableVersion: { $in: ctx.versionIds },
-          cancelled: { $ne: true },
-          $or: [{ teacher: { $in: tids } }, { 'parallelEntries.teacher': { $in: tids } }],
-        })
-          .select('timetableVersion periodId day teacher parallelEntries.teacher')
-          .lean()
-      : [],
-    TeacherProfile.find({ session: sessionId, user: { $in: tids }, isActive: { $ne: false } })
-      .select('user availability')
-      .lean(),
-  ]);
-  const profileByTeacher = new Map(profiles.map((p) => [String(p.user), p]));
+  const slots = ctx.versionIds.length
+    ? await ScheduleSlot.find({
+        timetableVersion: { $in: ctx.versionIds },
+        cancelled: { $ne: true },
+        $or: [{ teacher: { $in: tids } }, { 'parallelEntries.teacher': { $in: tids } }],
+      })
+        .select('timetableVersion periodId day teacher parallelEntries.teacher')
+        .lean()
+    : [];
 
   // teacher → { versions:Set, classes: day → [[start,end]] }
   const info = new Map(ids.map((id) => [id, { versions: new Set(), classes: new Map() }]));
@@ -320,7 +311,6 @@ async function teacherWeekPlans(teacherIds, sessionId) {
       grid.get(key).ids.add(p.id);
     });
     const periods = [...grid.values()].sort((a, b) => a.start - b.start);
-    const profile = profileByTeacher.get(tid);
 
     const week = {};
     WEEK.forEach((day) => {
@@ -329,22 +319,13 @@ async function teacherWeekPlans(teacherIds, sessionId) {
         week[day] = { onCampus: false, periods: [] };
         return;
       }
-      // Timetable availability profile: empty = every period; a saved day lists allowed periods.
-      let allowed = null;
-      if (profile?.availability?.length) {
-        const dayAvail = profile.availability.find((a) => a.day === day);
-        allowed = new Set((dayAvail?.periodIds || []).map(String));
-      }
-      let run = 0;
-      const list = periods.map((p) => {
-        let status;
-        if (classes.some(([a, b]) => overlaps(p.start, p.end, a, b))) status = 'class';
-        else if (allowed && ![...p.ids].some((id) => allowed.has(id))) status = 'unavailable';
-        else if (run > ctx.maxConsecutive) status = 'rest';
-        else status = 'free';
-        run = status === 'class' ? run + 1 : 0;
-        return { label: p.label, startTime: toHHMM(p.start), endTime: toHHMM(p.end), status };
-      });
+      // Only a lecture blocks a period: every period without one is open for meetings.
+      const list = periods.map((p) => ({
+        label: p.label,
+        startTime: toHHMM(p.start),
+        endTime: toHHMM(p.end),
+        status: classes.some(([a, b]) => overlaps(p.start, p.end, a, b)) ? 'class' : 'free',
+      }));
       week[day] = { onCampus: true, periods: list };
     });
     out.set(tid, week);
@@ -408,8 +389,9 @@ async function computeSlots(teacherId, date, { excludeAppointmentId } = {}) {
 
   const plan = (await teacherWeekPlans([teacherId], session._id)).get(String(teacherId))?.[weekday];
   if (!plan?.onCampus) return close('The teacher has no classes on this day, so they are not at the academy');
-  const free = plan.periods.filter((p) => p.status === 'free');
-  if (!free.length) return close('The teacher is busy with classes all day. Please choose another day.');
+  if (!plan.periods.some((p) => p.status === 'free')) {
+    return close('The teacher is busy with classes all day. Please choose another day.');
+  }
 
   const booked = await Appointment.find({
     teacher: teacherId,
@@ -423,13 +405,15 @@ async function computeSlots(teacherId, date, { excludeAppointmentId } = {}) {
   const nowMin = date === today ? minutesSinceMidnight(new Date(), tz) : -1;
   const step = Math.max(5, Number(avail?.slotMinutes) || 15);
 
-  free.forEach((p) => {
+  // All periods are listed so parents see the whole day; lecture periods come back blocked.
+  plan.periods.forEach((p) => {
     const pStart = toMinutes(p.startTime);
     const pEnd = toMinutes(p.endTime);
     for (let t = pStart; t + step <= pEnd; t += step) {
       const end = t + step;
       let reason = null;
-      if (t <= nowMin) reason = 'past';
+      if (p.status === 'class') reason = 'in_class';
+      else if (t <= nowMin) reason = 'past';
       else if (bookedRanges.some(([a, b]) => overlaps(t, end, a, b))) reason = 'booked';
       result.slots.push({
         startTime: toHHMM(t),
@@ -502,15 +486,9 @@ async function myMeetingPlan(req, teacherIdParam) {
   const role = assertRole(req, ['teacher', 'admin']);
   const teacherId = teacherIdFor(req, role, teacherIdParam);
   const session = await activeSession();
-  if (!session) return { maxConsecutive: null, week: {} };
-  const [plans, settings] = await Promise.all([
-    teacherWeekPlans([teacherId], session._id),
-    TimetableSettings.findOne({ session: session._id }).select('defaultMaxConsecutive').lean(),
-  ]);
-  return {
-    maxConsecutive: Math.max(1, Number(settings?.defaultMaxConsecutive) || 2),
-    week: plans.get(String(teacherId)) || {},
-  };
+  if (!session) return { week: {} };
+  const plans = await teacherWeekPlans([teacherId], session._id);
+  return { week: plans.get(String(teacherId)) || {} };
 }
 
 // ─── appointments ────────────────────────────────────────────────────────────

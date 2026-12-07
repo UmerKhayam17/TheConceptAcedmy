@@ -398,7 +398,7 @@ function GroupedSlots({
                 {to12h(first.startTime)} – {to12h(last.endTime)}
               </p>
               <p className={cn("text-[11.5px] font-semibold", open ? "text-[#059669]" : "text-slate-400")}>
-                {open ? `${open} open` : "Full"}
+                {open ? `${open} open` : g.slots.every((s) => s.reason === "in_class") ? "Teacher in class" : "Full"}
               </p>
             </div>
             <div className="grid flex-1 grid-cols-3 gap-2 xl:grid-cols-4">
@@ -810,8 +810,8 @@ function DesktopBooking({ m }: { m: Meetings }) {
           </span>
           <p className="mt-4 text-lg font-bold text-[#1a2b4b]">Select a teacher</p>
           <p className="mt-1 max-w-sm text-sm text-slate-500">
-            Pick a teacher from the list to see the dates and times they are free. Times come from the school timetable, so
-            you only see periods when the teacher has no class.
+            Pick a teacher from the list to see the dates and times they are free. Times come from the school timetable:
+            periods when the teacher has a lecture are shown as blocked.
           </p>
         </div>
       ) : (
@@ -874,7 +874,7 @@ function DesktopBookingPanel({ m, teacher }: { m: Meetings; teacher: MeetingTeac
             <StepTitle
               n={2}
               title="Pick a time"
-              hint={`${dayChip(date).dow}, ${dayChip(date).day} ${dayChip(date).month} · the teacher's free periods`}
+              hint={`${dayChip(date).dow}, ${dayChip(date).day} ${dayChip(date).month} · the teacher's periods`}
             />
             <SlotsArea m={m} grouped />
           </section>
