@@ -36,7 +36,7 @@ export default function ConversationSidebar({ collapsed, setCollapsed }) {
         className="flex items-center justify-between px-4 flex-shrink-0"
         style={{ background: "#f0f2f5", height: 59, borderBottom: "1px solid #e9edef" }}
       >
-        <h2 className="text-[17px] font-semibold" style={{ color: "#111b21" }}>Chats</h2>
+        <h2 data-phone-hide className="text-[17px] font-semibold" style={{ color: "#111b21" }}>Chats</h2>
 
         <div className="flex items-center gap-0.5">
           <button

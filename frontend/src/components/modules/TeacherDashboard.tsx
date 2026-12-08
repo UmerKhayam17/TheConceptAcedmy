@@ -42,6 +42,15 @@ import { QuickActionsCard } from "./teacher-dashboard/QuickActionsCard";
 import { MyClassesSection } from "./teacher-dashboard/MyClassesSection";
 import { UpcomingDeadlinesCard } from "./teacher-dashboard/UpcomingDeadlinesCard";
 import { RecentActivityCard } from "./teacher-dashboard/RecentActivityCard";
+import TeacherMobileHome from "./teacher/TeacherMobileHome";
+import { usePhoneLayout } from "./teacher/usePhoneLayout";
+
+/** Phone: app-style home (same design as the parent app). Larger screens: full dashboard. */
+export default function TeacherDashboard(props: { name: string; role?: Role; avatarUrl?: string | null }) {
+  const phone = usePhoneLayout();
+  if (phone) return <TeacherMobileHome name={props.name} avatarUrl={props.avatarUrl} />;
+  return <TeacherDesktopDashboard {...props} />;
+}
 
 function buildTeacherMetrics(input: {
   classes: number | string;
@@ -156,7 +165,7 @@ async function loadPerformanceSeries(classTestIds: string[]): Promise<Performanc
   return buildPerformanceSeries(months, attendanceByKey, scoreByKey);
 }
 
-export default function TeacherDashboard({
+function TeacherDesktopDashboard({
   name,
   role = "teacher",
   avatarUrl,

@@ -23,7 +23,7 @@ export default function PanelStatCard({
   valueClass?: string;
 }) {
   return (
-    <Card className="rounded-2xl border-0 bg-white p-4 shadow-sm ring-1 ring-black/[0.04] h-full">
+    <Card data-stat-card className="rounded-2xl border-0 bg-white p-4 shadow-sm ring-1 ring-black/[0.04] h-full">
       <div className="flex items-center gap-3.5">
         <span
           className={cn(

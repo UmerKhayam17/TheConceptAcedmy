@@ -1,6 +1,6 @@
 import type { ComponentType } from "react";
-import { useLocation } from "react-router-dom";
-import { ChevronRight, Menu } from "lucide-react";
+import { useLocation, useNavigate } from "react-router-dom";
+import { ArrowLeft, ChevronRight, Menu } from "lucide-react";
 import { useSidebar } from "@/components/ui/sidebar";
 import NotificationBell from "@/components/NotificationBell";
 import PanelUserMenu from "@/components/PanelUserMenu";
@@ -62,6 +62,37 @@ function PageIdentity({
   );
 }
 
+/** Teacher phone title bar — same look as the parent app: back to home, title, menu. */
+function TeacherPhoneBar({ title }: { title: string }) {
+  const navigate = useNavigate();
+  const { setOpenMobile } = useSidebar();
+  return (
+    <div className="bg-white px-4 pb-2.5 pt-[calc(var(--safe-top)+0.5rem)] md:hidden">
+      <div className="relative flex h-10 items-center">
+        <button
+          type="button"
+          onClick={() => navigate("/panel/teacher")}
+          aria-label="Back to home"
+          className="relative z-10 grid h-9 w-9 place-items-center rounded-full bg-[#DBEAFE] text-[#1F2937]"
+        >
+          <ArrowLeft className="h-[18px] w-[18px]" strokeWidth={2.25} />
+        </button>
+        <h1 className="absolute inset-x-12 truncate text-center text-[20px] font-extrabold tracking-tight text-[#111827]">
+          {title}
+        </h1>
+        <button
+          type="button"
+          onClick={() => setOpenMobile(true)}
+          aria-label="Open menu"
+          className="relative z-10 ml-auto grid h-9 w-9 place-items-center rounded-full bg-[#DBEAFE] text-[#1F2937]"
+        >
+          <Menu className="h-[18px] w-[18px]" strokeWidth={2.25} />
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export default function PanelPageHeader({
   user,
   title,
@@ -83,7 +114,8 @@ export default function PanelPageHeader({
 }) {
   const { pathname } = useLocation();
   const { sessionId, setSessionId, headerSearch, setHeaderSearch } = usePanelSession();
-  const showMobileExtras = showSession || showSearch;
+  // Teachers: no session picker (locked to the current session) and no search row on phones.
+  const showMobileExtras = user.role === "teacher" ? false : showSession || showSearch;
   const showBreadcrumb = user.role !== "parent";
   const parentPhoneHome =
     user.role === "parent" &&
@@ -101,14 +133,23 @@ export default function PanelPageHeader({
       pathname.startsWith("/panel/parent/parent-meetings") ||
       pathname.startsWith("/panel/parent/students"));
 
+  const isTeacher = user.role === "teacher";
+  const teacherHome = isTeacher && (pathname === "/panel/teacher" || pathname === "/panel/teacher/");
+
   return (
     <header
       className={cn(
         "sticky top-0 z-30 w-full shrink-0 border-b border-[#DCE4EF] bg-white",
-        parentPhoneHome && "hidden md:block",
+        (parentPhoneHome || teacherHome) && "hidden md:block",
       )}
     >
-      <div className="flex h-[72px] w-full items-center justify-between gap-3 px-4 sm:px-5 lg:px-6">
+      {isTeacher ? <TeacherPhoneBar title={title} /> : null}
+      <div
+        className={cn(
+          "h-[72px] w-full items-center justify-between gap-3 px-4 sm:px-5 lg:px-6",
+          isTeacher ? "hidden md:flex" : "flex",
+        )}
+      >
         <div className="flex min-w-0 items-center gap-3 sm:gap-4">
           <SidebarToggle />
           <PageIdentity

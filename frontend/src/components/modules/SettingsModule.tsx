@@ -47,7 +47,7 @@ const SettingsModule = () => {
           isParent && "hidden md:block",
         )}
       >
-        <div>
+        <div data-phone-hide>
           <h1 className="font-display text-xl sm:text-2xl font-bold text-primary">My Profile</h1>
           <p className="text-sm text-muted-foreground mt-1">Your account details and access</p>
         </div>

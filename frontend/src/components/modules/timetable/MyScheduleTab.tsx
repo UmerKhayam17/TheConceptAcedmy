@@ -22,13 +22,19 @@ import { TimetablePageHeader } from "./my-schedule/TimetablePageHeader";
 import { TimetableFilters, type ViewMode } from "./my-schedule/TimetableFilters";
 import { TimetableGrid } from "./my-schedule/TimetableGrid";
 import { ClassDetailsDialog } from "./my-schedule/ClassDetailsDialog";
+import TeacherMobileTimetable from "@/components/modules/teacher/TeacherMobileTimetable";
+import { usePhoneLayout } from "@/components/modules/teacher/usePhoneLayout";
 
 export default function MyScheduleTab({ sessionId }: { sessionId: string }) {
   const { user } = useAuth();
   const role = user?.role || "teacher";
+  const phone = usePhoneLayout();
 
   const [weekStart, setWeekStart] = useState(() => startOfWeekMonday(new Date()));
-  const [viewMode, setViewMode] = useState<ViewMode>("week");
+  // Phones open on one day (the week grid is wider than the screen); tablets/desktop on the week.
+  const [viewMode, setViewMode] = useState<ViewMode>(() =>
+    typeof window !== "undefined" && window.matchMedia("(max-width: 767px)").matches ? "day" : "week",
+  );
   const [classFilter, setClassFilter] = useState("all");
   const [subjectFilter, setSubjectFilter] = useState("all");
   const [dayFocus, setDayFocus] = useState<Weekday>(() => {
@@ -114,6 +120,14 @@ export default function MyScheduleTab({ sessionId }: { sessionId: string }) {
     : undefined;
 
   if (!sessionId) return null;
+
+  if (phone && role === "teacher") {
+    return (
+      <div className="px-4 py-4">
+        <TeacherMobileTimetable slots={slots} loading={isLoading} days={days} name={user?.name} />
+      </div>
+    );
+  }
 
   const weekLabel = formatWeekRange(weekStart, days.length);
 

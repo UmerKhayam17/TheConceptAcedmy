@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, type ReactNode } from "react";
 import { NavLink, useLocation, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Bell, CalendarDays, Home, MessageCircle } from "lucide-react";
@@ -17,7 +17,7 @@ const ROLE = "parent" as const;
 const ACTIVE = "#0867cc";
 const IDLE = "#555a70";
 
-function Tab({
+export function Tab({
   to,
   label,
   active,
@@ -109,10 +109,59 @@ export default function ParentMobileTabBar() {
   }, [conversations, childName, siblingNames, myId]);
 
   return (
+    <CurvedTabBar
+      ariaLabel="Parent navigation"
+      homeTo="/panel/parent"
+      left={
+        <>
+          <Tab to="/panel/parent" label="Home" active={onHome && !view} icon={Home} />
+          <Tab
+            to={moduleHref(ROLE, "attendance")}
+            label="Attendance"
+            active={pathname.includes("/attendance")}
+            icon={CalendarDays}
+          />
+        </>
+      }
+      right={
+        <>
+          <Tab
+            to={moduleHref(ROLE, "notifications")}
+            label="Alerts"
+            active={pathname.includes("/notifications")}
+            icon={Bell}
+            badge={alertCount}
+          />
+          <Tab
+            to={moduleHref(ROLE, "chat")}
+            label="Chats"
+            active={pathname.includes("/chat")}
+            icon={MessageCircle}
+            badge={chatUnread}
+          />
+        </>
+      }
+    />
+  );
+}
+
+/** Curved white bottom bar with the pulsing academy logo in the middle (parent + teacher phone apps). */
+export function CurvedTabBar({
+  ariaLabel,
+  homeTo,
+  left,
+  right,
+}: {
+  ariaLabel: string;
+  homeTo: string;
+  left: ReactNode;
+  right: ReactNode;
+}) {
+  return (
     <nav
       data-panel-mobile-nav
       className="relative z-40 shrink-0 overflow-visible bg-transparent pb-[max(12px,var(--safe-bottom))] md:hidden"
-      aria-label="Parent navigation"
+      aria-label={ariaLabel}
     >
       <div className="relative mx-auto h-[72px] max-w-lg overflow-visible">
         <div className="pointer-events-none absolute inset-x-0 bottom-0 flex h-[110px] items-end [filter:drop-shadow(0_-5px_16px_#16385e1c)]">
@@ -134,15 +183,9 @@ export default function ParentMobileTabBar() {
         </div>
 
         <div className="relative grid h-[72px] grid-cols-5 overflow-visible px-1.5 pt-2">
-          <Tab to="/panel/parent" label="Home" active={onHome && !view} icon={Home} />
-          <Tab
-            to={moduleHref(ROLE, "attendance")}
-            label="Attendance"
-            active={pathname.includes("/attendance")}
-            icon={CalendarDays}
-          />
+          {left}
           <NavLink
-            to="/panel/parent"
+            to={homeTo}
             aria-label="The Concept Academy"
             className="relative flex h-full items-end justify-center"
           >
@@ -164,20 +207,7 @@ export default function ParentMobileTabBar() {
               }
             `}</style>
           </NavLink>
-          <Tab
-            to={moduleHref(ROLE, "notifications")}
-            label="Alerts"
-            active={pathname.includes("/notifications")}
-            icon={Bell}
-            badge={alertCount}
-          />
-          <Tab
-            to={moduleHref(ROLE, "chat")}
-            label="Chats"
-            active={pathname.includes("/chat")}
-            icon={MessageCircle}
-            badge={chatUnread}
-          />
+          {right}
         </div>
       </div>
     </nav>

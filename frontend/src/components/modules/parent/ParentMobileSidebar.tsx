@@ -21,7 +21,7 @@ import { resolveUploadUrl } from "@/lib/api";
 import { moduleHref } from "@/lib/panelMenus";
 import { cn } from "@/lib/utils";
 
-function IconBubble({ children }: { children: ReactNode }) {
+export function IconBubble({ children }: { children: ReactNode }) {
   return (
     <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-[#DBEAFE] text-[#0867cc]">
       {children}
@@ -29,7 +29,7 @@ function IconBubble({ children }: { children: ReactNode }) {
   );
 }
 
-function SectionLabel({ children }: { children: ReactNode }) {
+export function SectionLabel({ children }: { children: ReactNode }) {
   return (
     <p className="mb-2.5 px-1 text-[11px] font-bold uppercase tracking-[0.16em] text-[#64748B]">
       {children}
@@ -37,7 +37,7 @@ function SectionLabel({ children }: { children: ReactNode }) {
   );
 }
 
-function MenuCard({ children }: { children: ReactNode }) {
+export function MenuCard({ children }: { children: ReactNode }) {
   return (
     <div className="overflow-hidden rounded-[22px] border border-[#E5EAF0] bg-white shadow-[0_10px_28px_rgba(15,23,42,0.1)]">
       {children}
@@ -45,11 +45,11 @@ function MenuCard({ children }: { children: ReactNode }) {
   );
 }
 
-function RowDivider() {
+export function RowDivider() {
   return <div className="mx-4 border-t border-[#EEF2F6]" />;
 }
 
-function NavRow({
+export function NavRow({
   icon,
   label,
   onClick,

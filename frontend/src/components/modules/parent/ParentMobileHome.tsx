@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import type { LucideIcon } from "lucide-react";
 import {
@@ -239,19 +239,27 @@ function MegaphoneArt() {
   );
 }
 
-function PromoCarousel() {
+export type PromoSlide = { label: string; title: ReactNode; body: string };
+
+export function PromoCarousel({
+  slides = SLIDES,
+  ariaLabel = "Parent tips carousel",
+}: {
+  slides?: PromoSlide[];
+  ariaLabel?: string;
+} = {}) {
   const [slide, setSlide] = useState(0);
-  const current = SLIDES[slide];
+  const current = slides[slide % slides.length];
 
   useEffect(() => {
     const timer = window.setInterval(() => {
-      setSlide((prev) => (prev + 1) % SLIDES.length);
+      setSlide((prev) => (prev + 1) % slides.length);
     }, 4500);
     return () => window.clearInterval(timer);
-  }, []);
+  }, [slides.length]);
 
   return (
-    <section className="relative z-[5] -mt-[32px] px-3.5" aria-label="Parent tips carousel">
+    <section className="relative z-[5] -mt-[32px] px-3.5" aria-label={ariaLabel}>
       <article className="relative grid h-[153px] grid-cols-[34%_66%] items-center overflow-hidden rounded-[29px] border border-[#ffd85a] bg-[radial-gradient(circle_at_1%_95%,#ffd74666,transparent_35%),linear-gradient(115deg,#fffef7,#fff9df_70%,#fff0a4)] shadow-[0_13px_25px_#1a437a38]">
         <div className="pointer-events-none absolute -left-[65px] -top-[63px] h-[155px] w-[155px] rounded-full border-[16px] border-[#ffcf303f]" />
         <div className="pointer-events-none absolute -bottom-[31px] -right-[28px] h-[100px] w-[100px] rounded-full border-[12px] border-[#ffc9185e]" />
@@ -273,7 +281,7 @@ function PromoCarousel() {
         </div>
       </article>
       <div className="mt-3 mb-2 flex justify-center gap-1.5" role="tablist" aria-label="Choose encouragement slide">
-        {SLIDES.map((item, index) => (
+        {slides.map((item, index) => (
           <button
             key={item.label}
             type="button"

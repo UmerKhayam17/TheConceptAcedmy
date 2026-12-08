@@ -1,0 +1,204 @@
+/* Teacher phone design layer — same feel as the parent app. Phone widths only. */
+@media (max-width: 767px) {
+  body[data-teacher-phone] main {
+    background: linear-gradient(180deg, #eef6ff 0%, #f7fbff 60%);
+  }
+
+  /* Pop-up dialogs: full width, rounded, scroll inside. (Side menu sheet excluded.) */
+  body[data-teacher-phone] [role="dialog"]:not(.inset-y-0),
+  body[data-teacher-phone] [role="alertdialog"] {
+    width: calc(100vw - 24px) !important;
+    max-width: calc(100vw - 24px) !important;
+    max-height: 86dvh;
+    overflow-y: auto;
+    border-radius: 22px !important;
+    padding: 18px 16px !important;
+  }
+
+  /* Big title card repeats the phone header title → hide it. */
+  body[data-teacher-phone] div.rounded-xl:has(> div > div:first-child > span.bg-primary):has(p.italic) {
+    display: none !important;
+  }
+
+  /* In-page titles repeat the phone header title → hide them. */
+  body[data-teacher-phone] [data-phone-hide] {
+    display: none !important;
+  }
+  body[data-teacher-phone] [data-phone-hero] {
+    display: none !important;
+  }
+
+  /* Softer, rounder cards and controls. */
+  body[data-teacher-phone] .rounded-xl.ring-1,
+  body[data-teacher-phone] .rounded-2xl.ring-1 {
+    border-radius: 20px;
+    box-shadow: 0 6px 18px rgba(25, 74, 129, 0.08);
+  }
+  body[data-teacher-phone] select,
+  body[data-teacher-phone] input:not([type="checkbox"]):not([type="radio"]),
+  body[data-teacher-phone] button.h-10:not(.rounded-full),
+  body[data-teacher-phone] button.h-9:not(.rounded-full) {
+    border-radius: 12px;
+  }
+
+  /* ---------- tables → cards ---------- */
+  body[data-teacher-phone] table.tp-cards {
+    display: block;
+    width: 100% !important;
+    min-width: 0 !important;
+    border: 0;
+    background: transparent;
+  }
+  body[data-teacher-phone] table.tp-cards thead {
+    display: none;
+  }
+  body[data-teacher-phone] table.tp-cards tbody {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 2px 0;
+  }
+  body[data-teacher-phone] table.tp-cards tr {
+    display: flex;
+    flex-direction: column;
+    background: #fff !important;
+    border: 1px solid #e2e8f0 !important;
+    border-radius: 18px;
+    padding: 6px 14px 8px;
+    box-shadow: 0 6px 16px rgba(15, 23, 42, 0.05);
+  }
+  body[data-teacher-phone] table.tp-cards td {
+    display: grid;
+    grid-template-columns: minmax(0, 40%) minmax(0, 1fr);
+    column-gap: 12px;
+    align-items: start;
+    width: auto !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    padding: 4px 0 !important;
+    border: 0 !important;
+    text-align: right;
+    white-space: normal !important;
+    font-size: 13.5px;
+  }
+  body[data-teacher-phone] table.tp-cards td::before {
+    content: attr(data-label);
+    grid-column: 1;
+    grid-row: 1 / span 20;
+    text-align: left;
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.6;
+    color: #64748b;
+  }
+  /* Everything inside a cell stacks in the right-hand column. */
+  body[data-teacher-phone] table.tp-cards td > * {
+    grid-column: 2;
+    justify-self: end;
+    min-width: 0;
+    max-width: 100%;
+  }
+  body[data-teacher-phone] table.tp-cards td > div {
+    justify-content: flex-end;
+    flex-wrap: wrap;
+  }
+  body[data-teacher-phone] table.tp-cards td[data-label=""],
+  body[data-teacher-phone] table.tp-cards td:not([data-label]) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  body[data-teacher-phone] table.tp-cards td[data-label=""]::before,
+  body[data-teacher-phone] table.tp-cards td:not([data-label])::before {
+    content: none;
+  }
+  body[data-teacher-phone] table.tp-cards td[data-label=""] > *,
+  body[data-teacher-phone] table.tp-cards td:not([data-label]) > * {
+    grid-column: 1;
+  }
+
+  /* Card roles set by useTeacherPhoneLayout: checkbox top-right, "#" hidden, title row. */
+  body[data-teacher-phone] table.tp-cards tr { position: relative; }
+  body[data-teacher-phone] table.tp-cards td.tp-check {
+    position: absolute;
+    top: 10px;
+    right: 12px;
+    display: block;
+    padding: 0 !important;
+    border: 0 !important;
+    width: auto !important;
+  }
+  body[data-teacher-phone] table.tp-cards td.tp-check::before { content: none; }
+  body[data-teacher-phone] table.tp-cards td.tp-hide { display: none !important; }
+  body[data-teacher-phone] table.tp-cards td.tp-title {
+    order: -1;
+    grid-template-columns: minmax(0, 1fr);
+    text-align: left;
+    font-size: 15px;
+    font-weight: 700;
+    color: #08215a;
+    padding: 8px 34px 8px 0 !important;
+    margin-bottom: 2px;
+    border-bottom: 1px solid #eef2f6 !important;
+  }
+  body[data-teacher-phone] table.tp-cards td.tp-title::before { content: none; }
+  body[data-teacher-phone] table.tp-cards td.tp-title > * {
+    grid-column: 1;
+    justify-self: start;
+  }
+  body[data-teacher-phone] table.tp-cards td.tp-title > div { justify-content: flex-start; }
+
+  /* Empty / loading rows. */
+  body[data-teacher-phone] table.tp-cards td[colspan] {
+    grid-template-columns: minmax(0, 1fr);
+    text-align: center;
+    border-bottom: 0 !important;
+    padding: 18px 0 !important;
+  }
+  body[data-teacher-phone] table.tp-cards td[colspan] > * {
+    grid-column: 1;
+    justify-self: center;
+  }
+  /* Keep responsive "hidden" cells hidden. */
+  body[data-teacher-phone] table.tp-cards td.hidden,
+  body[data-teacher-phone] table.tp-cards th.hidden {
+    display: none !important;
+  }
+
+  /* Card containers around converted tables: no extra frame. */
+  body[data-teacher-phone] .overflow-x-auto:has(> table.tp-cards),
+  body[data-teacher-phone] .overflow-auto:has(> table.tp-cards) {
+    overflow: visible;
+  }
+
+  /* ---------- compact stat tiles ---------- */
+  body[data-teacher-phone] [data-stat-card] {
+    padding: 12px !important;
+    border-radius: 18px;
+  }
+  body[data-teacher-phone] [data-stat-card] > div {
+    gap: 10px;
+  }
+  body[data-teacher-phone] [data-stat-card] > div > span:first-child {
+    height: 38px;
+    width: 38px;
+    border-radius: 12px;
+  }
+  body[data-teacher-phone] [data-stat-card] p:first-child {
+    font-size: 11.5px;
+    line-height: 1.25;
+  }
+  body[data-teacher-phone] [data-stat-card] p:nth-child(2) {
+    font-size: 20px;
+    margin-top: 0;
+  }
+  body[data-teacher-phone] [data-stat-card] p:nth-child(3) {
+    font-size: 10.5px;
+    line-height: 1.25;
+  }
+
+  /* ---------- very wide grids keep a tidy side-scroll ---------- */
+  body[data-teacher-phone] .tp-scroll-wrap {
+    overflow-x: auto !important;
+    -webkit-overflow-scrolling: touch;
+    border-radius: 16px;
+  }
+}

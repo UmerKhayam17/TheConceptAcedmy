@@ -17,6 +17,7 @@ import { hideBootSplash } from "@/lib/bootSplash";
 import AcademyLoader from "@/components/AcademyLoader";
 import OfflineBanner from "@/components/OfflineBanner";
 import ParentOfflineSync from "@/components/modules/parent/ParentOfflineSync";
+import { useTeacherPhoneLayout } from "@/components/modules/teacher/useTeacherPhoneLayout";
 
 function PanelChrome({ user }: { user: NonNullable<ReturnType<typeof useAuth>["user"]> }) {
   const { pathname } = useLocation();
@@ -27,6 +28,8 @@ function PanelChrome({ user }: { user: NonNullable<ReturnType<typeof useAuth>["u
     action?: string;
   }>();
   const { setAllowAllSessions, setHeaderSearch, apiSessionId } = usePanelSession();
+  const teacherPhone = user.role === "teacher";
+  useTeacherPhoneLayout(teacherPhone);
 
   const meta = useMemo(
     () => resolvePanelPageMeta((role as Role) || user.role, pathname, { slug, section, action }),
@@ -52,11 +55,14 @@ function PanelChrome({ user }: { user: NonNullable<ReturnType<typeof useAuth>["u
         icon={meta.icon}
         breadcrumbParent={meta.breadcrumbParent}
         breadcrumbCurrent={meta.breadcrumbCurrent}
-        showSession={meta.showSession}
+        showSession={meta.showSession && user.role !== "teacher"}
         allowAllSessions={meta.allowAllSessions}
       />
-      {meta.showSession && <SessionScopeBanner />}
-      <main className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain">
+      {meta.showSession && user.role !== "teacher" && <SessionScopeBanner />}
+      <main
+        data-teacher-phone={teacherPhone ? "" : undefined}
+        className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain"
+      >
         <Outlet />
       </main>
       <PanelMobileNav user={user} />
@@ -124,7 +130,7 @@ const PanelLayout = () => {
       <div className="cms-root flex h-full max-h-full w-full overflow-hidden bg-white">
         <PanelSidebar user={user} />
         <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-          <PanelSessionProvider>
+          <PanelSessionProvider lockToActive={user.role === "teacher"}>
             <PanelChrome user={user} />
           </PanelSessionProvider>
         </div>

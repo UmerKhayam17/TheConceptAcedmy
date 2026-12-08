@@ -54,6 +54,7 @@ import {
 import { cn } from "@/lib/utils";
 import logo from "@/assets/logo.png";
 import ParentMobileSidebar from "@/components/modules/parent/ParentMobileSidebar";
+import TeacherMobileSidebar from "@/components/modules/teacher/TeacherMobileSidebar";
 
 const roleHeader: Record<Role, { title: string; Icon: React.ComponentType<{ className?: string }> }> = {
   admin: { title: "Administrator", Icon: ShieldCheck },
@@ -81,6 +82,7 @@ function activeCollapsibleGroupId(
 const PanelSidebar = ({ user }: { user: SessionUser }) => {
   const { isMobile } = useSidebar();
   if (user.role === "parent" && isMobile) return <ParentMobileSidebarSheet user={user} />;
+  if (user.role === "teacher" && isMobile) return <ParentMobileSidebarSheet user={user} />;
   return <PanelSidebarMain user={user} />;
 };
 
@@ -100,14 +102,18 @@ const ParentMobileSidebarSheet = ({ user }: { user: SessionUser }) => {
           >
             <SheetHeader className="sr-only">
               <SheetTitle>Account menu</SheetTitle>
-              <SheetDescription>Parent account and preferences</SheetDescription>
+              <SheetDescription>{user.role === "teacher" ? "Teacher" : "Parent"} account and menu</SheetDescription>
             </SheetHeader>
-            <ParentMobileSidebar
-              user={user}
-              onClose={() => {
-                setOpenMobile(false);
-              }}
-            />
+            {user.role === "teacher" ? (
+              <TeacherMobileSidebar user={user} onClose={() => setOpenMobile(false)} />
+            ) : (
+              <ParentMobileSidebar
+                user={user}
+                onClose={() => {
+                  setOpenMobile(false);
+                }}
+              />
+            )}
           </SheetPrimitive.Content>
         </SheetPortal>
       </Sheet>

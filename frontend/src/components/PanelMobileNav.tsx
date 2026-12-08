@@ -20,6 +20,7 @@ import {
 } from "@/lib/sidebarNav";
 import { cn } from "@/lib/utils";
 import ParentMobileTabBar from "@/components/modules/parent/ParentMobileTabBar";
+import TeacherMobileTabBar from "@/components/modules/teacher/TeacherMobileTabBar";
 
 const MAX_ITEM_TABS = 4;
 
@@ -277,6 +278,7 @@ const PanelMobileNav = ({ user }: { user: SessionUser }) => {
   }, [user.role, user.modulePermissions, perms, pathname, isAdmin, parentStudents]);
 
   if (user.role === "parent") return <ParentMobileTabBar />;
+  if (user.role === "teacher") return <TeacherMobileTabBar />;
 
   const primaryActive = tabs.some((t) => t.active);
 

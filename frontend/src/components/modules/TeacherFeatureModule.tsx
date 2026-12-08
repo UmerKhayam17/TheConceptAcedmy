@@ -7,6 +7,8 @@ import type { ModuleActionCaps, ModuleKey } from "@/lib/permissions";
 import { MODULES } from "@/lib/permissions";
 import { fetchTeacherAssignments, type TeacherAssignment } from "@/lib/timetableApi";
 import { isAllSessions } from "@/lib/configApi";
+import TeacherMobileClasses from "@/components/modules/teacher/TeacherMobileClasses";
+import { usePhoneLayout } from "@/components/modules/teacher/usePhoneLayout";
 
 const COPY: Partial<Record<ModuleKey, { title: string; body: string }>> = {
   homework: {
@@ -167,6 +169,7 @@ function MyClassesPanel() {
   const { data: assignments = [], isLoading, isError, error, needsConcreteSession, hasScope } =
     useMyAssignments();
   const rows = useMemo(() => groupByClass(assignments), [assignments]);
+  const phone = usePhoneLayout();
 
   if (!hasScope || needsConcreteSession) {
     return (
@@ -187,6 +190,8 @@ function MyClassesPanel() {
       <EmptyState message="No classes assigned yet. Ask admin to assign you subjects in Academic Setup → Assign Subject Teachers." />
     );
   }
+
+  if (phone) return <TeacherMobileClasses rows={rows} />;
 
   return (
     <div className="space-y-4">
@@ -272,7 +277,7 @@ function MySubjectsPanel() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-2">
-        <div>
+        <div data-phone-hide>
           <h2 className="font-display text-lg font-semibold text-primary">My Subjects</h2>
           <p className="text-sm text-muted-foreground mt-0.5">
             Subjects you teach, with the classes and sections for each.

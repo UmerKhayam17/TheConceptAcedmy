@@ -27,6 +27,8 @@ import AcademicCalendarPlannerDialog, {
   type PlannerSeed,
 } from "@/components/modules/AcademicCalendarPlannerDialog";
 import { usePanelSession } from "@/components/panel-header/PanelSessionContext";
+import { useAuth } from "@/hooks/useAuth";
+import { fetchTeacherAssignments } from "@/lib/timetableApi";
 import { useToast } from "@/hooks/use-toast";
 import {
   deleteCalendarItem,
@@ -218,6 +220,25 @@ export default function AcademicCalendarModule() {
     queryFn: () => fetchAcademicCalendar({ sessionId: apiSessionId, classId, sectionId }),
   });
 
+  // Teachers only see the classes and sections they are assigned to in the filters.
+  const { user } = useAuth();
+  const isTeacher = user?.role === "teacher";
+  const { data: myAssignments } = useQuery({
+    queryKey: ["my-teacher-assignments", apiSessionId],
+    queryFn: () => fetchTeacherAssignments({ sessionId: apiSessionId! }),
+    enabled: isTeacher && Boolean(apiSessionId),
+    staleTime: 60_000,
+  });
+  const mine = useMemo(() => {
+    if (!isTeacher || !myAssignments) return null;
+    const id = (r: unknown) => (r && typeof r === "object" ? String((r as { _id?: string })._id || "") : String(r || ""));
+    return {
+      classes: new Set(myAssignments.map((a) => id(a.class))),
+      sections: new Set(myAssignments.map((a) => id(a.section))),
+    };
+  }, [isTeacher, myAssignments]);
+  const filterClasses = (data?.filters.classes || []).filter((c) => !mine || mine.classes.has(String(c._id)));
+
   const canPlan = Boolean(data?.scope?.canPlan);
   const canManageHolidays = Boolean(data?.scope?.canManageHolidays);
   const isParent = Boolean(data?.scope?.parent);
@@ -304,7 +325,9 @@ export default function AcademicCalendarModule() {
     return out;
   }, [session]);
 
-  const sectionsForClass = (data?.filters.sections || []).filter((s) => !classId || s.classId === classId);
+  const sectionsForClass = (data?.filters.sections || []).filter(
+    (s) => (!classId || s.classId === classId) && (!mine || mine.sections.has(String(s._id))),
+  );
 
   const toggleKind = (k: CalendarEventKind) =>
     setHidden((prev) => {
@@ -467,7 +490,7 @@ export default function AcademicCalendarModule() {
             aria-label="Class filter"
           >
             <option value="">All classes</option>
-            {(data?.filters.classes || []).map((c) => (
+            {filterClasses.map((c) => (
               <option key={c._id} value={c._id}>
                 {c.className}
               </option>

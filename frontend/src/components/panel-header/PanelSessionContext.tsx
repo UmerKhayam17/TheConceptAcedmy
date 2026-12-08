@@ -60,7 +60,17 @@ function isValidSelection(sessionId: string, sessions: AcademicSession[]): boole
   return sessions.some((s) => s._id === sessionId);
 }
 
-export function PanelSessionProvider({ children }: { children: ReactNode }) {
+/**
+ * `lockToActive`: always use the academy's current (active) session and ignore any saved
+ * choice — for roles that may not pick a session (teachers).
+ */
+export function PanelSessionProvider({
+  children,
+  lockToActive = false,
+}: {
+  children: ReactNode;
+  lockToActive?: boolean;
+}) {
   const [sessionId, setSessionIdState] = useState(readStoredSessionId);
   const [allowAllSessions, setAllowAllSessions] = useState(true);
   const [headerSearch, setHeaderSearch] = useState("");
@@ -77,6 +87,12 @@ export function PanelSessionProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!sessions.length) return;
+    if (lockToActive) {
+      const active =
+        sessions.find((s) => s.isActive && isSessionWritable(s)) || sessions.find((s) => s.isActive) || sessions[0];
+      if (active && active._id !== sessionId) setSessionId(active._id);
+      return;
+    }
     if (sessionId && isValidSelection(sessionId, sessions)) return;
 
     const pick =
@@ -84,7 +100,7 @@ export function PanelSessionProvider({ children }: { children: ReactNode }) {
       sessions.find((s) => isSessionWritable(s)) ||
       sessions[0];
     if (pick && pick._id !== sessionId) setSessionId(pick._id);
-  }, [sessionId, sessions, setSessionId]);
+  }, [sessionId, sessions, setSessionId, lockToActive]);
 
   useEffect(() => {
     if (!allowAllSessions && isAllSessions(sessionId) && sessions.length) {
