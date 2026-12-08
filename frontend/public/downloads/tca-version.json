@@ -1,9 +1,9 @@
 {
-  "versionCode": 3648237,
+  "versionCode": 3648254,
   "versionName": "2026.12.8",
   "apk": "/downloads/tca.apk",
-  "size": 13673007,
-  "sha256": "361fbe4453c25fd5de20fe5e8a65d301efd1e7028d5b5bb803958310d84aded0",
-  "notes": "New teacher app: Exam Marks, Results downloads, meeting settings and a new chat screen.",
+  "size": 13673495,
+  "sha256": "b22cafaad374b129934ccca988d0f9a5056cb5f3881c5e2ce6800fdf558bc6aa",
+  "notes": "Faster camera that opens instantly, plus the new teacher app screens.",
   "force": false
 }
