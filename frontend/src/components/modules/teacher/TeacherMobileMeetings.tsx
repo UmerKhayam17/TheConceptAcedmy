@@ -16,7 +16,7 @@ import {
   type Appointment,
 } from "@/lib/appointmentsApi";
 import { Avatar, ChangeTimeDialog, NoteDialog, RescheduledNote } from "@/components/modules/appointments/AppointmentShared";
-import { AvailabilityEditor } from "@/components/modules/appointments/TeacherAppointments";
+import TeacherMobileMeetingSettings from "./TeacherMobileMeetingSettings";
 import { cn } from "@/lib/utils";
 
 type Tab = "requests" | "upcoming" | "past";
@@ -57,85 +57,86 @@ function MeetingCard({
   return (
     <article
       className={cn(
-        "overflow-hidden rounded-[22px] border bg-white shadow-[0_6px_18px_rgba(15,23,42,0.06)]",
+        "overflow-hidden rounded-[20px] border bg-white shadow-[0_4px_14px_rgba(15,23,42,0.05)]",
+        (a.status === "cancelled" || a.status === "rejected") && "opacity-80",
         a.status === "pending" && open ? "border-[#FCD34D]" : isToday && a.status === "approved" ? "border-[#86EFAC]" : "border-[#E2E8F0]",
       )}
     >
-      <div className="flex items-center gap-3 px-4 pt-4">
+      <div className="flex items-center gap-2.5 px-4 pt-3.5">
         <Avatar src={a.parent?.profileImage} className="h-11 w-11" />
         <div className="min-w-0 flex-1">
-          <p className="truncate text-[16px] font-extrabold text-[#0F172A]">{a.parent?.name || "Parent"}</p>
-          <p className="truncate text-[12.5px] font-semibold text-[#64748B]">Parent of {a.student?.studentName || "student"}</p>
+          <p className="truncate text-[13px] font-bold text-[#0F172A]">{a.parent?.name || "Parent"}</p>
+          <p className="truncate text-[11.5px] font-medium text-[#64748B]">Parent of {a.student?.studentName || "student"}</p>
         </div>
         {phone ? (
           <a
             href={`tel:${phone.replace(/[^\d+]/g, "")}`}
             aria-label={`Call ${a.parent?.name || "parent"}`}
-            className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[#DCFCE7] text-[#16A34A]"
+            className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[#DCFCE7] text-[#16A34A]"
           >
             <Phone className="h-[18px] w-[18px]" />
           </a>
         ) : null}
       </div>
 
-      <div className="mx-4 mt-3 flex items-center gap-3 rounded-2xl bg-[#F8FAFC] p-2.5">
+      <div className="mx-4 mt-2.5 flex items-center gap-2.5 rounded-xl bg-[#F8FAFC] p-2">
         <span
           className={cn(
-            "grid h-[58px] w-[52px] shrink-0 place-items-center rounded-xl text-center",
+            "grid h-12 w-11 shrink-0 place-items-center rounded-xl text-center",
             isToday ? "bg-[#16A34A] text-white" : "bg-[#0867cc] text-white",
           )}
         >
           <span>
-            <span className="block text-[10px] font-bold uppercase">{t.month}</span>
-            <span className="block text-[20px] font-extrabold leading-none">{t.day}</span>
-            <span className="block text-[10px] font-bold">{isToday ? "Today" : t.weekday}</span>
+            <span className="block text-[9px] font-bold uppercase leading-tight">{t.month}</span>
+            <span className="block text-[17px] font-extrabold leading-none">{t.day}</span>
+            <span className="block text-[9px] font-bold leading-tight">{isToday ? "Today" : t.weekday}</span>
           </span>
         </span>
         <span className="min-w-0 flex-1">
-          <span className="flex items-center gap-1.5 text-[14.5px] font-extrabold text-[#0F172A]">
-            <Clock className="h-4 w-4 text-[#0867cc]" />
+          <span className="flex items-center gap-1.5 text-[13px] font-bold text-[#0F172A]">
+            <Clock className="h-3.5 w-3.5 text-[#0867cc]" />
             {a.label}
           </span>
-          <span className="mt-0.5 flex items-center gap-1.5 text-[12.5px] font-semibold text-[#64748B]">
+          <span className="mt-0.5 flex items-center gap-1.5 text-[11.5px] font-medium text-[#64748B]">
             {a.mode === "online" ? <Video className="h-3.5 w-3.5" /> : <MapPin className="h-3.5 w-3.5" />}
             {a.mode === "online" ? "Online" : "In person"}
           </span>
-          <RescheduledNote appt={a} className="mt-0.5 text-[11.5px]" />
+          <RescheduledNote appt={a} className="mt-0.5 text-[11px]" />
         </span>
-        <span className={cn("shrink-0 self-start rounded-full px-2.5 py-1 text-[11px] font-bold", meta.cls)}>{meta.label}</span>
+        <span className={cn("shrink-0 self-start rounded-full px-2 py-0.5 text-[10.5px] font-semibold", meta.cls)}>{meta.label}</span>
       </div>
 
-      <p className="mx-4 mt-3 flex gap-2 text-[14px] leading-5 text-[#334155]">
-        <MessageSquareText className="mt-0.5 h-4 w-4 shrink-0 text-[#94A3B8]" />
+      <p className="mx-4 mt-2.5 flex gap-2 text-[12.5px] leading-[18px] text-[#334155]">
+        <MessageSquareText className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#94A3B8]" />
         <span className="break-words">{a.reason}</span>
       </p>
       {a.teacherNote ? (
-        <p className="mx-4 mt-2 rounded-xl bg-[#EFF6FF] px-3 py-2 text-[12.5px] text-[#1E3A8A]">
+        <p className="mx-4 mt-2 rounded-lg bg-[#EFF6FF] px-2.5 py-1.5 text-[11.5px] leading-4 text-[#1E3A8A]">
           <span className="font-bold">Your note: </span>
           {a.teacherNote}
         </p>
       ) : null}
       {a.status === "cancelled" && a.cancelReason ? (
-        <p className="mx-4 mt-2 rounded-xl bg-[#F1F5F9] px-3 py-2 text-[12.5px] text-[#334155]">
+        <p className="mx-4 mt-2 rounded-lg bg-[#F1F5F9] px-2.5 py-1.5 text-[11.5px] leading-4 text-[#334155]">
           <span className="font-bold">Cancelled by {a.cancelledBy || "user"}: </span>
           {a.cancelReason}
         </p>
       ) : null}
 
-      <div className="px-4 pb-4 pt-3">
+      <div className="px-4 pb-3.5 pt-2.5">
         {a.status === "pending" && open ? (
           <div className="grid grid-cols-2 gap-2">
             <button
               type="button"
               onClick={() => onAction("approve", a)}
-              className="col-span-2 flex h-11 items-center justify-center gap-2 rounded-2xl bg-[#16A34A] text-[14.5px] font-bold text-white"
+              className="col-span-2 flex h-10 items-center justify-center gap-2 rounded-xl bg-[#16A34A] text-[13px] font-bold text-white"
             >
-              <Check className="h-[18px] w-[18px]" /> Approve
+              <Check className="h-4 w-4" /> Approve
             </button>
-            <button type="button" onClick={() => onMove(a)} className="flex h-11 items-center justify-center gap-1.5 rounded-2xl border border-[#BFDBFE] bg-[#EFF6FF] text-[14px] font-bold text-[#0867cc]">
+            <button type="button" onClick={() => onMove(a)} className="flex h-10 items-center justify-center gap-1.5 rounded-xl border border-[#BFDBFE] bg-[#EFF6FF] text-[13px] font-bold text-[#0867cc]">
               <Clock className="h-4 w-4" /> Change time
             </button>
-            <button type="button" onClick={() => onAction("reject", a)} className="flex h-11 items-center justify-center gap-1.5 rounded-2xl border border-[#FECACA] bg-[#FEF2F2] text-[14px] font-bold text-[#DC2626]">
+            <button type="button" onClick={() => onAction("reject", a)} className="flex h-10 items-center justify-center gap-1.5 rounded-xl border border-[#FECACA] bg-[#FEF2F2] text-[13px] font-bold text-[#DC2626]">
               <X className="h-4 w-4" /> Decline
             </button>
           </div>
@@ -145,21 +146,21 @@ function MeetingCard({
               <button
                 type="button"
                 onClick={() => onAction("complete", a)}
-                className={cn("flex h-11 items-center justify-center gap-2 rounded-2xl bg-[#0867cc] text-[14.5px] font-bold text-white", !open && "col-span-2")}
+                className={cn("flex h-10 items-center justify-center gap-2 rounded-xl bg-[#0867cc] text-[13px] font-bold text-white", !open && "col-span-2")}
               >
-                <CalendarCheck2 className="h-[18px] w-[18px]" /> Mark done
+                <CalendarCheck2 className="h-4 w-4" /> Mark done
               </button>
             ) : null}
             {open ? (
               <>
-                <button type="button" onClick={() => onMove(a)} className="flex h-11 items-center justify-center gap-1.5 rounded-2xl border border-[#BFDBFE] bg-[#EFF6FF] text-[14px] font-bold text-[#0867cc]">
+                <button type="button" onClick={() => onMove(a)} className="flex h-10 items-center justify-center gap-1.5 rounded-xl border border-[#BFDBFE] bg-[#EFF6FF] text-[13px] font-bold text-[#0867cc]">
                   <Clock className="h-4 w-4" /> Change time
                 </button>
                 <button
                   type="button"
                   onClick={() => onAction("cancel", a)}
                   className={cn(
-                    "flex h-11 items-center justify-center gap-1.5 rounded-2xl border border-[#FECACA] bg-[#FEF2F2] text-[14px] font-bold text-[#DC2626]",
+                    "flex h-10 items-center justify-center gap-1.5 rounded-xl border border-[#FECACA] bg-[#FEF2F2] text-[13px] font-bold text-[#DC2626]",
                     a.date <= today && "col-span-2",
                   )}
                 >
@@ -237,7 +238,7 @@ export default function TeacherMobileMeetings() {
   if (settings) {
     return (
       <div className="space-y-3 px-4 py-4">
-        <AvailabilityEditor />
+        <TeacherMobileMeetingSettings />
       </div>
     );
   }
