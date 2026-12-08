@@ -360,7 +360,61 @@ const studentMonth = catchAsync(async (req, res) => {
   res.json({ success: true, data });
 });
 
+/**
+ * Totals for several class/sections on one day in a single request (teacher phone class list).
+ * Query: date=YYYY-MM-DD, sessionId, groups=classId:sectionId,classId:sectionId (max 40).
+ * Returns [{ classId, sectionId, total, marked, summary }] — no student lists.
+ */
+const daySummary = catchAsync(async (req, res) => {
+  const { date } = req.query;
+  if (!date) {
+    return res.status(400).json({ success: false, message: 'date query required (YYYY-MM-DD)' });
+  }
+  const groups = String(req.query.groups || '')
+    .split(',')
+    .map((g) => g.trim())
+    .filter(Boolean)
+    .slice(0, 40)
+    .map((g) => {
+      const [classId, sectionId] = g.split(':');
+      return { classId, sectionId: sectionId || undefined };
+    })
+    .filter((g) => g.classId);
+  if (roleNameOf(req) === 'parent') throw new ApiError(403, 'Not available for parents');
+
+  const teacherScope = await resolveTeacherScope(req, req.query.sessionId);
+  if (teacherScope) {
+    groups.forEach((g) => {
+      ensureClassInTeacherScope(teacherScope, g.classId);
+      ensureSectionInTeacherScope(teacherScope, g.classId, g.sectionId);
+    });
+  }
+
+  const data = await Promise.all(
+    groups.map(async (g) => {
+      const day = await attendanceService.listByDate({
+        date,
+        classId: g.classId,
+        sectionId: g.sectionId,
+        sessionId: req.query.sessionId,
+        scopeFilter: teacherScope?.scopeFilter || null,
+      });
+      return {
+        classId: g.classId,
+        sectionId: g.sectionId || null,
+        total: day.students.length,
+        marked: day.records.length,
+        summary: day.summary,
+        offDay: day.offDay,
+        holiday: day.holiday,
+      };
+    })
+  );
+  res.json({ success: true, data });
+});
+
 module.exports = {
+  daySummary,
   list,
   listAbsent,
   mark,

@@ -2895,6 +2895,30 @@ export const fetchAcademyAttendanceDay = (params: {
   return api<AcademyAttendanceDay>(`/attendance?${q}`);
 };
 
+export type AcademyAttendanceGroupSummary = {
+  classId: string;
+  sectionId: string | null;
+  total: number;
+  marked: number;
+  summary: AcademyAttendanceDay["summary"];
+  offDay?: boolean;
+  holiday?: boolean;
+};
+
+/** Day totals for many class/sections in one request (instead of one request per class). */
+export const fetchAcademyAttendanceDaySummary = (params: {
+  date: string;
+  sessionId?: string;
+  groups: { classId: string; sectionId?: string }[];
+}) => {
+  const q = new URLSearchParams({
+    date: params.date,
+    groups: params.groups.map((g) => `${g.classId}:${g.sectionId || ""}`).join(","),
+  });
+  if (params.sessionId) q.set("sessionId", params.sessionId);
+  return api<AcademyAttendanceGroupSummary[]>(`/attendance/day-summary?${q}`);
+};
+
 export const markAcademyAttendance = (body: {
   date: string;
   entries: { studentId: string; status: "present" | "absent" | "late" | "leave" }[];

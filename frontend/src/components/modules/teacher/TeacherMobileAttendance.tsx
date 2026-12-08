@@ -10,9 +10,11 @@ import type { ModuleActionCaps } from "@/lib/permissions";
 import { fetchTeacherAssignments, type TeacherAssignment } from "@/lib/timetableApi";
 import {
   fetchAcademyAttendanceDay,
+  fetchAcademyAttendanceDaySummary,
   markAcademyAttendance,
   resolveUploadUrl,
   type AcademyAttendanceDay,
+  type AcademyAttendanceGroupSummary,
   type AcademyStudent,
 } from "@/lib/studentManagementApi";
 import { cn } from "@/lib/utils";
@@ -140,11 +142,23 @@ function DateBar({ date, onChange }: { date: string; onChange: (d: string) => vo
   );
 }
 
-function ClassCard({ row, index, date, onOpen }: { row: ClassRow; index: number; date: string; onOpen: () => void }) {
-  const dayQ = useDay(row, date);
-  const total = dayQ.data?.students?.length ?? 0;
-  const marked = dayQ.data?.records?.length ?? 0;
-  const s = dayQ.data?.summary;
+function ClassCard({
+  row,
+  index,
+  info,
+  loading,
+  onOpen,
+}: {
+  row: ClassRow;
+  index: number;
+  info?: AcademyAttendanceGroupSummary;
+  loading: boolean;
+  onOpen: () => void;
+}) {
+  const dayQ = { isLoading: loading && !info };
+  const total = info?.total ?? 0;
+  const marked = info?.marked ?? 0;
+  const s = info?.summary;
   const pct = total ? Math.round((Math.min(marked, total) / total) * 100) : 0;
   return (
     <button
@@ -416,6 +430,17 @@ export default function TeacherMobileAttendance({ caps }: { caps: ModuleActionCa
     staleTime: 60_000,
   });
   const rows = useMemo(() => groupByClass(assignmentsQ.data || []), [assignmentsQ.data]);
+  // One request for every class card (instead of one per class).
+  const summaryQ = useQuery({
+    queryKey: ["academy-attendance-day", date, "teacher-mobile-summary", rows.map((r) => r.key).join(",")],
+    queryFn: () =>
+      fetchAcademyAttendanceDaySummary({
+        date,
+        groups: rows.map((r) => ({ classId: r.classId, sectionId: r.sectionId || undefined })),
+      }),
+    enabled: rows.length > 0,
+    staleTime: 15_000,
+  });
   const openKey = params.get("class") || "";
   const index = rows.findIndex((r) => r.key === openKey);
 
@@ -442,7 +467,16 @@ export default function TeacherMobileAttendance({ caps }: { caps: ModuleActionCa
               <p className="mt-2 text-[15px] font-extrabold text-[#08215a]">No classes assigned to you yet</p>
             </div>
           ) : (
-            rows.map((row, i) => <ClassCard key={row.key} row={row} index={i} date={date} onOpen={() => setClass(row.key)} />)
+            rows.map((row, i) => (
+              <ClassCard
+                key={row.key}
+                row={row}
+                index={i}
+                info={summaryQ.data?.find((g) => g.classId === row.classId && (g.sectionId || "") === (row.sectionId || ""))}
+                loading={summaryQ.isLoading}
+                onOpen={() => setClass(row.key)}
+              />
+            ))
           )}
         </div>
       )}

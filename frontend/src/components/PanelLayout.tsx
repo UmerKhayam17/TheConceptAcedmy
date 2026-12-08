@@ -16,6 +16,7 @@ import SessionScopeBanner from "@/components/panel-header/SessionScopeBanner";
 import { hideBootSplash } from "@/lib/bootSplash";
 import AcademyLoader from "@/components/AcademyLoader";
 import OfflineBanner from "@/components/OfflineBanner";
+import TeacherOfflineSync from "@/components/modules/teacher/TeacherOfflineSync";
 import ParentOfflineSync from "@/components/modules/parent/ParentOfflineSync";
 import { useTeacherPhoneLayout } from "@/components/modules/teacher/useTeacherPhoneLayout";
 import { useChipRowScroll } from "@/hooks/useChipRowScroll";
@@ -51,6 +52,7 @@ function PanelChrome({ user }: { user: NonNullable<ReturnType<typeof useAuth>["u
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
       <OfflineBanner />
       {user.role === "parent" && <ParentOfflineSync userId={user.id} panelSessionId={apiSessionId} />}
+      {user.role === "teacher" && <TeacherOfflineSync userId={user.id} sessionId={apiSessionId} />}
       <PanelPageHeader
         user={user}
         title={meta.title}

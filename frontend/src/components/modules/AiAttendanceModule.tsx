@@ -264,6 +264,32 @@ const MONITOR_TONE: Record<MonitorTone, { card: string; badge: string; Icon: Luc
   },
 };
 
+/** Average brightness change (0–255) between two tiny frames that counts as "someone moved". */
+const MOTION_THRESHOLD = 6;
+/** While nobody is in view, still check once every 15 s even if nothing moved. */
+const IDLE_CHECK_MS = 15_000;
+
+/** 32×24 grayscale thumbnail of the current video frame, for cheap motion detection. */
+function frameSignature(video: HTMLVideoElement | null): Uint8Array | null {
+  if (!video || !video.videoWidth) return null;
+  const canvas = document.createElement("canvas");
+  canvas.width = 32;
+  canvas.height = 24;
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  if (!ctx) return null;
+  ctx.drawImage(video, 0, 0, 32, 24);
+  const px = ctx.getImageData(0, 0, 32, 24).data;
+  const out = new Uint8Array(32 * 24);
+  for (let i = 0; i < out.length; i++) out[i] = (px[i * 4] * 3 + px[i * 4 + 1] * 6 + px[i * 4 + 2]) / 10;
+  return out;
+}
+
+function signatureDiff(a: Uint8Array, b: Uint8Array) {
+  let sum = 0;
+  for (let i = 0; i < a.length; i++) sum += Math.abs(a[i] - b[i]);
+  return sum / a.length;
+}
+
 function grabFromVideo(video: HTMLVideoElement | null): string | null {
   if (!video || !video.videoWidth || !video.videoHeight) return null;
   const canvas = document.createElement("canvas");
@@ -934,17 +960,28 @@ export default function AiAttendanceModule({ caps }: { caps: ModuleActionCaps })
           .sort((a, b) => b.at - a.at);
       });
     };
+    // Motion gate: face recognition is heavy on the server, so while nobody is in view only send
+    // a picture when the scene changes (someone walks in), plus one check every 15 s.
+    let lastSig: Uint8Array | null = null;
+    let sawFaces = true;
+    let lastSentAt = 0;
     const scan = async () => {
       if (cancelled || monitorScanBusy.current) return;
+      const sig = frameSignature(monitorVideoRef.current);
+      const moved = !sig || !lastSig || signatureDiff(sig, lastSig) > MOTION_THRESHOLD;
+      if (sig) lastSig = sig;
+      if (!sawFaces && !moved && Date.now() - lastSentAt < IDLE_CHECK_MS) return;
       const image = grabFromVideo(monitorVideoRef.current);
       if (!image) return;
       monitorScanBusy.current = true;
+      lastSentAt = Date.now();
       try {
         // One call recognises every face and marks each person; repeat marks are
         // filtered on the server (shared with CCTV), so nobody is double-counted.
         const result = await identifyAiFace(image, true);
         if (cancelled) return;
         const people = result.people || [];
+        sawFaces = people.length > 0 || Boolean(result.unknownFaces);
         // Faces seen but not recognised: show a red "not marked" card.
         const unknownHit: MonitorHit[] = result.unknownFaces
           ? [

@@ -33,8 +33,10 @@ const NotFound = lazy(() => import("./pages/NotFound"));
  * Chat messages and searches are not saved (they change constantly and can be large).
  */
 const DATA_CACHE_KEY = "tca-data-cache";
-// Kept 30 days so the app (especially the parent app) still works after days without internet.
-const DATA_CACHE_MAX_AGE = 30 * 24 * 60 * 60_000;
+// Kept 24 days so the app still works after days without internet. Must stay under ~24.8 days:
+// it is also the in-memory gcTime, and browser timers overflow past 2^31-1 ms — a longer value
+// fires the cleanup immediately, dropping every screen's data the moment it is not on screen.
+const DATA_CACHE_MAX_AGE = 24 * 24 * 60 * 60_000;
 const dataCacheKeyFor = (userId: string | null | undefined) => `${DATA_CACHE_KEY}:${userId ?? "signed-out"}`;
 
 const dataCachePersister = createSyncStoragePersister({

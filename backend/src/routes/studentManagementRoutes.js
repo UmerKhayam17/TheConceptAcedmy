@@ -869,6 +869,11 @@ router.get(
   attendanceCtrl.listAbsent
 );
 router.get(
+  '/attendance/day-summary',
+  requireAnyPermission('view_attendance', 'mark_attendance'),
+  attendanceCtrl.daySummary
+);
+router.get(
   '/attendance',
   requireAnyPermission('view_attendance', 'mark_attendance'),
   attendanceCtrl.list
