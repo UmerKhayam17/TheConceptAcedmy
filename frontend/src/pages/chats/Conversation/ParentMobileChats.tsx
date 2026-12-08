@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { MessageCircle, Search, X } from "lucide-react";
+import { MessageCircle, Search, Users2, X } from "lucide-react";
 import api, {
   clearUnread,
   useChatUi,
@@ -53,13 +53,6 @@ function roleKey(user: { designation?: string; roleName?: string; role?: { name?
   return labels[raw] || "Staff";
 }
 
-function shortDate(value?: string) {
-  if (!value) return "";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "";
-  return date.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
-}
-
 function MintAvatar({ name, online }: { name: string; online?: boolean }) {
   return (
     <span className="relative grid h-12 w-12 shrink-0 place-items-center rounded-full bg-[#DBEAFE] text-sm font-bold text-[#0867cc]">
@@ -80,6 +73,7 @@ export default function ParentMobileChats({ role = "parent" }: { role?: "parent"
   const { data: list = [], isLoading } = useConversations();
   const [search, setSearch] = useState("");
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [chip, setChip] = useState<"all" | "unread" | "parents" | "staff">("all");
   const { selected, children } = useParentSelectedChild({ enabled: !isTeacher });
 
   const siblingNames = children.map((child) => child.studentName || "");
@@ -102,7 +96,27 @@ export default function ParentMobileChats({ role = "parent" }: { role?: "parent"
     return sum + (Number(mine?.unreadCount) || 0);
   }, 0);
 
-  const filtered = childScoped.filter((conversation) => {
+  // A direct chat only shows once a message has been sent in it (groups always show).
+  const started = childScoped.filter(
+    (conversation) => conversation.type === "group" || Boolean(conversation.lastMessageAt || conversation.lastMessagePreview),
+  );
+  const unreadOf = (conversation: (typeof list)[number]) =>
+    Number(
+      conversation.participants?.find((participant) => userIdStr(participant.userId) === userIdStr(myId))?.unreadCount,
+    ) || 0;
+  const roleOf = (conversation: (typeof list)[number]) => {
+    const other = conversation.participants?.find((participant) => userIdStr(participant.userId) !== userIdStr(myId));
+    return roleKey(other?.userId || {});
+  };
+  const filtered = started
+    .filter((conversation) => {
+      if (chip === "unread") return unreadOf(conversation) > 0;
+      if (chip === "parents") return conversation.type !== "group" && roleOf(conversation) === "Parent";
+      if (chip === "staff") return conversation.type === "group" || roleOf(conversation) !== "Parent";
+      return true;
+    })
+    .sort((a, b) => String(b.lastMessageAt || "").localeCompare(String(a.lastMessageAt || "")))
+    .filter((conversation) => {
     const other = conversation.participants?.find(
       (participant) => userIdStr(participant.userId) !== userIdStr(myId),
     );
@@ -138,77 +152,134 @@ export default function ParentMobileChats({ role = "parent" }: { role?: "parent"
 
       {isTeacher ? <div className="mb-3" /> : <ParentChildSelectBanner className="mb-3" />}
 
-      <div className="px-4">
-        <label className="flex h-11 items-center gap-2 rounded-xl bg-white px-3 text-slate-400 shadow-sm">
-          <Search className="h-4 w-4 shrink-0" />
+      <div className="space-y-3 px-4">
+        <label className="flex h-12 items-center gap-2 rounded-2xl border border-[#d7e6f5] bg-white px-4 shadow-[0_5px_12px_#194a8112]">
+          <Search className="h-5 w-5 shrink-0 text-[#94A3B8]" />
           <input
             value={search}
             onChange={(event) => setSearch(event.target.value)}
             placeholder={isTeacher ? "Search parents, staff, messages..." : "Search by name, class, message..."}
-            className="w-full bg-transparent text-sm text-[#17324A] outline-none placeholder:text-slate-400"
+            className="w-full bg-transparent text-[15px] text-[#17324A] outline-none placeholder:text-[#94A3B8]"
           />
         </label>
+        <div className="-mx-4 flex gap-2 overflow-x-auto px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" aria-label="Show">
+          {(
+            [
+              ["all", `All (${started.length})`],
+              ["unread", `Unread${unreadTotal ? ` (${unreadTotal > 99 ? "99+" : unreadTotal})` : ""}`],
+              ...(isTeacher ? ([["parents", "Parents"], ["staff", "Staff"]] as const) : []),
+            ] as const
+          ).map(([k, label]) => (
+            <button
+              key={k}
+              type="button"
+              aria-pressed={chip === k}
+              onClick={() => setChip(k)}
+              className={cn(
+                "h-9 shrink-0 rounded-full px-4 text-[13px] font-semibold",
+                chip === k ? "bg-[#0867cc] text-white" : "border border-[#E2E8F0] bg-white text-[#64748B]",
+              )}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="relative mt-3 flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pb-24">
+        {isLoading ? (
+          <div className="space-y-2">
+            {[0, 1, 2].map((i) => (
+              <div key={i} className="h-[72px] animate-pulse rounded-2xl bg-[#F1F5F9]" />
+            ))}
+          </div>
+        ) : filtered.length === 0 ? (
+          <div className="flex flex-1 flex-col items-center justify-center px-6 py-12 text-center">
+            <span className="grid h-16 w-16 place-items-center rounded-[22px] bg-[#EFF6FF] text-[#0867cc]">
+              <MessageCircle className="h-8 w-8" />
+            </span>
+            <p className="mt-3 text-[17px] font-extrabold text-[#08215a]">
+              {search.trim() ? "No matching chats" : chip === "unread" ? "You're all caught up" : "No conversations yet"}
+            </p>
+            <p className="mt-1 max-w-[16rem] text-[13.5px] text-[#64748B]">
+              {search.trim()
+                ? "Try another name or word."
+                : chip === "unread"
+                  ? "No unread messages."
+                  : isTeacher
+                    ? "Start a chat with a parent or a staff member."
+                    : `Start a chat with school staff about ${selected?.studentName || "your child"}.`}
+            </p>
+            {!search.trim() && chip !== "unread" ? (
+              <button
+                type="button"
+                onClick={() => setSheetOpen(true)}
+                className="mt-4 inline-flex h-11 items-center gap-2 rounded-2xl bg-[#0870da] px-5 text-[14px] font-bold text-white shadow-sm"
+              >
+                <MessageCircle className="h-4 w-4" /> Start a chat
+              </button>
+            ) : null}
+          </div>
+        ) : (
+          <ul className="overflow-hidden rounded-[22px] border border-[#E7EEF3] bg-white shadow-[0_6px_18px_rgba(15,23,42,0.05)]" aria-label="Conversations">
+            {filtered.map((conversation, index) => {
+              const other = conversation.participants?.find(
+                (participant) => userIdStr(participant.userId) !== userIdStr(myId),
+              );
+              const person = other?.userId || {};
+              const isGroup = conversation.type === "group";
+              const name = isGroup ? conversation.title || "Group" : person.name || "Staff";
+              const unread = unreadOf(conversation);
+              const role = isGroup ? "Group" : roleKey(person);
+              return (
+                <li key={conversation._id} className={cn(index > 0 && "border-t border-[#F1F5F9]")}>
+                  <button
+                    type="button"
+                    onClick={() => openConversation(conversation)}
+                    className="flex w-full items-center gap-3 px-3.5 py-3 text-left active:bg-[#F8FAFC]"
+                  >
+                    <ChatAvatar name={name} online={person.onlineStatus === "online"} group={isGroup} />
+                    <span className="min-w-0 flex-1">
+                      <span className="flex items-center gap-2">
+                        <span className={cn("truncate text-[15.5px] text-[#0F172A]", unread ? "font-extrabold" : "font-bold")}>{name}</span>
+                        <span
+                          className={cn(
+                            "shrink-0 rounded-full px-2 py-0.5 text-[10.5px] font-bold",
+                            role === "Parent" ? "bg-[#DCFCE7] text-[#15803D]" : role === "Group" ? "bg-[#EDE9FE] text-[#6D28D9]" : "bg-[#DBEAFE] text-[#1D4ED8]",
+                          )}
+                        >
+                          {role}
+                        </span>
+                        <span className={cn("ml-auto shrink-0 text-[11.5px]", unread ? "font-bold text-[#16A34A]" : "font-medium text-[#94A3B8]")}>
+                          {chatTime(conversation.lastMessageAt)}
+                        </span>
+                      </span>
+                      <span className="mt-0.5 flex items-center gap-2">
+                        <span className={cn("min-w-0 flex-1 truncate text-[13px]", unread ? "font-semibold text-[#17324A]" : "text-[#64748B]")}>
+                          {conversation.lastMessagePreview || (isGroup ? "Group created" : "")}
+                        </span>
+                        {unread ? (
+                          <span className="grid h-5 min-w-5 shrink-0 place-items-center rounded-full bg-[#16A34A] px-1.5 text-[11px] font-bold text-white">
+                            {unread > 99 ? "99+" : unread}
+                          </span>
+                        ) : null}
+                      </span>
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+
         <button
           type="button"
           onClick={() => setSheetOpen(true)}
-          className="mt-3 flex h-11 w-full items-center justify-center rounded-xl bg-[#0870da] text-sm font-semibold text-white shadow-sm"
+          aria-label="New chat"
+          className="fixed bottom-[calc(96px+var(--safe-bottom,0px))] right-4 z-30 flex h-12 items-center gap-2 rounded-full bg-[#0870da] px-5 text-[14px] font-bold text-white shadow-[0_10px_24px_#0870da55] md:hidden"
         >
-          + New Chat
+          <MessageCircle className="h-5 w-5" /> New chat
         </button>
-      </div>
-
-      <div
-        className={cn(
-          "mt-3 flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pb-4",
-          filtered.length > 0 && "space-y-2.5",
-        )}
-      >
-        {isLoading ? <div className="h-20 animate-pulse rounded-2xl bg-white/70" /> : null}
-        {!isLoading && filtered.length === 0 ? (
-          <ParentEmptyMessage>
-            {search.trim()
-              ? "No matching chats."
-              : isTeacher
-                ? "No chats yet. Start one with a parent or a staff member."
-                : `No chats for ${selected?.studentName || "this student"} yet. Start one with school staff.`}
-          </ParentEmptyMessage>
-        ) : null}
-        {filtered.map((conversation) => {
-          const other = conversation.participants?.find(
-            (participant) => userIdStr(participant.userId) !== userIdStr(myId),
-          );
-          const person = other?.userId || {};
-          const name = conversation.type === "group" ? conversation.title || "Group" : person.name || "Staff";
-          const mine = conversation.participants?.find(
-            (participant) => userIdStr(participant.userId) === userIdStr(myId),
-          );
-          const unread = Number(mine?.unreadCount) || 0;
-          return (
-            <button
-              key={conversation._id}
-              type="button"
-              onClick={() => openConversation(conversation)}
-              className="flex w-full items-center gap-3 rounded-2xl border-l-4 border-[#22C55E] bg-white px-3 py-3 text-left shadow-sm"
-            >
-              <MintAvatar name={name} online={person.onlineStatus === "online"} />
-              <span className="min-w-0 flex-1">
-                <span className="flex items-start justify-between gap-2">
-                  <span className="flex min-w-0 items-center gap-2">
-                    <span className="truncate text-[15px] font-semibold text-[#17324A]">{name}</span>
-                    <span className="rounded-full bg-[#E5F8E8] px-2 py-0.5 text-[10px] font-semibold text-[#3D8C40]">
-                      {conversation.type === "group" ? "Group" : isTeacher ? roleKey(person) : "Staff"}
-                    </span>
-                  </span>
-                  <span className="shrink-0 text-xs text-slate-400">{shortDate(conversation.lastMessageAt)}</span>
-                </span>
-                <span className="mt-0.5 block text-xs text-slate-500">{roleKey(person)}</span>
-                <span className={cn("mt-0.5 block truncate text-xs", unread ? "font-medium text-[#17324A]" : "text-slate-400")}>
-                  {conversation.lastMessagePreview || "No messages yet"}
-                </span>
-              </span>
-            </button>
-          );
-        })}
       </div>
 
       {sheetOpen ? <NewChatSheet teacher={isTeacher} onClose={() => setSheetOpen(false)} /> : null}
@@ -325,4 +396,40 @@ function NewChatSheet({ onClose, teacher = false }: { onClose: () => void; teach
       </div>
     </div>
   );
+}
+
+
+const AVATAR_TONES = [
+  "bg-[#DBEAFE] text-[#1D4ED8]",
+  "bg-[#DCFCE7] text-[#15803D]",
+  "bg-[#EDE9FE] text-[#6D28D9]",
+  "bg-[#FEF3C7] text-[#B45309]",
+  "bg-[#FCE7F3] text-[#BE185D]",
+  "bg-[#CFFAFE] text-[#0E7490]",
+];
+
+/** Coloured initials avatar (colour stays the same for a name) with an online dot. */
+function ChatAvatar({ name, online, group }: { name: string; online?: boolean; group?: boolean }) {
+  let h = 0;
+  for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return (
+    <span className={cn("relative grid h-12 w-12 shrink-0 place-items-center rounded-full text-[15px] font-extrabold", AVATAR_TONES[h % AVATAR_TONES.length])}>
+      {group ? <Users2 className="h-5 w-5" /> : initials(name)}
+      {online ? <span className="absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-white bg-[#22C55E]" /> : null}
+    </span>
+  );
+}
+
+/** WhatsApp-style time: today → "3:45 PM", yesterday → "Yesterday", this week → "Mon", else "8 Dec". */
+function chatTime(value?: string) {
+  if (!value) return "";
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return "";
+  const now = new Date();
+  const day = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const diff = Math.round((day(now) - day(d)) / 86400000);
+  if (diff === 0) return d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+  if (diff === 1) return "Yesterday";
+  if (diff < 7) return d.toLocaleDateString("en-GB", { weekday: "short" });
+  return d.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 }

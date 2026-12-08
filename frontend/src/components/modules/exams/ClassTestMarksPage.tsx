@@ -54,7 +54,7 @@ import {
 } from "@/lib/marksValidation";
 import { cn, formatWallClock } from "@/lib/utils";
 import { usePhoneLayout } from "@/components/modules/teacher/usePhoneLayout";
-import { CheckCircle2 as PhoneDoneIcon } from "lucide-react";
+import PhoneMarksEntry from "@/components/modules/exams/PhoneMarksEntry";
 import MarksAbsentToggle, {
   AbsentBadge,
 } from "@/components/modules/exams/MarksAbsentToggle";
@@ -188,8 +188,7 @@ export default function ClassTestMarksPage({
   const qc = useQueryClient();
   const canEnter = caps.canEdit || caps.canCreate;
   const phone = usePhoneLayout();
-  const [phoneFilter, setPhoneFilter] = useState<"all" | "todo" | "done" | "absent">("all");
-  const listHref = testExamsHref(role, "enter-tests");
+    const listHref = testExamsHref(role, "enter-tests");
 
   const [search, setSearch] = useState("");
   const [sectionFilter, setSectionFilter] = useState("");
@@ -464,169 +463,38 @@ export default function ClassTestMarksPage({
   ].filter(Boolean);
 
   if (phone && role === "teacher") {
-    const cellOf = (id: string) => marks[id] || emptyCell;
-    const isDone = (id: string) => {
-      const c = cellOf(id);
-      return c.isAbsent || c.obtained !== "";
-    };
-    const q = search.trim().toLowerCase();
-    const list = rows
-      .filter((r) => !q || [r.student.studentName, r.student.rollNumber, r.student.fatherName].some((v) => String(v || "").toLowerCase().includes(q)))
-      // Filters use the saved marks, so a row stays in place while its mark is being typed.
-      .filter((r) => {
-        const saved = r.assessment != null;
-        const savedAbsent = recordIsAbsent(r.assessment);
-        if (phoneFilter === "todo") return !saved;
-        if (phoneFilter === "done") return saved && !savedAbsent;
-        if (phoneFilter === "absent") return savedAbsent;
-        return true;
-      });
-    const savedCount = rows.filter((r) => r.assessment != null).length;
-    const savedAbsentCount = rows.filter((r) => recordIsAbsent(r.assessment)).length;
-    const setCell = (id: string, patch: Partial<typeof emptyCell>) =>
+    const cellOf = (id: string): (typeof marks)[string] => marks[id] || emptyCell;
+    const setCell = (id: string, patch: Partial<(typeof marks)[string]>) =>
       setMarks((m) => ({ ...m, [id]: { ...(m[id] || emptyCell), ...patch } }));
-    const absentCount = rows.filter((r) => cellOf(r.student._id).isAbsent).length;
     return (
-      <div className="-mt-2 space-y-3">
-        <section className="relative overflow-hidden rounded-[24px] bg-[linear-gradient(135deg,#071958,#0739ac_62%,#0873ed)] p-4 text-white shadow-[0_10px_24px_#123f8238]">
-          <span className="pointer-events-none absolute -right-8 -top-10 h-32 w-32 rounded-full border-[14px] border-white/10" />
-          <span className="relative inline-flex rounded-full bg-white/20 px-2.5 py-0.5 text-[11px] font-extrabold uppercase tracking-wide">{assessmentLabel}</span>
-          <h2 className="relative mt-2 text-[22px] font-extrabold leading-tight">{subjectNameOf(test)}</h2>
-          <p className="relative mt-0.5 text-[13px] font-semibold text-white/85">
-            {[test.title, [classNameOf(test), sectionLabel && `Section ${sectionLabel}`].filter(Boolean).join(" · ")].filter(Boolean).join(" · ")}
-          </p>
-          <p className="relative mt-0.5 text-[12.5px] font-semibold text-white/70">
-            {[schedule.label, `Out of ${totalMarks} marks`].filter(Boolean).join(" · ")}
-          </p>
-          <div className="relative mt-3">
-            <div className="flex items-center justify-between text-[12.5px] font-bold">
-              <span>{marksEnteredCount}/{rows.length} entered{absentCount ? ` · ${absentCount} absent` : ""}</span>
-              <span>{marksPct}%</span>
-            </div>
-            <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-white/25">
-              <div className="h-full rounded-full bg-white transition-all" style={{ width: `${marksPct}%` }} />
-            </div>
-          </div>
-        </section>
-
-        {!canEnter ? (
-          <p className="rounded-2xl border border-slate-200 bg-white px-4 py-3 text-[13px] font-semibold text-slate-600">You can view these marks but not change them.</p>
-        ) : null}
-
-        <label className="flex h-12 items-center gap-2 rounded-2xl border border-[#d7e6f5] bg-white px-4 shadow-[0_5px_12px_#194a8112]">
-          <Search className="h-5 w-5 text-[#94A3B8]" />
-          <input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search name or roll no…"
-            className="min-w-0 flex-1 bg-transparent text-[15px] outline-none placeholder:text-[#94A3B8]"
-          />
-        </label>
-        <div className="-mx-4 flex gap-2 overflow-x-auto px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" aria-label="Show">
-          {(
-            [
-              ["all", `All (${rows.length})`],
-              ["todo", `Not entered (${rows.length - savedCount})`],
-              ["done", `Entered (${savedCount - savedAbsentCount})`],
-              ["absent", `Absent (${savedAbsentCount})`],
-            ] as const
-          ).map(([k, label]) => (
-            <button
-              key={k}
-              type="button"
-              aria-pressed={phoneFilter === k}
-              onClick={() => setPhoneFilter(k)}
-              className={cn(
-                "h-9 shrink-0 rounded-full px-4 text-[13px] font-semibold",
-                phoneFilter === k ? "bg-[#0867cc] text-white" : "border border-[#E2E8F0] bg-white text-[#64748B]",
-              )}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-
-        {list.length === 0 ? (
-          <p className="rounded-[20px] bg-white px-4 py-8 text-center text-[14px] font-semibold text-[#64748B] shadow-sm">No students in this group.</p>
-        ) : (
-          <ul className="overflow-hidden rounded-[22px] border border-[#E2E8F0] bg-white shadow-[0_6px_18px_rgba(15,23,42,0.05)]" aria-label="Students">
-            {list.map((r, i) => {
-              const id = r.student._id;
-              const c = cellOf(id);
-              const num = c.obtained === "" ? NaN : Number(c.obtained);
-              const over = !c.isAbsent && !Number.isNaN(num) && (num > totalMarks || num < 0);
-              const done = isDone(id);
-              return (
-                <li key={id} className={cn("flex items-center gap-3 px-3.5 py-3", i > 0 && "border-t border-[#EEF2F6]", done && !over && "bg-[#F0FDF4]")}>
-                  <span
-                    className={cn(
-                      "grid h-10 w-10 shrink-0 place-items-center rounded-full text-[13px] font-extrabold",
-                      c.isAbsent ? "bg-[#F1F5F9] text-[#64748B]" : done ? "bg-[#16A34A] text-white" : "bg-[#EFF6FF] text-[#0867cc]",
-                    )}
-                  >
-                    {done && !c.isAbsent ? <PhoneDoneIcon className="h-5 w-5" /> : initialOf(r.student.studentName)}
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[15px] font-extrabold text-[#08215a]">{r.student.studentName}</span>
-                    <span className="block truncate text-[12px] font-medium text-[#64748B]">{r.student.rollNumber || "No roll no."}</span>
-                    {over ? <span className="block text-[11.5px] font-bold text-[#DC2626]">Max {totalMarks}</span> : null}
-                  </span>
-                  <span className="flex shrink-0 items-center gap-1.5">
-                    {c.isAbsent ? (
-                      <span className="flex h-11 w-[84px] items-center justify-center rounded-xl bg-[#F1F5F9] text-[13px] font-bold text-[#64748B]">Absent</span>
-                    ) : (
-                      <label className={cn("flex h-11 w-[84px] items-center rounded-xl border px-2", over ? "border-[#DC2626] bg-[#FEF2F2]" : "border-[#CBD5E1] bg-white focus-within:border-[#0867cc]")}>
-                        <input
-                          value={c.obtained}
-                          onChange={(e) => {
-                            // Only numbers; anything above the paper's total becomes the total.
-                            const raw = e.target.value.replace(/[^\d.]/g, "");
-                            const n = Number(raw);
-                            setCell(id, { obtained: raw !== "" && !Number.isNaN(n) && n > totalMarks ? String(totalMarks) : raw });
-                          }}
-                          inputMode="decimal"
-                          disabled={!canEnter}
-                          aria-label={`Marks for ${r.student.studentName}`}
-                          placeholder="—"
-                          className="w-full min-w-0 bg-transparent text-right text-[17px] font-extrabold text-[#0F172A] outline-none"
-                        />
-                        <span className="pl-1 text-[12px] font-bold text-[#94A3B8]">/{totalMarks}</span>
-                      </label>
-                    )}
-                    <button
-                      type="button"
-                      disabled={!canEnter}
-                      aria-pressed={c.isAbsent}
-                      aria-label={c.isAbsent ? `Mark ${r.student.studentName} present` : `Mark ${r.student.studentName} absent`}
-                      onClick={() => setCell(id, { isAbsent: !c.isAbsent, obtained: "" })}
-                      className={cn(
-                        "h-11 w-11 rounded-xl text-[13px] font-extrabold disabled:opacity-40",
-                        c.isAbsent ? "bg-[#E11D48] text-white" : "border border-[#FECDD3] bg-[#FFF1F2] text-[#E11D48]",
-                      )}
-                    >
-                      A
-                    </button>
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-
-        {canEnter ? (
-          <div className="sticky bottom-2 z-20">
-            <button
-              type="button"
-              onClick={handleSave}
-              disabled={saveMut.isPending}
-              className="flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-[#0867cc] text-[15px] font-bold text-white shadow-[0_10px_24px_#0867cc55] disabled:opacity-60"
-            >
-              <Save className="h-5 w-5" />
-              {saveMut.isPending ? "Saving…" : `Save marks (${marksEnteredCount}/${rows.length})`}
-            </button>
-          </div>
-        ) : null}
-      </div>
+      <PhoneMarksEntry
+        typeLabel={assessmentLabel}
+        subject={subjectNameOf(test)}
+        line1={[test.title, [classNameOf(test), sectionLabel && `Section ${sectionLabel}`].filter(Boolean).join(" · ")].filter(Boolean).join(" · ")}
+        line2={schedule.label}
+        total={totalMarks}
+        canEnter={canEnter}
+        saving={saveMut.isPending}
+        rows={rows.map((r) => {
+          const c = cellOf(r.student._id);
+          return {
+            id: r.student._id,
+            name: r.student.studentName,
+            roll: r.student.rollNumber || "",
+            value: c.obtained,
+            absent: c.isAbsent,
+            paper: c.testPaperImage,
+            uploading: c.uploadingPaper,
+            saved: r.assessment != null,
+            savedAbsent: recordIsAbsent(r.assessment),
+          };
+        })}
+        onChange={(id, value) => setCell(id, { obtained: value })}
+        onToggleAbsent={(id) => setCell(id, { isAbsent: !cellOf(id).isAbsent, obtained: "" })}
+        onPickPaper={(id, file) => void handleTestPaperUpload(id, file)}
+        onClearPaper={(id) => setCell(id, { testPaperImage: undefined })}
+        onSave={handleSave}
+      />
     );
   }
 

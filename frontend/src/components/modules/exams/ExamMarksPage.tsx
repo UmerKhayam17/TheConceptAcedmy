@@ -42,6 +42,8 @@ import { matchesPanelSearch } from "@/lib/panelSearch";
 import { testExamsHref } from "@/lib/testExamsMenus";
 import { fetchTeacherTestScope } from "@/lib/configApi";
 import { usePanelSession } from "@/components/panel-header/PanelSessionContext";
+import { usePhoneLayout } from "@/components/modules/teacher/usePhoneLayout";
+import PhoneMarksEntry from "@/components/modules/exams/PhoneMarksEntry";
 import {
   clampMarksInput,
   focusAdjacentMarksField,
@@ -156,6 +158,7 @@ export default function ExamMarksPage({
   const { toast } = useToast();
   const qc = useQueryClient();
   const { apiSessionId } = usePanelSession();
+  const phone = usePhoneLayout();
   const [searchParams, setSearchParams] = useSearchParams();
   const listHref = testExamsHref(role, "term-exams");
   const subjectFromUrl = searchParams.get("subject") || "";
@@ -490,6 +493,67 @@ export default function ExamMarksPage({
       toast({ title: "PDF failed", variant: "destructive" });
     }
   };
+
+  if (phone && role === "teacher" && activeColumn) {
+    const col = activeColumn;
+    const cellOf = (sid: string): MarksCellDraft =>
+      marksDraft[sid]?.[col.id] || { obtained: "", total: String(col.total), isAbsent: false };
+    const setCell = (sid: string, patch: Partial<MarksCellDraft>) =>
+      setMarksDraft((prev) => ({ ...prev, [sid]: { ...(prev[sid] || {}), [col.id]: { ...cellOf(sid), ...patch } } }));
+    const enrolled = studentRows.filter((row) => (row.subjects || []).some((sub) => sub._id === col.id));
+    return (
+      <PhoneMarksEntry
+        typeLabel={selectedExam?.type || "Exam"}
+        subject={col.name}
+        line1={[selectedExam?.title, classNameOf(selectedExam)].filter((v) => v && v !== "—").join(" · ")}
+        line2={selectedExam?.startDate ? new Date(selectedExam.startDate).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : ""}
+        total={col.total}
+        canEnter={canEnter}
+        saving={saveMarksMut.isPending}
+        tabs={
+          subjectTabs.length > 1 ? (
+            <div className="-mx-4 flex gap-2 overflow-x-auto px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" aria-label="Subject">
+              {subjectTabs.map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  aria-pressed={t.id === col.id}
+                  onClick={() => setActiveSubjectId(t.id)}
+                  className={cn(
+                    "h-9 shrink-0 rounded-full px-4 text-[13px] font-semibold",
+                    t.id === col.id ? "bg-[#0867cc] text-white" : "border border-[#E2E8F0] bg-white text-[#64748B]",
+                  )}
+                >
+                  {t.name}
+                </button>
+              ))}
+            </div>
+          ) : null
+        }
+        rows={enrolled.map((row) => {
+          const sid = row.student._id;
+          const c = cellOf(sid);
+          const savedMark = row.result?.subjectMarks?.find((m) => subjectIdOf(m.subject) === col.id);
+          return {
+            id: sid,
+            name: row.student.studentName,
+            roll: row.student.rollNumber || "",
+            value: c.obtained,
+            absent: c.isAbsent,
+            paper: c.paperImage,
+            uploading: c.uploadingPaper,
+            saved: savedMark != null,
+            savedAbsent: recordIsAbsent(savedMark),
+          };
+        })}
+        onChange={(sid, value) => setCell(sid, { obtained: value })}
+        onToggleAbsent={(sid) => setCell(sid, { isAbsent: !cellOf(sid).isAbsent, obtained: "" })}
+        onPickPaper={(sid, file) => void handleExamPaperUpload(sid, col.id, file)}
+        onClearPaper={(sid) => setCell(sid, { paperImage: undefined })}
+        onSave={handleSaveMarks}
+      />
+    );
+  }
 
   return (
     <div className="space-y-5">

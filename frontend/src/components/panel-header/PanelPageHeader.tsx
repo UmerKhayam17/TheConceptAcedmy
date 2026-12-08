@@ -64,9 +64,9 @@ function PageIdentity({
 }
 
 /** Teacher phone title bar — same look as the parent app: back to home, title, menu. */
-/** Teacher phone app names: tests + exams marks entry is "Marks", report cards are "Results". */
+/** Teacher phone app names: tests + exams marks entry is "Exam Marks", report cards are "Results". */
 function teacherPhoneTitle(pathname: string, title: string) {
-  if (/\/exams\/(enter-tests|term-exams)(\/|$)/.test(pathname)) return "Marks";
+  if (/\/exams\/(enter-tests|term-exams)(\/|$)/.test(pathname)) return "Exam Marks";
   if (/\/exams\/report-card(\/|$)/.test(pathname)) return "Results";
   return title;
 }

@@ -13,7 +13,13 @@ export default function CameraCapture({
   onClose,
   onCapture,
   onUnavailable,
+  title = "Take a photo",
+  question = "Send this photo?",
+  confirmLabel = "Send",
 }: {
+  title?: string;
+  question?: string;
+  confirmLabel?: string;
   open: boolean;
   onClose: () => void;
   onCapture: (file: File) => void;
@@ -120,7 +126,7 @@ export default function CameraCapture({
         <button type="button" onClick={close} aria-label="Close camera" className="grid h-11 w-11 place-items-center rounded-full bg-white/15">
           <X className="h-5 w-5" />
         </button>
-        <span className="text-[15px] font-semibold">{shot ? "Send this photo?" : "Take a photo"}</span>
+        <span className="text-[15px] font-semibold">{shot ? question : title}</span>
         {canSwitch && !shot ? (
           <button
             type="button"
@@ -167,7 +173,7 @@ export default function CameraCapture({
               onClick={send}
               className="flex h-12 items-center gap-2 rounded-full bg-[#00a884] px-6 text-[15px] font-bold"
             >
-              <Send className="h-5 w-5" /> Send
+              <Send className="h-5 w-5" /> {confirmLabel}
             </button>
           </>
         ) : (

@@ -24,6 +24,7 @@ import {
   fetchClassTestEntry,
   fetchClassTests,
   formatClassTestSchedule,
+  fetchClassTestMarksReportPdf,
   previewClassTestMarksReportPdf,
   printClassTestMarksReportPdf,
   type AcademyClassTest,
@@ -31,7 +32,9 @@ import {
 } from "@/lib/studentManagementApi";
 import {
   fetchExam,
+  fetchExamMarksReportPdf,
   fetchExamResults,
+  fetchResultCardPdf,
   previewExamMarksReportPdf,
   previewResultCardPdf,
   printResultCardPdf,
@@ -42,7 +45,8 @@ import { recordIsAbsent } from "@/lib/marksValidation";
 import { gradeRemarks, isUngraded, letterGrade } from "@/lib/examGrading";
 import { cn } from "@/lib/utils";
 import { usePhoneLayout } from "@/components/modules/teacher/usePhoneLayout";
-import { Search } from "lucide-react";
+import { downloadBlobFile } from "@/lib/downloadFile";
+import { Download, Search } from "lucide-react";
 import { AbsentBadge } from "@/components/modules/exams/MarksAbsentToggle";
 
 function idOf(ref: string | { _id: string } | undefined | null): string {
@@ -403,6 +407,50 @@ export default function ReportCardDetailPage({
     }
   };
 
+  /** Phone app: save the PDF (share sheet in the app, normal download in a browser). */
+  const downloadPdf = async (key: string, fileName: string, load: () => Promise<Blob>) => {
+    setPrintingId(`dl:${key}`);
+    try {
+      const blob = await load();
+      await downloadBlobFile(blob, fileName);
+      toast({ title: "Download ready", description: fileName });
+    } catch (err) {
+      toast({
+        title: "Download failed",
+        description: err instanceof Error ? err.message : "Could not download the PDF",
+        variant: "destructive",
+      });
+    } finally {
+      setPrintingId(null);
+    }
+  };
+  const fileTitle = () => String(headingTitle || (kind === "test" ? "Test" : "Exam")).replace(/\s+/g, " ").trim();
+  const downloadTestCard = (studentId: string, name: string) =>
+    downloadPdf(studentId, `Report card - ${name} - ${fileTitle()}.pdf`, async () => {
+      try {
+        return await fetchClassTestMarksReportPdf(id, { view: "student", studentIds: [studentId] });
+      } catch {
+        return fetchClassTestMarksReportPdf(id, { view: "test", studentIds: [studentId] });
+      }
+    });
+  const downloadExamCard = (result: ExamResult, name: string) =>
+    downloadPdf(result._id, `Result card - ${name} - ${fileTitle()}.pdf`, async () => {
+      if (!result.isPublished) throw new Error("Exam result is not published yet");
+      return fetchResultCardPdf(result._id);
+    });
+  const downloadAll = () =>
+    downloadPdf("all", `Report cards - ${fileTitle()}.pdf`, async () => {
+      if (kind === "test") {
+        const ids = testStudents.map((r) => r.student._id);
+        try {
+          return await fetchClassTestMarksReportPdf(id, { view: "student", studentIds: ids.length ? ids : undefined });
+        } catch {
+          return fetchClassTestMarksReportPdf(id, { view: "test" });
+        }
+      }
+      return fetchExamMarksReportPdf(id, { view: "student" });
+    });
+
   const scheduleLine =
     kind === "test" && primaryTestQ.data?.test
       ? formatClassTestSchedule(primaryTestQ.data.test)
@@ -442,16 +490,17 @@ export default function ReportCardDetailPage({
                 </span>
               ))}
             </div>
-            <button
-              type="button"
-              disabled={printingId === "all" || listCount === 0}
-              onClick={() => void printAll()}
-              className="relative mt-3 flex h-11 w-full items-center justify-center gap-2 rounded-2xl bg-white text-[14px] font-bold text-[#0739ac] disabled:opacity-60"
-            >
-              {printingId === "all" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Printer className="h-4 w-4" />}
-              Print all report cards
-            </button>
           </section>
+
+          <button
+            type="button"
+            onClick={() => void downloadAll()}
+            disabled={printingId === "dl:all" || listCount === 0}
+            className="flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-[#F04444] text-sm font-semibold text-white disabled:opacity-60"
+          >
+            <Download className="h-4 w-4" />
+            {printingId === "dl:all" ? "Downloading…" : `Download PDF · all ${listCount} report cards`}
+          </button>
 
           <label className="flex h-12 items-center gap-2 rounded-2xl border border-[#d7e6f5] bg-white px-4 shadow-[0_5px_12px_#194a8112]">
             <Search className="h-5 w-5 text-[#94A3B8]" />
@@ -681,10 +730,8 @@ export default function ReportCardDetailPage({
                   total={row.marksTotal}
                   pct={pct}
                   absent={row.isFullyAbsent}
-                  viewing={printingId === `view:${row.student._id}`}
-                  printing={printingId === `print:${row.student._id}`}
-                  onView={() => void openTestCard(row.student._id, "view")}
-                  onPrint={() => void openTestCard(row.student._id, "print")}
+                  downloading={printingId === `dl:${row.student._id}`}
+                  onDownload={() => void downloadTestCard(row.student._id, row.student.studentName || "student")}
                 />
               );
             })}
@@ -842,10 +889,8 @@ export default function ReportCardDetailPage({
                   total={total}
                   pct={pct}
                   absent={absent}
-                  viewing={printingId === `view:${r._id}`}
-                  printing={printingId === `print:${r._id}`}
-                  onView={() => void openExamCard(r, "view")}
-                  onPrint={() => void openExamCard(r, "print")}
+                  downloading={printingId === `dl:${r._id}`}
+                  onDownload={() => void downloadExamCard(r, r.academyStudent?.studentName || "student")}
                 />
               );
             })}
@@ -1008,10 +1053,8 @@ function PhoneStudentRow({
   total,
   pct,
   absent,
-  viewing,
-  printing,
-  onView,
-  onPrint,
+  downloading,
+  onDownload,
 }: {
   index: number;
   name: string;
@@ -1021,10 +1064,8 @@ function PhoneStudentRow({
   total: number;
   pct: number;
   absent: boolean;
-  viewing: boolean;
-  printing: boolean;
-  onView: () => void;
-  onPrint: () => void;
+  downloading: boolean;
+  onDownload: () => void;
 }) {
   const grade = absent ? "—" : letterGrade(pct);
   const remark = absent ? "Absent" : gradeRemarks(pct);
@@ -1051,26 +1092,15 @@ function PhoneStudentRow({
         </span>
         <span className={cn("mt-0.5 block text-[11.5px] font-semibold", low ? "text-[#B91C1C]" : "text-[#64748B]")}>{remark}</span>
       </span>
-      <span className="flex shrink-0 flex-col gap-1.5">
-        <button
-          type="button"
-          onClick={onView}
-          disabled={viewing || printing}
-          aria-label={`View ${name}'s report card`}
-          className="grid h-9 w-9 place-items-center rounded-xl bg-[#EFF6FF] text-[#0867cc] disabled:opacity-50"
-        >
-          {viewing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Eye className="h-4 w-4" />}
-        </button>
-        <button
-          type="button"
-          onClick={onPrint}
-          disabled={viewing || printing}
-          aria-label={`Print ${name}'s report card`}
-          className="grid h-9 w-9 place-items-center rounded-xl bg-[#0867cc] text-white disabled:opacity-50"
-        >
-          {printing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Printer className="h-4 w-4" />}
-        </button>
-      </span>
+      <button
+        type="button"
+        onClick={onDownload}
+        disabled={downloading}
+        aria-label={`Download ${name}'s report card`}
+        className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[#0867cc] text-white shadow-sm disabled:opacity-40"
+      >
+        {downloading ? <Loader2 className="h-[18px] w-[18px] animate-spin" /> : <Download className="h-[18px] w-[18px]" strokeWidth={2.25} />}
+      </button>
     </li>
   );
 }

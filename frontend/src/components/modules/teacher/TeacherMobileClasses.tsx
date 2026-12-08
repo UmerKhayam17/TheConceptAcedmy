@@ -2,7 +2,6 @@ import { useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
-  ArrowLeft,
   BookOpen,
   ChevronRight,
   GraduationCap,
@@ -195,7 +194,7 @@ function StudentSheet({ student, row, onClose }: { student: AcademyStudent | nul
   );
 }
 
-function ClassStudents({ row, index, onBack }: { row: MobileClassRow; index: number; onBack: () => void }) {
+function ClassStudents({ row, index }: { row: MobileClassRow; index: number }) {
   const theme = THEMES[index % THEMES.length];
   const studentsQ = useClassStudents(row);
   const [search, setSearch] = useState("");
@@ -219,14 +218,7 @@ function ClassStudents({ row, index, onBack }: { row: MobileClassRow; index: num
     <div className="space-y-4">
       <section className="relative overflow-hidden rounded-[24px] p-4 text-white shadow-[0_10px_24px_#123f8238]" style={{ background: theme.bg }}>
         <span className="pointer-events-none absolute -right-8 -top-10 h-32 w-32 rounded-full border-[14px] border-white/10" />
-        <button
-          type="button"
-          onClick={onBack}
-          className="relative inline-flex items-center gap-1.5 rounded-full bg-white/20 px-3 py-1.5 text-[13px] font-bold"
-        >
-          <ArrowLeft className="h-4 w-4" /> All classes
-        </button>
-        <h2 className="relative mt-3 text-[24px] font-extrabold leading-tight">{classTitle(row.className)}</h2>
+        <h2 className="relative text-[24px] font-extrabold leading-tight">{classTitle(row.className)}</h2>
         <p className="relative text-[14px] font-bold text-white/85">Section {row.sectionName || "—"}</p>
         <div className="relative mt-3 flex flex-wrap gap-1.5">
           {row.subjects.map((s) => (
@@ -321,13 +313,7 @@ export default function TeacherMobileClasses({ rows }: { rows: MobileClassRow[] 
     setParams(next);
     document.querySelector("main")?.scrollTo({ top: 0 });
   };
-  const back = () => {
-    const next = new URLSearchParams(params);
-    next.delete("class");
-    setParams(next);
-  };
-
-  if (open) return <ClassStudents row={open} index={index} onBack={back} />;
+  if (open) return <ClassStudents row={open} index={index} />;
 
   return (
     <div className="space-y-3.5">

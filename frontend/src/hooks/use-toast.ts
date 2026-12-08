@@ -4,7 +4,12 @@ import type { ToastActionElement, ToastProps } from "@/components/ui/toast";
 
 const TOAST_LIMIT = 1;
 /** How long toasts stay visible before auto-dismiss (app-wide). */
-const TOAST_DURATION = 2000;
+const TOAST_DURATION = 2500;
+/**
+ * Hard limit: every toast closes within this time, even when the toast library pauses its own
+ * timer (window not focused, pointer over the toast).
+ */
+const TOAST_MAX_VISIBLE_MS = 3000;
 /** Delay after dismiss before removing from DOM (exit animation). */
 const TOAST_REMOVE_DELAY = 400;
 
@@ -146,6 +151,10 @@ function toast({ duration = TOAST_DURATION, ...props }: Toast) {
       toast: { ...props, id },
     });
   const dismiss = () => dispatch({ type: "DISMISS_TOAST", toastId: id });
+
+  if (Number.isFinite(duration)) {
+    setTimeout(dismiss, Math.min(Number(duration), TOAST_MAX_VISIBLE_MS));
+  }
 
   dispatch({
     type: "ADD_TOAST",

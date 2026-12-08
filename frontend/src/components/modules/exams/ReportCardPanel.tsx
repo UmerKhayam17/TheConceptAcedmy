@@ -370,6 +370,7 @@ export default function ReportCardPanel({ caps: _caps }: { caps: ModuleActionCap
       <TeacherPhoneReportList
         batches={publishedTestBatches}
         exams={publishedExamsQ.data || []}
+        testRows={(publishedTestsQ.data || []) as PublishedTestRow[]}
         loading={listLoading}
         sessionId={effectiveSessionId}
         onOpen={(k, id) => navigate(k === "test" ? reportCardTestHref("teacher", id) : reportCardExamHref("teacher", id))}
@@ -760,15 +761,29 @@ export default function ReportCardPanel({ caps: _caps }: { caps: ModuleActionCap
 
 
 /** Teacher phone: published tests / exams as app-style cards → tap to open the students' report cards. */
+type ClassScore = { avg: number; passed: number; low: number; absent: number; count: number };
+
+/** Class performance from per-student percentages (pass = 40% or more). */
+function scoreOf(pcts: (number | null)[]): ClassScore {
+  const present = pcts.filter((v): v is number => v != null);
+  const absent = pcts.length - present.length;
+  // Same as the report card page: absent students count as 0% in the class average.
+  const avg = pcts.length ? Math.round((present.reduce((a, b) => a + b, 0) / pcts.length) * 10) / 10 : 0;
+  const passed = present.filter((v) => v >= 40).length;
+  return { avg, passed, low: present.length - passed, absent, count: pcts.length };
+}
+
 function TeacherPhoneReportList({
   batches,
   exams,
+  testRows,
   loading,
   sessionId,
   onOpen,
 }: {
   batches: PublishedTestBatch[];
-  exams: { exam: Exam; studentCount: number }[];
+  exams: { exam: Exam; studentCount: number; results?: { percentage?: number; subjectMarks?: { isAbsent?: boolean }[] }[] }[];
+  testRows: PublishedTestRow[];
   loading: boolean;
   sessionId: string;
   onOpen: (kind: "test" | "exam", id: string) => void;
@@ -804,7 +819,24 @@ function TeacherPhoneReportList({
     date: string;
     sortDate: number;
     students: number;
+    score: ClassScore | null;
   };
+  /** Per-student % for a class test (null = absent). */
+  const pctByTest = useMemo(() => {
+    const m = new Map<string, (number | null)[]>();
+    testRows.forEach((r) => {
+      const total = Number(r.test.totalMarks) || 0;
+      const list: (number | null)[] = [];
+      (r.entry?.students || []).forEach((row) => {
+        const a = row.assessment as { obtainedMarks?: number; isAbsent?: boolean; remarks?: string } | null;
+        if (!a) return;
+        if (a.isAbsent) list.push(null);
+        else list.push(total ? (Number(a.obtainedMarks) / total) * 100 : 0);
+      });
+      m.set(r.test._id, list);
+    });
+    return m;
+  }, [testRows]);
   const items = useMemo(() => {
     const out: Item[] = [];
     batches.forEach((b) => {
@@ -816,15 +848,19 @@ function TeacherPhoneReportList({
         key: `t-${b.key}`,
         kind: "test",
         id: t._id,
-        title: t.occurrenceIndex != null ? `Test ${t.occurrenceIndex}` : t.title,
-        sub: t.occurrenceIndex != null ? t.title : "",
+        title: cleanTitle(t.title, assessmentTypeLabel(t.assessmentType) || "Test"),
+        sub: t.occurrenceIndex != null ? `Test ${t.occurrenceIndex}` : "",
         typeLabel: assessmentTypeLabel(t.assessmentType) || "Test",
         classId,
-        classLine: [testClassName(t), testSectionName(t) && testSectionName(t) !== "—" ? `Section ${testSectionName(t)}` : "All sections"].join(" · "),
+        classLine: [testClassName(t), testSectionName(t) && testSectionName(t) !== "—" ? `Section ${testSectionName(t)}` : "All sections"].join(", "),
         subjects: b.subjectNames,
-        date: formatBatchDateRangeLabel(b.dateFrom, b.dateTo),
+        date: niceRange(b.dateFrom, b.dateTo),
         sortDate: new Date(b.dateFrom || 0).getTime(),
         students: b.studentCount,
+        score: (() => {
+          const all = b.tests.flatMap((x) => pctByTest.get(x._id) || []);
+          return all.length ? scoreOf(all) : null;
+        })(),
       });
     });
     exams.forEach(({ exam, studentCount }) => {
@@ -835,14 +871,21 @@ function TeacherPhoneReportList({
         kind: "exam",
         id: exam._id,
         title: exam.title,
-        sub: exam.sessionLabel || "",
+        sub: "",
         typeLabel: exam.type || "Exam",
         classId,
         classLine: classNameOfExam(exam),
         subjects: [],
-        date: exam.startDate ? formatDateSheetDate(exam.startDate) : "—",
+        date: niceRange(exam.startDate, exam.endDate),
         sortDate: new Date(exam.startDate || 0).getTime(),
         students: studentCount,
+        score: (() => {
+          const rs = (exams.find((e) => e.exam._id === exam._id)?.results || []) as { percentage?: number; subjectMarks?: { isAbsent?: boolean }[] }[];
+          const pcts = rs.map((r) =>
+            (r.subjectMarks || []).length && (r.subjectMarks || []).every((m) => m.isAbsent) ? null : Number(r.percentage) || 0,
+          );
+          return pcts.length ? scoreOf(pcts) : null;
+        })(),
       });
     });
     const q = search.trim().toLowerCase();
@@ -851,10 +894,46 @@ function TeacherPhoneReportList({
       .filter((i) => classKey === "all" || i.classId === classKey)
       .filter((i) => !q || `${i.title} ${i.sub} ${i.classLine} ${i.subjects.join(" ")} ${i.typeLabel}`.toLowerCase().includes(q))
       .sort((a, b) => b.sortDate - a.sortDate);
-  }, [batches, exams, mine, myClassIds, mySections, kind, classKey, search]);
+  }, [batches, exams, mine, myClassIds, mySections, kind, classKey, search, pctByTest]);
+
+  const allScores = items.map((i) => i.score).filter((x): x is ClassScore => Boolean(x));
+  const overallAvg = allScores.length ? Math.round((allScores.reduce((a, b) => a + b.avg, 0) / allScores.length) * 10) / 10 : null;
+  const testsCount = items.filter((i) => i.kind === "test").length;
+  const examsCount = items.filter((i) => i.kind === "exam").length;
+  const cardsCount = items.reduce((n, i) => n + i.students, 0);
 
   return (
     <div className="-mt-2 space-y-3.5">
+      <section className="relative overflow-hidden rounded-[24px] bg-[linear-gradient(135deg,#071958,#0739ac_62%,#0873ed)] p-4 text-white shadow-[0_10px_24px_#123f8238]">
+        <span className="pointer-events-none absolute -right-8 -top-10 h-32 w-32 rounded-full border-[14px] border-white/10" />
+        <div className="relative flex items-center gap-3">
+          <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-white/20">
+            <FileBadge className="h-6 w-6" />
+          </span>
+          <div className="min-w-0">
+            <p className="text-[12px] font-extrabold uppercase tracking-[0.1em] text-white/75">Results · your classes</p>
+            <p className="text-[18px] font-extrabold leading-tight">
+              {loading ? "Loading…" : items.length ? `${items.length} result${items.length === 1 ? "" : "s"} ready to print` : "No results yet"}
+            </p>
+          </div>
+        </div>
+        <div className="relative mt-3 grid grid-cols-4 gap-1.5 text-center">
+          {(
+            [
+              ["Tests", loading ? "…" : testsCount],
+              ["Exams", loading ? "…" : examsCount],
+              ["Cards", loading ? "…" : cardsCount],
+              ["Average", loading ? "…" : overallAvg != null ? `${overallAvg}%` : "—"],
+            ] as const
+          ).map(([k, v]) => (
+            <span key={k} className="rounded-xl bg-white/15 px-1 py-2">
+              <span className="block text-[17px] font-extrabold leading-none">{v}</span>
+              <span className="mt-1 block text-[10px] font-bold text-white/80">{k}</span>
+            </span>
+          ))}
+        </div>
+      </section>
+
       <div className="grid grid-cols-3 gap-1 rounded-2xl bg-[#EEF2F7] p-1" role="tablist" aria-label="Type">
         {(
           [
@@ -934,31 +1013,50 @@ function TeacherPhoneReportList({
                     {i.date}
                   </span>
                 </span>
-                <span className="mt-2 block text-[17px] font-extrabold leading-tight text-[#08215a]">{i.title}</span>
-                {i.sub ? <span className="block truncate text-[12.5px] font-semibold text-[#64748B]">{i.sub}</span> : null}
-                <span className="mt-0.5 block text-[13px] font-semibold text-[#0863c5]">{i.classLine}</span>
-                {i.subjects.length ? (
-                  <span className="mt-2 flex flex-wrap gap-1.5">
-                    {i.subjects.map((sname) => (
-                      <span key={sname} className="inline-flex items-center gap-1 rounded-full bg-[#F1F5F9] px-2.5 py-0.5 text-[12px] font-semibold text-[#334155]">
-                        <FileText className="h-3 w-3" />
-                        {sname}
+                <span className="mt-2.5 block text-[18px] font-extrabold leading-tight text-[#08215a]">{i.title}</span>
+                <span className="mt-1 block text-[13px] font-semibold text-[#475569]">
+                  {[i.sub, i.subjects.join(", "), i.classLine].filter(Boolean).join(" · ")}
+                </span>
+              </button>
+              {i.score ? (
+                <div className="mx-4 mb-3 rounded-2xl bg-[#F8FAFC] p-3">
+                  <div className="flex items-baseline justify-between">
+                    <span className="text-[12px] font-bold uppercase tracking-wide text-[#94A3B8]">Class average</span>
+                    <span className={cn("text-[20px] font-extrabold", i.score.avg >= 60 ? "text-[#15803D]" : i.score.avg >= 40 ? "text-[#B45309]" : "text-[#B91C1C]")}>
+                      {i.score.avg}%
+                    </span>
+                  </div>
+                  <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-[#E2E8F0]">
+                    <div
+                      className={cn("h-full rounded-full", i.score.avg >= 60 ? "bg-[#16A34A]" : i.score.avg >= 40 ? "bg-[#F59E0B]" : "bg-[#EF4444]")}
+                      style={{ width: `${Math.min(100, i.score.avg)}%` }}
+                    />
+                  </div>
+                  <div className="mt-2.5 grid grid-cols-3 gap-1.5 text-center">
+                    {(
+                      [
+                        ["Passed", i.score.passed, "bg-[#DCFCE7] text-[#15803D]"],
+                        ["Below 40%", i.score.low, "bg-[#FEE2E2] text-[#B91C1C]"],
+                        ["Absent", i.score.absent, "bg-[#F1F5F9] text-[#64748B]"],
+                      ] as const
+                    ).map(([k, v, cls]) => (
+                      <span key={k} className={cn("rounded-xl py-1.5", cls)}>
+                        <span className="block text-[16px] font-extrabold leading-none">{v}</span>
+                        <span className="mt-0.5 block text-[10.5px] font-bold">{k}</span>
                       </span>
                     ))}
-                  </span>
-                ) : null}
-              </button>
-              <div className="flex items-center gap-3 border-t border-[#EEF2F6] px-4 py-2.5">
-                <span className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-[#475569]">
-                  <Users className="h-4 w-4 text-[#94A3B8]" />
-                  {i.students} student{i.students === 1 ? "" : "s"}
-                </span>
+                  </div>
+                </div>
+              ) : null}
+              <div className="px-4 pb-4">
                 <button
                   type="button"
                   onClick={() => onOpen(i.kind, i.id)}
-                  className="ml-auto inline-flex h-10 items-center gap-1.5 rounded-xl bg-[#0867cc] px-4 text-[13.5px] font-bold text-white"
+                  className="flex h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-[#0867cc] text-[14px] font-bold text-white"
                 >
-                  View report cards <ChevronRight className="h-4 w-4" />
+                  <Users className="h-4 w-4" />
+                  View {i.students} report card{i.students === 1 ? "" : "s"}
+                  <ChevronRight className="h-4 w-4" />
                 </button>
               </div>
             </li>
@@ -967,4 +1065,31 @@ function TeacherPhoneReportList({
       )}
     </div>
   );
+}
+
+
+/** "Dummy Weekly Test — Weekly Test" → "Dummy Weekly Test" (the type is already on the badge). */
+function cleanTitle(title: string, typeLabel: string) {
+  const t = String(title || "").trim();
+  for (const sep of [" — ", " – ", " - "]) {
+    const i = t.lastIndexOf(sep);
+    if (i > 0 && t.slice(i + sep.length).trim().toLowerCase() === typeLabel.trim().toLowerCase()) {
+      return t.slice(0, i).trim();
+    }
+  }
+  return t || typeLabel;
+}
+
+/** "2 Dec 2026" or "1 – 4 Dec 2026". */
+function niceRange(from?: string, to?: string) {
+  const f = from ? new Date(from) : null;
+  if (!f || Number.isNaN(f.getTime())) return "";
+  const t = to ? new Date(to) : null;
+  const fmt = (d: Date, opts: Intl.DateTimeFormatOptions) => d.toLocaleDateString("en-GB", opts);
+  if (!t || Number.isNaN(t.getTime()) || t.toDateString() === f.toDateString()) {
+    return fmt(f, { day: "numeric", month: "short", year: "numeric" });
+  }
+  return f.getMonth() === t.getMonth() && f.getFullYear() === t.getFullYear()
+    ? `${f.getDate()} – ${fmt(t, { day: "numeric", month: "short", year: "numeric" })}`
+    : `${fmt(f, { day: "numeric", month: "short" })} – ${fmt(t, { day: "numeric", month: "short", year: "numeric" })}`;
 }

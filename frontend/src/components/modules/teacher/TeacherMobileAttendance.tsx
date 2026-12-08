@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, CalendarDays, CheckCheck, ChevronLeft, ChevronRight, GraduationCap, Hash, Search, UserRound } from "lucide-react";
+import { CalendarDays, CheckCheck, ChevronLeft, ChevronRight, GraduationCap, Hash, Search, UserRound } from "lucide-react";
 import { usePanelSession } from "@/components/panel-header/PanelSessionContext";
 import { useSessionScope } from "@/components/modules/timetable/SessionBar";
 import { useToast } from "@/hooks/use-toast";
@@ -211,14 +211,12 @@ function ClassAttendance({
   date,
   setDate,
   canMark,
-  onBack,
 }: {
   row: ClassRow;
   index: number;
   date: string;
   setDate: (d: string) => void;
   canMark: boolean;
-  onBack: () => void;
 }) {
   const qc = useQueryClient();
   const { toast } = useToast();
@@ -279,10 +277,7 @@ function ClassAttendance({
     <div className="space-y-3.5">
       <section className="relative overflow-hidden rounded-[24px] p-4 text-white shadow-[0_10px_24px_#123f8238]" style={{ background: THEMES[index % THEMES.length] }}>
         <span className="pointer-events-none absolute -right-8 -top-10 h-32 w-32 rounded-full border-[14px] border-white/10" />
-        <button type="button" onClick={onBack} className="relative inline-flex items-center gap-1.5 rounded-full bg-white/20 px-3 py-1.5 text-[13px] font-bold">
-          <ArrowLeft className="h-4 w-4" /> All classes
-        </button>
-        <h2 className="relative mt-3 text-[24px] font-extrabold leading-tight">{classTitle(row.className)}</h2>
+        <h2 className="relative text-[24px] font-extrabold leading-tight">{classTitle(row.className)}</h2>
         <p className="relative text-[14px] font-bold text-white/85">
           Section {row.sectionName || "—"} · {total} students
         </p>
@@ -435,7 +430,7 @@ export default function TeacherMobileAttendance({ caps }: { caps: ModuleActionCa
   return (
     <div className="px-4 py-4">
       {index >= 0 ? (
-        <ClassAttendance row={rows[index]} index={index} date={date} setDate={setDate} canMark={canMark} onBack={() => setClass(null)} />
+        <ClassAttendance row={rows[index]} index={index} date={date} setDate={setDate} canMark={canMark} />
       ) : (
         <div className="space-y-3.5">
           <DateBar date={date} onChange={setDate} />

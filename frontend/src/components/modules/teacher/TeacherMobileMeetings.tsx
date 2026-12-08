@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, CalendarCheck2, Check, Clock, MapPin, MessageSquareText, Phone, Settings2, Video, X } from "lucide-react";
+import { CalendarCheck2, Check, Clock, MapPin, MessageSquareText, Phone, Settings2, Video, X } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { localTodayYmd } from "@/lib/localDate";
 import {
@@ -180,7 +181,13 @@ export default function TeacherMobileMeetings() {
   useAppointmentLiveRefresh();
   const today = localTodayYmd();
   const [tab, setTab] = useState<Tab>("requests");
-  const [settings, setSettings] = useState(false);
+  const [params, setParams] = useSearchParams();
+  const settings = params.get("view") === "settings";
+  const openSettings = () => {
+    const next = new URLSearchParams(params);
+    next.set("view", "settings");
+    setParams(next);
+  };
   const [action, setAction] = useState<{ kind: Kind; appt: Appointment } | null>(null);
   const [moving, setMoving] = useState<Appointment | null>(null);
 
@@ -230,13 +237,6 @@ export default function TeacherMobileMeetings() {
   if (settings) {
     return (
       <div className="space-y-3 px-4 py-4">
-        <button
-          type="button"
-          onClick={() => setSettings(false)}
-          className="inline-flex items-center gap-1.5 rounded-full bg-[#DBEAFE] px-3.5 py-2 text-[13px] font-bold text-[#0867cc]"
-        >
-          <ArrowLeft className="h-4 w-4" /> Back to meetings
-        </button>
         <AvailabilityEditor />
       </div>
     );
@@ -303,7 +303,7 @@ export default function TeacherMobileMeetings() {
         </div>
         <button
           type="button"
-          onClick={() => setSettings(true)}
+          onClick={openSettings}
           aria-label="Meeting settings"
           className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl border border-[#E2E8F0] bg-white text-[#475569]"
         >
