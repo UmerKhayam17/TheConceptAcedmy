@@ -1,9 +1,9 @@
 {
-  "versionCode": 3646882,
-  "versionName": "2026.12.7",
+  "versionCode": 3648237,
+  "versionName": "2026.12.8",
   "apk": "/downloads/tca.apk",
-  "size": 13621793,
-  "sha256": "42fc2998a502673f102f93c854bf58df4f930e4c32f58676710b07e6ce5ebb41",
-  "notes": "",
+  "size": 13673007,
+  "sha256": "361fbe4453c25fd5de20fe5e8a65d301efd1e7028d5b5bb803958310d84aded0",
+  "notes": "New teacher app: Exam Marks, Results downloads, meeting settings and a new chat screen.",
   "force": false
 }
