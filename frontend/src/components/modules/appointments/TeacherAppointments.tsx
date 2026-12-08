@@ -458,7 +458,7 @@ const PLAN_STATUS: Record<PlanPeriodStatus, { label: string; cls: string }> = {
   class: { label: "Your class", cls: "bg-[#FEF3C7] text-[#92400E] ring-[#FDE68A]" },
 };
 
-function AvailabilityEditor() {
+export function AvailabilityEditor() {
   const qc = useQueryClient();
   const { toast } = useToast();
   const availQ = useQuery({ queryKey: ["appointments", "availability"], queryFn: fetchMyAvailability });

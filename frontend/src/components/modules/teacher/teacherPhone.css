@@ -5,7 +5,7 @@
   }
 
   /* Pop-up dialogs: full width, rounded, scroll inside. (Side menu sheet excluded.) */
-  body[data-teacher-phone] [role="dialog"]:not(.inset-y-0),
+  body[data-teacher-phone] [role="dialog"]:not(.inset-y-0):not([data-fullscreen]),
   body[data-teacher-phone] [role="alertdialog"] {
     width: calc(100vw - 24px) !important;
     max-width: calc(100vw - 24px) !important;

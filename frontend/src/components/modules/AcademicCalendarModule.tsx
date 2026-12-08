@@ -28,6 +28,8 @@ import AcademicCalendarPlannerDialog, {
 } from "@/components/modules/AcademicCalendarPlannerDialog";
 import { usePanelSession } from "@/components/panel-header/PanelSessionContext";
 import { useAuth } from "@/hooks/useAuth";
+import ParentMobileCalendar from "@/components/modules/parent/ParentMobileCalendar";
+import { usePhoneLayout } from "@/components/modules/teacher/usePhoneLayout";
 import { fetchTeacherAssignments } from "@/lib/timetableApi";
 import { useToast } from "@/hooks/use-toast";
 import {
@@ -201,7 +203,15 @@ function escapeHtml(s: string) {
 
 // ── Component ──────────────────────────────────────────────────────────────
 
+/** Teacher on a phone: app-style month calendar (same as the parent app); everyone else: full page. */
 export default function AcademicCalendarModule() {
+  const { user } = useAuth();
+  const phone = usePhoneLayout();
+  if (user?.role === "teacher" && phone) return <ParentMobileCalendar teacher />;
+  return <AcademicCalendarPage />;
+}
+
+function AcademicCalendarPage() {
   const today = localTodayYmd();
   const { toast } = useToast();
   const qc = useQueryClient();

@@ -18,6 +18,7 @@ import {
   type AnnouncementAudience,
 } from "@/lib/announcementApi";
 import ParentMobileNoticeBoard from "@/components/modules/parent/ParentMobileNoticeBoard";
+import TeacherMobileNoticeBoard from "@/components/modules/teacher/TeacherMobileNoticeBoard";
 import { cn } from "@/lib/utils";
 
 const AUDIENCE_LABELS: Record<AnnouncementAudience, string> = {
@@ -31,6 +32,7 @@ const AUDIENCE_LABELS: Record<AnnouncementAudience, string> = {
 const AnnouncementsModule = ({ perm: _perm, caps }: { perm: PermLevel; caps: ModuleActionCaps }) => {
   const { user } = useAuth();
   const isParent = user?.role === "parent";
+  const isTeacher = user?.role === "teacher";
   const qc = useQueryClient();
   const { toast } = useToast();
   const [title, setTitle] = useState("");
@@ -92,8 +94,13 @@ const AnnouncementsModule = ({ perm: _perm, caps }: { perm: PermLevel; caps: Mod
           <ParentMobileNoticeBoard />
         </div>
       ) : null}
+      {isTeacher ? (
+        <div className="min-h-full md:hidden">
+          <TeacherMobileNoticeBoard caps={caps} />
+        </div>
+      ) : null}
 
-      <div className={cn("px-4 sm:px-6 lg:px-8 py-6 space-y-4", isParent && "hidden md:block")}>
+      <div className={cn("px-4 sm:px-6 lg:px-8 py-6 space-y-4", (isParent || isTeacher) && "hidden md:block")}>
         {caps.canCreate && (
           <Card className="p-4 space-y-3">
             <div className="grid sm:grid-cols-3 gap-3">

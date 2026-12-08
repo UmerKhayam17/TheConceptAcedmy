@@ -34,7 +34,21 @@ function flattenNav(
  * Resolve portal header title / icon / breadcrumb / session visibility
  * from the active route and sidebar navigation.
  */
+/** Teacher app: one name per screen (same word on the button, the page header and the menu). */
+const TEACHER_TITLES: Record<string, string> = { Notifications: "Alerts" };
+
 export function resolvePanelPageMeta(
+  role: Role,
+  pathname: string,
+  params: { slug?: string; section?: string; action?: string },
+): PanelPageMeta {
+  const meta = resolvePanelPageMetaBase(role, pathname, params);
+  if (role !== "teacher") return meta;
+  const rename = (t: string) => TEACHER_TITLES[t] ?? t;
+  return { ...meta, title: rename(meta.title), breadcrumbCurrent: rename(meta.breadcrumbCurrent) };
+}
+
+function resolvePanelPageMetaBase(
   role: Role,
   pathname: string,
   params: { slug?: string; section?: string; action?: string },

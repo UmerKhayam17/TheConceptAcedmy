@@ -5,7 +5,9 @@ import type { LucideIcon } from "lucide-react";
 import {
   Bell,
   BookOpen,
+  CalendarClock,
   CalendarDays,
+  CheckCheck,
   ChevronRight,
   FileText,
   Megaphone,
@@ -23,14 +25,25 @@ import ParentEmptyMessage from "@/components/modules/parent/ParentEmptyMessage";
 import ParentMobilePageHeader from "@/components/modules/parent/ParentMobilePageHeader";
 import {
   fetchNotifications,
+  markAllNotificationsRead,
   markNotificationRead,
+  notificationHref,
   resolveParentNotificationHref,
   type AppNotification,
 } from "@/lib/notificationsApi";
 import { cn } from "@/lib/utils";
 
+type AlertRole = "parent" | "teacher";
+
+/** Where tapping an alert goes: parent app screens, or the teacher page the alert points at. */
+function hrefFor(n: AppNotification, role: AlertRole): string | null {
+  if (role === "teacher") return n.path ? notificationHref("teacher", n.path) : null;
+  return resolveParentNotificationHref(n);
+}
+
 function visualFor(n: AppNotification): { label: string; Icon: LucideIcon } {
   const blob = `${n.type} ${n.moduleKey} ${n.resource} ${n.path} ${n.title}`.toLowerCase();
+  if (/appointment|meeting/.test(blob)) return { label: "Meetings", Icon: CalendarClock };
   if (/chat|message/.test(blob)) return { label: "Chat", Icon: MessageSquare };
   if (/lesson/.test(blob)) return { label: "Lesson Plans", Icon: Monitor };
   if (/attendance|absent/.test(blob)) return { label: "Attendance", Icon: CalendarDays };
@@ -53,13 +66,15 @@ function timeLabel(iso: string) {
 
 function AlertCard({
   item,
+  role,
   onOpen,
 }: {
   item: AppNotification;
+  role: AlertRole;
   onOpen: (item: AppNotification) => void;
 }) {
   const { label, Icon } = visualFor(item);
-  const canOpen = Boolean(resolveParentNotificationHref(item));
+  const canOpen = Boolean(hrefFor(item, role));
   return (
     <button
       type="button"
@@ -100,10 +115,12 @@ function AlertCard({
 function Section({
   label,
   items,
+  role,
   onOpen,
 }: {
   label: string;
   items: AppNotification[];
+  role: AlertRole;
   onOpen: (item: AppNotification) => void;
 }) {
   if (!items.length) return null;
@@ -115,18 +132,20 @@ function Section({
       </h2>
       <div className="space-y-1.5">
         {items.map((item) => (
-          <AlertCard key={item._id} item={item} onOpen={onOpen} />
+          <AlertCard key={item._id} item={item} role={role} onOpen={onOpen} />
         ))}
       </div>
     </section>
   );
 }
 
-export default function ParentMobileAlerts() {
+/** Phone alerts list — parent app; teachers get the same screen without the child filter. */
+export default function ParentMobileAlerts({ role = "parent" }: { role?: AlertRole }) {
+  const isTeacher = role === "teacher";
   const { user } = useAuth();
   const navigate = useNavigate();
   const qc = useQueryClient();
-  const { selected, children, selectedStudentId } = useParentSelectedChild();
+  const { selected, children, selectedStudentId } = useParentSelectedChild({ enabled: !isTeacher });
 
   const { data, isLoading, isError } = useQuery({
     queryKey: ["notifications-inbox", false],
@@ -136,8 +155,9 @@ export default function ParentMobileAlerts() {
 
   const items = useMemo(() => {
     const all = data?.items ?? [];
+    if (isTeacher) return all;
     return all.filter((item) => notificationBelongsToChild(item, selected, children));
-  }, [data?.items, selected, children, selectedStudentId]);
+  }, [data?.items, selected, children, selectedStudentId, isTeacher]);
 
   const unseen = items.filter((item) => !item.read);
   const seen = items.filter((item) => item.read);
@@ -158,8 +178,21 @@ export default function ParentMobileAlerts() {
       qc.setQueryData(["notifications-inbox", false], markList);
       qc.setQueryData(["notifications"], markList);
       qc.invalidateQueries({ queryKey: ["parent-mobile-alert-count"] });
+      qc.invalidateQueries({ queryKey: ["teacher-mobile-alert-count"] });
       qc.invalidateQueries({ queryKey: ["parent-dashboard-notifications"] });
     },
+  });
+
+  const markAll = useMutation({
+    mutationFn: markAllNotificationsRead,
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["notifications-inbox"] });
+      qc.invalidateQueries({ queryKey: ["notifications"] });
+      qc.invalidateQueries({ queryKey: ["parent-mobile-alert-count"] });
+      qc.invalidateQueries({ queryKey: ["teacher-mobile-alert-count"] });
+      toast.success("All alerts marked as read");
+    },
+    onError: () => toast.error("Could not update alerts"),
   });
 
   const openNotification = async (item: AppNotification) => {
@@ -170,7 +203,7 @@ export default function ParentMobileAlerts() {
         /* still open */
       }
     }
-    const href = resolveParentNotificationHref(item);
+    const href = hrefFor(item, role);
     if (href) {
       navigate(href);
       return;
@@ -180,9 +213,26 @@ export default function ParentMobileAlerts() {
 
   return (
     <div className="flex min-h-full flex-col bg-white">
-      <ParentMobilePageHeader title="Notifications" />
+      {isTeacher ? <div className="h-3" /> : <ParentMobilePageHeader title="Notifications" />}
 
-      <ParentChildSelectBanner className="mb-3" />
+      {isTeacher ? null : <ParentChildSelectBanner className="mb-3" />}
+
+      {isTeacher && unseen.length > 0 ? (
+        <div className="mb-3 flex items-center justify-between px-4">
+          <span className="text-[13px] font-semibold text-[#64748B]">
+            {unseen.length} unread alert{unseen.length === 1 ? "" : "s"}
+          </span>
+          <button
+            type="button"
+            onClick={() => markAll.mutate()}
+            disabled={markAll.isPending}
+            className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[#DBEAFE] px-3.5 text-[13px] font-bold text-[#0867cc] disabled:opacity-60"
+          >
+            <CheckCheck className="h-4 w-4" />
+            Mark all as read
+          </button>
+        </div>
+      ) : null}
 
       <div
         className={cn(
@@ -201,11 +251,11 @@ export default function ParentMobileAlerts() {
         ) : null}
         {!isLoading && !isError && items.length === 0 ? (
           <ParentEmptyMessage>
-            No alerts for {selected?.studentName || "this student"} yet.
+            {isTeacher ? "No alerts yet." : `No alerts for ${selected?.studentName || "this student"} yet.`}
           </ParentEmptyMessage>
         ) : null}
-        <Section label="Unseen" items={unseen} onOpen={(item) => void openNotification(item)} />
-        <Section label="Seen" items={seen} onOpen={(item) => void openNotification(item)} />
+        <Section label="Unseen" items={unseen} role={role} onOpen={(item) => void openNotification(item)} />
+        <Section label="Seen" items={seen} role={role} onOpen={(item) => void openNotification(item)} />
       </div>
     </div>
   );

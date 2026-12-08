@@ -84,15 +84,16 @@ export default function NotificationsModule() {
   };
 
   const isParent = role === "parent";
+  const isTeacher = role === "teacher";
 
   return (
     <>
-    {isParent ? (
+    {isParent || isTeacher ? (
       <div className="min-h-full md:hidden">
-        <ParentMobileAlerts />
+        <ParentMobileAlerts role={isTeacher ? "teacher" : "parent"} />
       </div>
     ) : null}
-    <div className={cn("px-4 sm:px-6 lg:px-8 py-6 space-y-6", isParent && "hidden md:block")}>
+    <div className={cn("px-4 sm:px-6 lg:px-8 py-6 space-y-6", (isParent || isTeacher) && "hidden md:block")}>
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div data-phone-hide className="flex items-start gap-3">
           <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary/10 text-primary">

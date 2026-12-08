@@ -636,7 +636,7 @@ export const TEACHER_SIDEBAR_NAV: SidebarNavGroup[] = [
       // },
       {
         id: "attendance",
-        label: "Student Attendance",
+        label: "Attendance",
         icon: ClipboardList,
         moduleKey: "attendance",
         href: (role) => moduleHref(role, "attendance"),
@@ -651,7 +651,7 @@ export const TEACHER_SIDEBAR_NAV: SidebarNavGroup[] = [
     items: [
       {
         id: "class-tests",
-        label: "Test Scheduling",
+        label: "Tests & Marks",
         icon: ClipboardList,
         moduleKey: "exam-tests",
         href: (role) => testExamsHref(role, "enter-tests"),
@@ -702,7 +702,7 @@ export const TEACHER_SIDEBAR_NAV: SidebarNavGroup[] = [
       },
       {
         id: "announcements",
-        label: "Class Announcements",
+        label: "Notice Board",
         icon: Bell,
         moduleKey: "announcements",
         href: (role) => moduleHref(role, "announcements"),

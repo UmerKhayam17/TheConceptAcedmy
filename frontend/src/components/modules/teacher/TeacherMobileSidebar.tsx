@@ -1,4 +1,4 @@
-import { Facebook, GraduationCap, LogOut, Moon, Share2, ShieldCheck, User, UserRound, X } from "lucide-react";
+import { Facebook, LogOut, Moon, Share2, ShieldCheck, User, UserRound, X } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 import { SheetClose } from "@/components/ui/sheet";
@@ -66,7 +66,6 @@ export default function TeacherMobileSidebar({ user, onClose }: { user: SessionU
           <MenuCard>
             {[
               { id: "profile", label: "My Profile", icon: <User className="h-[18px] w-[18px]" strokeWidth={2} /> },
-              { id: "my-subjects", label: "My Subjects", icon: <GraduationCap className="h-[18px] w-[18px]" strokeWidth={2} /> },
             ]
               .filter((row) => nav.has(row.id))
               .map((row, i) => (

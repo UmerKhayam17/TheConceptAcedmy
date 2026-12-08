@@ -14,6 +14,7 @@
  */
 import React, { useState, useRef, useCallback, useEffect } from "react";
 import { Paperclip, Smile, Send, X, AtSign, Users, Camera } from "lucide-react";
+import CameraCapture from "./CameraCapture";
 import { useChatUi, useTyping, userIdStr } from "@/services/socket/chat.api";
 import socketService from "@/services/socket/socket.service";
 import api from "@/services/socket/chat.api";
@@ -270,10 +271,13 @@ export default function MessageInput({
   const inputRef = useRef(null);
   const fileRef  = useRef(null);
   const cameraRef = useRef(null);
-  // Phones and tablets get a Camera button that opens the camera directly.
-  const [touchDevice] = useState(
-    () => typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches,
-  );
+  // In-app camera (live preview → shutter → Retake / Send). The capture input below is only
+  // the fallback when the camera can't be opened in the page.
+  const [cameraOpen, setCameraOpen] = useState(false);
+  const cameraUnavailable = useCallback(() => {
+    setCameraOpen(false);
+    cameraRef.current?.click();
+  }, []);
   const { onInput, stop } = useTyping(conversationId);
 
   const isGroup      = conversation?.type === "group";
@@ -571,10 +575,10 @@ export default function MessageInput({
             style={{ maxHeight: 120, fontFamily: "inherit" }}
           />
 
-          {canDocumentSend && touchDevice && (
+          {canDocumentSend && (
             <button
               type="button"
-              onClick={() => cameraRef.current?.click()}
+              onClick={() => setCameraOpen(true)}
               disabled={uploading}
               className="flex items-center justify-center w-11 h-11 text-[#8696a0] hover:text-[#3b4a54] transition-colors flex-shrink-0 disabled:opacity-40"
               title="Camera"
@@ -592,6 +596,12 @@ export default function MessageInput({
             onChange={handleCameraChange}
             aria-hidden
             tabIndex={-1}
+          />
+          <CameraCapture
+            open={cameraOpen}
+            onClose={() => setCameraOpen(false)}
+            onCapture={(file) => void uploadAndSend(file)}
+            onUnavailable={cameraUnavailable}
           />
           {canDocumentSend && (
             <button

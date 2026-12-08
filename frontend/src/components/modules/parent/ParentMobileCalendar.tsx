@@ -19,6 +19,7 @@ import ParentChildSelectBanner, {
 import ParentEmptyMessage from "@/components/modules/parent/ParentEmptyMessage";
 import ParentMobilePageHeader from "@/components/modules/parent/ParentMobilePageHeader";
 import { fetchAcademicCalendar, type CalendarEvent } from "@/lib/academicCalendarApi";
+import { fetchTeacherAssignments } from "@/lib/timetableApi";
 import {
   getAcademyStudentRecord,
   type AcademyStudent,
@@ -168,18 +169,44 @@ function overlaps(item: { startDate: string; endDate: string }, from: string, to
   return item.startDate <= to && (item.endDate || item.startDate) >= from;
 }
 
+/**
+ * Phone academic calendar. Parent app: the selected child's class. Teacher app (`teacher`):
+ * school-wide items plus tests/exams of the teacher's own classes, with class chips.
+ */
 export default function ParentMobileCalendar({
   onBack,
   student: studentProp,
   loading: loadingProp,
+  teacher = false,
 }: {
-  onBack: () => void;
+  onBack?: () => void;
   student?: AcademyStudent;
   loading?: boolean;
+  teacher?: boolean;
 }) {
   const { user } = useAuth();
   const panelSession = usePanelSessionOptional();
-  const { selected, selectedStudentId, childrenLoading } = useParentSelectedChild();
+  const parentChild = useParentSelectedChild({ enabled: !teacher });
+  const selected = teacher ? null : parentChild.selected;
+  const selectedStudentId = teacher ? "" : parentChild.selectedStudentId;
+  const childrenLoading = teacher ? false : parentChild.childrenLoading;
+  const [classChip, setClassChip] = useState("all");
+  const { data: myAssignments = [] } = useQuery({
+    queryKey: ["my-teacher-assignments", panelSession?.apiSessionId],
+    queryFn: () => fetchTeacherAssignments({ sessionId: panelSession!.apiSessionId! }),
+    enabled: teacher && Boolean(panelSession?.apiSessionId),
+    staleTime: 60_000,
+  });
+  const myClasses = useMemo(() => {
+    const m = new Map<string, { classId: string; sectionId: string; label: string }>();
+    for (const a of myAssignments) {
+      const classId = idOf(a.class);
+      const sectionId = idOf(a.section);
+      const name = (r: unknown) => (r && typeof r === "object" ? String((r as { name?: string }).name || "") : "");
+      m.set(`${classId}:${sectionId}`, { classId, sectionId, label: [name(a.class), name(a.section)].filter(Boolean).join(" ") });
+    }
+    return [...m.entries()].sort((x, y) => x[1].label.localeCompare(y[1].label));
+  }, [myAssignments]);
   const now = new Date();
   const [cursor, setCursor] = useState({ year: now.getFullYear(), month: now.getMonth() });
   const [selectedDay, setSelectedDay] = useState<string | null>(null);
@@ -206,7 +233,19 @@ export default function ParentMobileCalendar({
     enabled: Boolean(user && (classId || !selectedStudentId)),
   });
 
-  const events = useMemo(() => calendar?.events || [], [calendar?.events]);
+  const events = useMemo(() => {
+    const all = calendar?.events || [];
+    if (!teacher) return all;
+    // School-wide items stay; class items only for the teacher's own classes (or the chosen chip).
+    const keys = classChip === "all" ? myClasses.map(([k]) => k) : [classChip];
+    const classIds = new Set(keys.map((k) => k.split(":")[0]));
+    return all.filter((e) => {
+      if (!e.classId) return true;
+      if (!classIds.has(String(e.classId))) return false;
+      if (!e.sectionId) return true;
+      return keys.includes(`${e.classId}:${e.sectionId}`);
+    });
+  }, [calendar?.events, teacher, classChip, myClasses]);
   const workingDays = useMemo(
     () => new Set((calendar?.session?.workingDays || []).map((d) => d.slice(0, 3).toLowerCase())),
     [calendar?.session?.workingDays],
@@ -261,10 +300,31 @@ export default function ParentMobileCalendar({
 
   return (
     <div className="min-h-full bg-white pb-10">
-      <ParentMobilePageHeader title="Academic Calendar" onBack={onBack} />
+      {teacher ? null : <ParentMobilePageHeader title="Academic Calendar" onBack={onBack} />}
 
-      <ParentChildSelectBanner className="mt-1" />
-      {loading && !student ? (
+      {teacher ? (
+        myClasses.length > 1 ? (
+          <div className="flex gap-2 overflow-x-auto px-4 pt-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" aria-label="Class">
+            {[["all", "All my classes"] as [string, string], ...myClasses.map(([k, v]) => [k, v.label] as [string, string])].map(([k, label]) => (
+              <button
+                key={k}
+                type="button"
+                aria-pressed={classChip === k}
+                onClick={() => setClassChip(k)}
+                className={cn(
+                  "h-9 shrink-0 rounded-full px-4 text-[13px] font-semibold",
+                  classChip === k ? "bg-[#0867cc] text-white" : "border border-[#E2E8F0] bg-white text-[#64748B]",
+                )}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        ) : null
+      ) : (
+        <ParentChildSelectBanner className="mt-1" />
+      )}
+      {!teacher && loading && !student ? (
         <p className="mx-4 mt-2 text-center text-[13px] font-medium text-[#64748B]">Loading child…</p>
       ) : null}
 

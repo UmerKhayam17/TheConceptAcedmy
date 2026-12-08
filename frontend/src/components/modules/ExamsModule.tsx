@@ -18,6 +18,7 @@ import ClassTestsPanel from "./exams/ClassTestsPanel";
 import TermExamsPanel from "./exams/TermExamsPanel";
 import ExamMarksPage from "./exams/ExamMarksPage";
 import DateSheetPanel from "./exams/DateSheetPanel";
+import TeacherMobileDateSheet from "./teacher/TeacherMobileDateSheet";
 import DateSheetDetailPage from "./exams/DateSheetDetailPage";
 import ReportCardPanel from "./exams/ReportCardPanel";
 import ReportCardDetailPage from "./exams/ReportCardDetailPage";
@@ -146,7 +147,7 @@ const ExamsModule = ({
     <div className="px-4 sm:px-6 lg:px-8 py-6">
       {section === "enter-tests" && <ClassTestsPanel caps={caps} />}
       {section === "term-exams" && <TermExamsPanel caps={caps} />}
-      {section === "date-sheet" && <DateSheetPanel />}
+      {section === "date-sheet" && (role === "teacher" && phone ? <TeacherMobileDateSheet /> : <DateSheetPanel />)}
       {section === "report-card" && <ReportCardPanel caps={caps} />}
     </div>
   );

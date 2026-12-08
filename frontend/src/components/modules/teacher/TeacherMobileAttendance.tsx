@@ -1,7 +1,7 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, CalendarDays, CheckCheck, ChevronRight, GraduationCap, Hash, Search, UserRound } from "lucide-react";
+import { ArrowLeft, CalendarDays, CheckCheck, ChevronLeft, ChevronRight, GraduationCap, Hash, Search, UserRound } from "lucide-react";
 import { usePanelSession } from "@/components/panel-header/PanelSessionContext";
 import { useSessionScope } from "@/components/modules/timetable/SessionBar";
 import { useToast } from "@/hooks/use-toast";
@@ -72,24 +72,71 @@ function useDay(row: ClassRow | null, date: string) {
   });
 }
 
+function shiftYmd(ymd: string, days: number) {
+  const [y, m, d] = ymd.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d + days));
+  return dt.toISOString().slice(0, 10);
+}
+
+/** Date bar: tap opens the system calendar; arrows step a day (never past today). */
 function DateBar({ date, onChange }: { date: string; onChange: (d: string) => void }) {
   const today = localTodayYmd();
+  const inputRef = useRef<HTMLInputElement>(null);
+  const openPicker = () => {
+    const el = inputRef.current;
+    if (!el) return;
+    try {
+      el.showPicker();
+    } catch {
+      el.focus();
+      el.click();
+    }
+  };
+  const isToday = date >= today;
   return (
-    <label className="flex h-12 items-center gap-2.5 rounded-2xl border border-[#d7e6f5] bg-white px-4 shadow-[0_5px_12px_#194a8112]">
-      <CalendarDays className="h-5 w-5 text-[#0867cc]" />
-      <span className="min-w-0 flex-1">
-        <span className="block text-[11px] font-bold uppercase tracking-wide text-[#94A3B8]">{date === today ? "Today" : "Date"}</span>
-        <span className="block truncate text-[14.5px] font-extrabold text-[#08215a]">{prettyDate(date)}</span>
-      </span>
-      <input
-        type="date"
-        value={date}
-        max={today}
-        onChange={(e) => e.target.value && onChange(e.target.value)}
-        aria-label="Attendance date"
-        className="w-[42px] cursor-pointer bg-transparent text-transparent [color-scheme:light]"
-      />
-    </label>
+    <div className="flex h-14 items-center gap-1.5 rounded-2xl border border-[#d7e6f5] bg-white px-1.5 shadow-[0_5px_12px_#194a8112]">
+      <button
+        type="button"
+        onClick={() => onChange(shiftYmd(date, -1))}
+        aria-label="Previous day"
+        className="grid h-10 w-10 shrink-0 place-items-center rounded-xl text-[#0867cc] active:bg-[#EFF6FF]"
+      >
+        <ChevronLeft className="h-5 w-5" />
+      </button>
+      <button
+        type="button"
+        onClick={openPicker}
+        aria-label="Choose attendance date"
+        className="relative flex h-11 min-w-0 flex-1 items-center gap-2.5 rounded-xl px-2 text-left active:bg-[#F8FAFC]"
+      >
+        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[#EFF6FF] text-[#0867cc]">
+          <CalendarDays className="h-[18px] w-[18px]" />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-[11px] font-bold uppercase tracking-wide text-[#94A3B8]">{isToday ? "Today" : "Date"}</span>
+          <span className="block truncate text-[14.5px] font-extrabold text-[#08215a]">{prettyDate(date)}</span>
+        </span>
+        <input
+          ref={inputRef}
+          type="date"
+          value={date}
+          max={today}
+          onChange={(e) => e.target.value && onChange(e.target.value > today ? today : e.target.value)}
+          tabIndex={-1}
+          aria-hidden
+          className="pointer-events-none absolute bottom-0 left-1/2 h-px w-px opacity-0"
+        />
+      </button>
+      <button
+        type="button"
+        onClick={() => onChange(shiftYmd(date, 1))}
+        disabled={isToday}
+        aria-label="Next day"
+        className="grid h-10 w-10 shrink-0 place-items-center rounded-xl text-[#0867cc] active:bg-[#EFF6FF] disabled:text-[#CBD5E1]"
+      >
+        <ChevronRight className="h-5 w-5" />
+      </button>
+    </div>
   );
 }
 

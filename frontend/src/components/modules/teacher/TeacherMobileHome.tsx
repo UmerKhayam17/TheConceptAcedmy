@@ -17,7 +17,6 @@ import {
   Menu,
   NotebookPen,
   UserRound,
-  UsersRound,
 } from "lucide-react";
 import { useSidebar } from "@/components/ui/sidebar";
 import { usePanelSession } from "@/components/panel-header/PanelSessionContext";
@@ -73,15 +72,14 @@ const TILES: Tile[] = [
   { id: "class-tests", label: "Tests & Marks", Icon: NotebookPen, color: "#c7e1f7", ink: "#125bc7" },
   { id: "timetable-mine", label: "Timetable", Icon: CalendarClock, color: "#e9c1f4", ink: "#5b20c5" },
   { id: "announcements", label: "Notice Board", Icon: Megaphone, color: "#f8c8d6", ink: "#d9165b" },
-  { id: "parent-meetings", label: "Meetings", Icon: CalendarDays, color: "#d6f0bb", ink: "#087645" },
+  { id: "report-card", label: "Report Card", Icon: FileText, color: "#d6f0bb", ink: "#087645" },
 ];
 
 type Row = { id: string; label: string; hint: string; Icon: LucideIcon; wrap: string; icon: string };
 const ROWS: Row[] = [
+  { id: "parent-meetings", label: "Parent Meetings", hint: "Parents' meeting requests & your meetings", Icon: CalendarDays, wrap: "bg-[#DCFCE7]", icon: "text-[#087645]" },
   { id: "term-results", label: "Exams", hint: "Mid-term & final exam marks", Icon: GraduationCap, wrap: "bg-[#DBEAFE]", icon: "text-[#0867cc]" },
-  { id: "date-sheet", label: "Date Sheet", hint: "Upcoming test & exam dates", Icon: FileText, wrap: "bg-[#E0E7FF]", icon: "text-[#4338CA]" },
-  { id: "report-card", label: "Report Card", hint: "Students' result cards", Icon: FileText, wrap: "bg-[#D1FAE5]", icon: "text-[#047857]" },
-  { id: "my-students", label: "My Students", hint: "Students in your classes", Icon: UsersRound, wrap: "bg-[#FCE7F3]", icon: "text-[#BE185D]" },
+  { id: "date-sheet", label: "Date Sheet", hint: "Upcoming test & exam dates", Icon: CalendarRange, wrap: "bg-[#E0E7FF]", icon: "text-[#4338CA]" },
   { id: "academic-calendar", label: "Academic Calendar", hint: "Holidays, events & important dates", Icon: CalendarRange, wrap: "bg-[#FEF3C7]", icon: "text-[#B45309]" },
   { id: "staff-attendance", label: "My Attendance", hint: "Your check-in & check-out record", Icon: Clock, wrap: "bg-[#BBF7D0]", icon: "text-[#16A34A]" },
 ];
@@ -308,6 +306,14 @@ export default function TeacherMobileHome({ name, avatarUrl }: { name: string; a
                   <span className="block text-[16px] font-extrabold leading-tight text-[#08215a]">{row.label}</span>
                   <span className="mt-0.5 block truncate text-[13px] font-medium leading-tight text-[#64748B]">{row.hint}</span>
                 </span>
+                {row.id === "parent-meetings" && pendingMeetings > 0 ? (
+                  <span
+                    className="grid h-[22px] min-w-[22px] shrink-0 place-items-center rounded-full bg-[#F04444] px-1.5 text-[11.5px] font-bold text-white"
+                    aria-label={`${pendingMeetings} waiting`}
+                  >
+                    {pendingMeetings > 99 ? "99+" : pendingMeetings}
+                  </span>
+                ) : null}
                 <ChevronRight className="h-5 w-5 shrink-0 text-[#94A3B8]" />
               </Link>
             ))}
