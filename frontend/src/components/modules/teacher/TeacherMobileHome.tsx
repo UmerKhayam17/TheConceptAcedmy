@@ -69,7 +69,7 @@ type Tile = { id: string; label: string; Icon: LucideIcon; color: string; ink: s
 const TILES: Tile[] = [
   { id: "my-classes", label: "My Classes", Icon: BookOpen, color: "#c9f2d5", ink: "#005a4e" },
   { id: "attendance", label: "Attendance", Icon: ClipboardCheck, color: "#ffe1a3", ink: "#eb5300" },
-  { id: "class-tests", label: "Exam Marks", Icon: NotebookPen, color: "#c7e1f7", ink: "#125bc7" },
+  { id: "class-tests", label: "Mark Exams", Icon: NotebookPen, color: "#c7e1f7", ink: "#125bc7" },
   { id: "timetable-mine", label: "Timetable", Icon: CalendarClock, color: "#e9c1f4", ink: "#5b20c5" },
   { id: "announcements", label: "Notice Board", Icon: Megaphone, color: "#f8c8d6", ink: "#d9165b" },
   { id: "report-card", label: "Results", Icon: FileText, color: "#d6f0bb", ink: "#087645" },

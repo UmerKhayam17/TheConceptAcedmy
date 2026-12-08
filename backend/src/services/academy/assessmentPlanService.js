@@ -501,6 +501,7 @@ async function createClassTestFromPaper(doc, paper, userId) {
     })) || userId;
 
   return AcademyClassTest.create({
+    resultsPublished: false,
     classId: doc.classId,
     sectionId: doc.sectionId || undefined,
     disciplineId: doc.disciplineId || undefined,
@@ -681,21 +682,8 @@ async function publishAssignment(sessionId, assignmentId, userId, actor) {
   }
 
   if (isTeacherRole(actor)) {
-    if (doc.category !== 'test') {
-      throw new ApiError(403, 'Teachers cannot publish exam assignments');
-    }
-    const combos = await assertTeacherCanAccessAssignment(actor._id, doc, sessionId);
-    const allowedSubjects = subjectIdsForClassSection(combos, doc.classId, doc.sectionId);
-    const ready = doc.papers.filter(paperReady);
-    const outside = ready.filter((p) => !allowedSubjects.has(idStr(p.subjectId)));
-    if (outside.length) {
-      throw new ApiError(
-        403,
-        'This assignment includes subjects outside your teaching scope. Ask an admin to publish, or remove those subjects.'
-      );
-    }
+    throw new ApiError(403, 'Only an admin can publish tests and exams');
   }
-
   const readyPapers = doc.papers.filter(paperReady);
   let testsCreated = 0;
   let examsCreated = 0;

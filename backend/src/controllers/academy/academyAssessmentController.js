@@ -9,7 +9,7 @@ const {
   assertTeacherOwnsCombo,
   assertTeacherHasClassSection,
 } = require('../../services/academy/teacherTestScope');
-const { assertParentOwnsStudent, assertNotParent } = require('../../utils/parentScope');
+const { assertParentOwnsStudent, assertNotParent, isParentRole } = require('../../utils/parentScope');
 
 async function assertTeacherOwnsStudent(req, studentId) {
   if (!isTeacherRole(req)) return;
@@ -32,7 +32,9 @@ async function assertTeacherOwnsAssessment(req, assessmentId) {
 const list = catchAsync(async (req, res) => {
   await assertParentOwnsStudent(req, req.params.studentId);
   await assertTeacherOwnsStudent(req, req.params.studentId);
-  const data = await assessmentService.listByStudent(req.params.studentId);
+  const rows = await assessmentService.listByStudent(req.params.studentId);
+  // Parents only see test marks the admin has published.
+  const data = isParentRole(req) ? assessmentService.onlyPublishedTestMarks(rows) : rows;
   res.json({ success: true, data });
 });
 

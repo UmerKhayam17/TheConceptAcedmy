@@ -1,6 +1,6 @@
 import { useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Camera, CheckCircle2, Eye, ImagePlus, Loader2, RefreshCw, Save, Search, Trash2, X } from "lucide-react";
+import { Camera, CheckCircle2, Download, Eye, ImagePlus, Loader2, RefreshCw, Save, Search, Trash2, X } from "lucide-react";
 import CameraCapture, { warmUpCamera } from "@/pages/chats/Message/CameraCapture";
 import { resolveUploadUrl } from "@/lib/api";
 import { cn } from "@/lib/utils";
@@ -45,6 +45,9 @@ export default function PhoneMarksEntry({
   onPickPaper,
   onClearPaper,
   onSave,
+  published,
+  onDownloadReport,
+  downloadingReport = false,
 }: {
   typeLabel: string;
   subject: string;
@@ -61,6 +64,11 @@ export default function PhoneMarksEntry({
   onPickPaper: (id: string, file: File) => void;
   onClearPaper: (id: string) => void;
   onSave: () => void;
+  /** Test results: true = parents can see them, false = waiting for admin to publish. */
+  published?: boolean;
+  /** Download the whole class's marks report for this test (PDF). */
+  onDownloadReport?: () => void;
+  downloadingReport?: boolean;
 }) {
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
@@ -91,7 +99,14 @@ export default function PhoneMarksEntry({
       {tabs}
       <section className="relative overflow-hidden rounded-[24px] bg-[linear-gradient(135deg,#071958,#0739ac_62%,#0873ed)] p-4 text-white shadow-[0_10px_24px_#123f8238]">
         <span className="pointer-events-none absolute -right-8 -top-10 h-32 w-32 rounded-full border-[14px] border-white/10" />
-        <span className="relative inline-flex rounded-full bg-white/20 px-2.5 py-0.5 text-[11px] font-extrabold uppercase tracking-wide">{typeLabel}</span>
+        <span className="relative flex flex-wrap items-center gap-1.5">
+          <span className="inline-flex rounded-full bg-white/20 px-2.5 py-0.5 text-[11px] font-extrabold uppercase tracking-wide">{typeLabel}</span>
+          {published === false ? (
+            <span className="inline-flex rounded-full bg-[#FEF3C7] px-2.5 py-0.5 text-[11px] font-extrabold text-[#92400E]">Waiting for admin to publish</span>
+          ) : published === true ? (
+            <span className="inline-flex rounded-full bg-[#DCFCE7] px-2.5 py-0.5 text-[11px] font-extrabold text-[#166534]">Published to parents</span>
+          ) : null}
+        </span>
         <h2 className="relative mt-2 text-[22px] font-extrabold leading-tight">{subject}</h2>
         {line1 ? <p className="relative mt-0.5 text-[13px] font-semibold text-white/85">{line1}</p> : null}
         <p className="relative mt-0.5 text-[12.5px] font-semibold text-white/70">{[line2, `Out of ${total} marks`].filter(Boolean).join(" · ")}</p>
@@ -106,6 +121,17 @@ export default function PhoneMarksEntry({
             <div className="h-full rounded-full bg-white transition-all" style={{ width: `${pct}%` }} />
           </div>
         </div>
+        {onDownloadReport ? (
+          <button
+            type="button"
+            onClick={onDownloadReport}
+            disabled={downloadingReport}
+            className="relative mt-3 flex h-11 w-full items-center justify-center gap-2 rounded-2xl bg-white text-[14px] font-bold text-[#0739ac] shadow-sm disabled:opacity-60"
+          >
+            <Download className="h-4 w-4" />
+            {downloadingReport ? "Downloading…" : "Download Full Test Report PDF"}
+          </button>
+        ) : null}
       </section>
 
       {!canEnter ? (

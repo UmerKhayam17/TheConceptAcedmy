@@ -37,6 +37,8 @@ import { formatDate } from "@/components/modules/student-management/studentDispl
 import {
   ASSESSMENT_TYPE_LABELS,
   fetchClassTestEntry,
+  fetchClassTestMarksReportPdf,
+  publishClassTestResults,
   saveClassTestMarks,
   uploadClassTestPaper,
   type AcademyClassTest,
@@ -53,6 +55,7 @@ import {
   validateObtainedVsTotal,
 } from "@/lib/marksValidation";
 import { cn, formatWallClock } from "@/lib/utils";
+import { downloadBlobFile } from "@/lib/downloadFile";
 import { usePhoneLayout } from "@/components/modules/teacher/usePhoneLayout";
 import PhoneMarksEntry from "@/components/modules/exams/PhoneMarksEntry";
 import MarksAbsentToggle, {
@@ -359,6 +362,35 @@ export default function ClassTestMarksPage({
       toast({ title: "Save failed", description: e.message, variant: "destructive" }),
   });
 
+  // Admin publishes the test's results: until then parents can't see these marks.
+  const publishMut = useMutation({
+    mutationFn: () => publishClassTestResults(testId),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["class-test-entry", testId] });
+      qc.invalidateQueries({ queryKey: ["class-tests"] });
+      toast({ title: "Results published", description: "Parents can now see these marks and have been notified." });
+    },
+    onError: (e: Error) => toast({ title: "Could not publish", description: e.message, variant: "destructive" }),
+  });
+
+  // Whole-class marks report for this test (PDF download).
+  const [downloadingReport, setDownloadingReport] = useState(false);
+  const downloadReport = async () => {
+    if (!test) return;
+    setDownloadingReport(true);
+    try {
+      const blob = await fetchClassTestMarksReportPdf(testId, { view: "test" });
+      const cls = [classNameOf(test), sectionLabel ? `Section ${sectionLabel}` : ""].filter(Boolean).join(" ");
+      const name = `Test report - ${test.seriesLabel || test.title} - ${subjectNameOf(test)} - ${cls}.pdf`.replace(/[/:*?"<>|\\]+/g, " ");
+      await downloadBlobFile(blob, name);
+      toast({ title: "Downloaded", description: name });
+    } catch (e) {
+      toast({ title: "Download failed", description: e instanceof Error ? e.message : "Try again.", variant: "destructive" });
+    } finally {
+      setDownloadingReport(false);
+    }
+  };
+
   const handleSave = () => {
     if (!test) return;
     for (const row of rows) {
@@ -494,6 +526,9 @@ export default function ClassTestMarksPage({
         onPickPaper={(id, file) => void handleTestPaperUpload(id, file)}
         onClearPaper={(id) => setCell(id, { testPaperImage: undefined })}
         onSave={handleSave}
+        published={test.resultsPublished !== false}
+        onDownloadReport={() => void downloadReport()}
+        downloadingReport={downloadingReport}
       />
     );
   }
@@ -528,7 +563,31 @@ export default function ClassTestMarksPage({
               </p>
             </div>
           </div>
-          <div className="shrink-0 rounded-lg bg-primary/10 px-3 py-2 max-w-[15rem]">
+          <div className="flex shrink-0 flex-col items-stretch gap-2 sm:items-end">
+            {test.resultsPublished === false ? (
+              <span className="inline-flex items-center justify-center rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-800">
+                Results not published — parents can't see these marks yet
+              </span>
+            ) : (
+              <span className="inline-flex items-center justify-center rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-800">
+                Results published to parents
+              </span>
+            )}
+            <div className="flex flex-wrap gap-2 sm:justify-end">
+              {role !== "teacher" && test.resultsPublished === false ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => publishMut.mutate()}
+                  disabled={publishMut.isPending || marksEnteredCount === 0}
+                  title={marksEnteredCount === 0 ? "Enter marks first" : "Show these marks to parents and notify them"}
+                >
+                  {publishMut.isPending ? "Publishing…" : "Publish results"}
+                </Button>
+              ) : null}
+            </div>
+          </div>
+          <div className="hidden shrink-0 rounded-lg bg-primary/10 px-3 py-2 max-w-[15rem] xl:block">
             <p className="text-xs sm:text-sm italic leading-snug text-[#1a2b4b]/80">
               <span className="mr-1 text-primary not-italic font-serif text-base leading-none">
                 &ldquo;

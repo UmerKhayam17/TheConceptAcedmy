@@ -22,6 +22,7 @@ const {
 } = require('../../services/academy/teacherTestScope');
 const {
   roleNameOf,
+  isParentRole,
   linkedStudentIdsForParent,
   assertParentOwnsStudent,
   assertNotParent,
@@ -103,7 +104,7 @@ const getById = catchAsync(async (req, res) => {
 
 const getRecord = catchAsync(async (req, res) => {
   await assertParentOwnsStudent(req, req.params.id);
-  const data = await recordService.getStudentRecord(req.params.id);
+  const data = await recordService.getStudentRecord(req.params.id, { parentView: isParentRole(req) });
   if (isTeacherRole(req)) {
     await assertTeacherCanAccessStudent(req.user._id, data.student, req.query.sessionId);
     return res.json({ success: true, data: sanitizeStudentRecordForTeacher(data) });

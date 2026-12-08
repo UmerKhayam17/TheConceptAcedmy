@@ -1,4 +1,7 @@
 const catchAsync = require('../../utils/catchAsync');
+const ApiError = require('../../utils/ApiError');
+const AcademyClassTest = require('../../models/academy/AcademyClassTest');
+const { isTeacherRole } = require('../../services/academy/teacherTestScope');
 const classTestService = require('../../services/academy/academyClassTestService');
 const { renderAwardListPdf } = require('../../services/academy/academyAwardListService');
 const { renderClassTestMarksReportPdf } = require('../../services/academy/academyMarksReportService');
@@ -19,6 +22,7 @@ async function filterClassTestsForParent(req, rows) {
   const classIds = new Set(kids.map((s) => idStr(s.classId)).filter(Boolean));
   const sectionIds = new Set(kids.map((s) => idStr(s.sectionId)).filter(Boolean));
   return (rows || []).filter((row) => {
+    if (row.resultsPublished === false) return false; // waiting for admin to publish
     const cid = idStr(row.classId);
     const sid = idStr(row.sectionId);
     if (!classIds.has(cid)) return false;
@@ -100,6 +104,10 @@ const awardListPdf = catchAsync(async (req, res) => {
 });
 
 const marksReportPdf = catchAsync(async (req, res) => {
+  if (isParentRole(req)) {
+    const t = await AcademyClassTest.findById(req.params.id).select('resultsPublished').lean();
+    if (t && t.resultsPublished === false) throw new ApiError(403, 'These results are not published yet');
+  }
   const view = String(req.query.view || 'test').toLowerCase();
   const buffer = await renderClassTestMarksReportPdf(req.params.id, req.user, req.query.sessionId, {
     view,
@@ -112,7 +120,16 @@ const marksReportPdf = catchAsync(async (req, res) => {
   res.send(buffer);
 });
 
+/** Admin only: make a class test's marks visible to parents and notify them. */
+const publishResults = catchAsync(async (req, res) => {
+  assertNotParent(req, 'Parents cannot publish results');
+  if (isTeacherRole(req)) throw new ApiError(403, 'Only an admin can publish results');
+  const data = await classTestService.publishClassTestResults(req.params.id, req.user._id);
+  res.json({ success: true, data });
+});
+
 module.exports = {
+  publishResults,
   list,
   create,
   getEntry,

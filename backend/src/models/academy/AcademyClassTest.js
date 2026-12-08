@@ -43,6 +43,13 @@ const academyClassTestSchema = new mongoose.Schema(
       enum: ['open', 'closed'],
       default: 'open',
     },
+    /**
+     * Parents see this test's marks only after an admin publishes the results.
+     * false = waiting for admin; missing (older tests) = already visible.
+     */
+    resultsPublished: { type: Boolean },
+    resultsPublishedAt: { type: Date },
+    resultsPublishedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
     recurrence: {
       type: String,
       enum: ['once', 'daily', 'weekly', 'monthly'],

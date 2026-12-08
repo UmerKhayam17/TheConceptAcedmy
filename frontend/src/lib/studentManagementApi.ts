@@ -2919,6 +2919,13 @@ export const fetchAcademyAttendanceDaySummary = (params: {
   return api<AcademyAttendanceGroupSummary[]>(`/attendance/day-summary?${q}`);
 };
 
+/** Admin only: publish a class test's results so parents can see the marks. */
+export const publishClassTestResults = (testId: string) =>
+  api<{ _id: string; resultsPublished: boolean; resultsPublishedAt: string; alreadyPublished: boolean }>(
+    `/class-tests/${testId}/publish-results`,
+    { method: "POST", body: "{}" },
+  );
+
 export const markAcademyAttendance = (body: {
   date: string;
   entries: { studentId: string; status: "present" | "absent" | "late" | "leave" }[];
@@ -3127,6 +3134,9 @@ export type ClassTestRecurrence = "once" | "daily" | "weekly" | "monthly";
 
 export interface AcademyClassTest {
   _id: string;
+  /** false = marks hidden from parents until an admin publishes them; missing = visible (older tests). */
+  resultsPublished?: boolean;
+  resultsPublishedAt?: string;
   /** Marks-entry progress (list endpoint only). */
   marksProgress?: { expected: number; entered: number; absent: number; left: number } | null;
   classId: string | AcademyClass;

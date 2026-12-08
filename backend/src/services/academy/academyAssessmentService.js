@@ -13,6 +13,20 @@ async function assertStudent(id) {
   return student;
 }
 
+/** True when the class test's marks are still waiting for an admin to publish them. */
+async function isTestUnpublished(classTestRef) {
+  const id = classTestRef && typeof classTestRef === 'object' ? classTestRef._id || classTestRef : classTestRef;
+  if (!id) return false;
+  const AcademyClassTest = require('../../models/academy/AcademyClassTest');
+  const t = await AcademyClassTest.findById(id).select('resultsPublished').lean();
+  return Boolean(t && t.resultsPublished === false);
+}
+
+/** Drop marks of tests whose results are not published yet (what parents may see). */
+function onlyPublishedTestMarks(rows) {
+  return (rows || []).filter((r) => !(r.classTestId && typeof r.classTestId === 'object' && r.classTestId.resultsPublished === false));
+}
+
 async function listByStudent(studentId) {
   await assertStudent(studentId);
   return AcademyAssessment.find({ studentId })
@@ -23,7 +37,7 @@ async function listByStudent(studentId) {
     .populate({
       path: 'classTestId',
       // seriesLabel + occurrenceIndex let the parent app group subject tests ("Test 1") like admin.
-      select: 'title seriesLabel occurrenceIndex createdBy teacherId',
+      select: 'title seriesLabel occurrenceIndex createdBy teacherId resultsPublished',
       populate: [
         { path: 'createdBy', select: 'name email' },
         { path: 'teacherId', select: 'name email' },
@@ -72,7 +86,8 @@ async function createAssessment(studentId, body, userId) {
     ] })
     .lean();
   // New marks only: later corrections to the same entry don't re-alert parents.
-  parentNotify.marksPosted([saved]);
+  // Test marks waiting for admin to publish are announced when the admin publishes them.
+  if (!(saved.classTestId && (await isTestUnpublished(saved.classTestId)))) parentNotify.marksPosted([saved]);
   return saved;
 }
 
@@ -248,6 +263,7 @@ async function bulkSaveClassTest(body, userId) {
 }
 
 module.exports = {
+  onlyPublishedTestMarks,
   listByStudent,
   createAssessment,
   updateAssessment,

@@ -41,7 +41,7 @@ function shortDate(v?: string) {
 }
 
 /**
- * Teacher phone "Exam Marks": tests and exams in one list (like the parent app's Results), showing
+ * Teacher phone "Mark Exams": tests and exams in one list (like the parent app's Results), showing
  * only the subjects this teacher teaches, each with its marks-entry progress and an Enter marks button.
  */
 export default function TeacherMobileMarks({ initialKind = "all" }: { initialKind?: Kind }) {

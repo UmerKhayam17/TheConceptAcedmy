@@ -25,6 +25,7 @@ import type { ModuleActionCaps } from "@/lib/permissions";
 import type { AcademySubject } from "@/lib/studentManagementApi";
 import {
   fetchExam,
+  fetchExamMarksReportPdf,
   fetchExamResults,
   fetchExamStudents,
   publishAllExamResults,
@@ -35,6 +36,7 @@ import {
   type Exam,
 } from "@/lib/examApi";
 import { getAccessToken } from "@/lib/auth";
+import { downloadBlobFile } from "@/lib/downloadFile";
 import AwardListButton from "@/components/modules/exams/AwardListButton";
 import TestPaperCapture from "@/components/modules/exams/TestPaperCapture";
 import { createdByLabel } from "@/lib/createdBy";
@@ -375,6 +377,22 @@ export default function ExamMarksPage({
     }
   };
 
+  // Whole-class marks report for this exam, all subjects (PDF download).
+  const [downloadingReport, setDownloadingReport] = useState(false);
+  const downloadExamReport = async () => {
+    setDownloadingReport(true);
+    try {
+      const blob = await fetchExamMarksReportPdf(examId, { view: "exam" });
+      const name = `Exam report - ${selectedExam?.title || "Exam"} - ${classNameOf(selectedExam)}.pdf`.replace(/[/:*?"<>|\\]+/g, " ");
+      await downloadBlobFile(blob, name);
+      toast({ title: "Downloaded", description: name });
+    } catch (e) {
+      toast({ title: "Download failed", description: e instanceof Error ? e.message : "Try again.", variant: "destructive" });
+    } finally {
+      setDownloadingReport(false);
+    }
+  };
+
   const handleSaveMarks = () => {
     if (!examId || !activeColumn) return;
     const col = activeColumn;
@@ -551,6 +569,8 @@ export default function ExamMarksPage({
         onPickPaper={(sid, file) => void handleExamPaperUpload(sid, col.id, file)}
         onClearPaper={(sid) => setCell(sid, { paperImage: undefined })}
         onSave={handleSaveMarks}
+        onDownloadReport={() => void downloadExamReport()}
+        downloadingReport={downloadingReport}
       />
     );
   }

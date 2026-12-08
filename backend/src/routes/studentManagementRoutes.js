@@ -392,6 +392,11 @@ router.get(
   requireAnyPermission('view_academy_students', 'enter_exam_marks', 'view_results'),
   classTestCtrl.awardListPdf
 );
+router.post(
+  '/class-tests/:id/publish-results',
+  requirePermission('enter_exam_marks'),
+  classTestCtrl.publishResults
+);
 router.get(
   '/class-tests/:id/marks-report.pdf',
   requireAnyPermission('view_academy_students', 'enter_exam_marks', 'view_results'),

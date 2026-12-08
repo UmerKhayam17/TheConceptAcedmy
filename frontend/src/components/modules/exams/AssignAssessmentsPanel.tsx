@@ -690,7 +690,7 @@ export default function AssignAssessmentsPanel({
                             title="Print test marks report"
                           />
                         )}
-                      {caps.canCreate && a.status === "draft" && isReady(a, teacherSubjectSet) && (
+                      {caps.canCreate && !isTeacher && a.status === "draft" && isReady(a, teacherSubjectSet) && (
                         <PublishButton sessionId={effectiveSessionId} assignmentId={a._id} onDone={invalidate} />
                       )}
                       {canDelete && (

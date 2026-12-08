@@ -86,6 +86,7 @@ async function createClassTest(body, userId, actor) {
   for (const occ of occurrences) {
     // eslint-disable-next-line no-await-in-loop
     const doc = await AcademyClassTest.create({
+      resultsPublished: false,
       classId: body.classId,
       sectionId: body.sectionId || undefined,
       subjectId: body.subjectId,
@@ -302,6 +303,25 @@ async function saveClassTestMarks(testId, entries, userId, actor, sessionId) {
   return { savedCount: saved.length, records: saved };
 }
 
+/** Admin publishes a class test's results: parents can now see the marks and are notified. */
+async function publishClassTestResults(testId, userId) {
+  const test = await AcademyClassTest.findById(testId);
+  if (!test) throw new ApiError(404, 'Class test not found');
+  const already = test.resultsPublished !== false;
+  test.resultsPublished = true;
+  test.resultsPublishedAt = new Date();
+  test.resultsPublishedBy = userId;
+  await test.save();
+  if (!already) {
+    const marks = await AcademyAssessment.find({ classTestId: test._id })
+      .populate('subjectId', 'subjectName subjectCode')
+      .populate({ path: 'classTestId', select: 'title' })
+      .lean();
+    if (marks.length) require('../parentNotifyService').marksPosted(marks);
+  }
+  return { _id: String(test._id), resultsPublished: true, resultsPublishedAt: test.resultsPublishedAt, alreadyPublished: already };
+}
+
 async function uploadStudentTestPaper(testId, studentId, file, actor, sessionId) {
   const test = await AcademyClassTest.findById(testId);
   if (!test) throw new ApiError(404, 'Class test not found');
@@ -351,6 +371,7 @@ async function removeClassTest(id, { deleteSeries = false } = {}, actor, session
 }
 
 module.exports = {
+  publishClassTestResults,
   createClassTest,
   listClassTests,
   getClassTestById,

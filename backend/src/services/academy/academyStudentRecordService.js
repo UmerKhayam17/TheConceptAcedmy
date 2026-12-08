@@ -150,7 +150,7 @@ function assessmentSummary(assessments) {
   };
 }
 
-async function getStudentRecord(id) {
+async function getStudentRecord(id, { parentView = false } = {}) {
   const student = await AcademyStudent.findById(id)
     .populate('classId', 'className totalSubjects sessionId')
     .populate('sectionId', 'sectionName')
@@ -181,7 +181,7 @@ async function getStudentRecord(id) {
         .populate('recordedBy', 'name email')
         .populate({
           path: 'classTestId',
-          select: 'title createdBy teacherId seriesLabel',
+          select: 'title createdBy teacherId seriesLabel resultsPublished',
           populate: [
             { path: 'createdBy', select: 'name email' },
             { path: 'teacherId', select: 'name email' },
@@ -222,10 +222,13 @@ async function getStudentRecord(id) {
       relief,
       records: feeRecords,
     },
-    assessments: {
-      summary: assessmentSummary(assessments),
-      records: assessments,
-    },
+    assessments: (() => {
+      // Parents only see test marks the admin has published.
+      const visible = parentView
+        ? assessments.filter((r) => !(r.classTestId && r.classTestId.resultsPublished === false))
+        : assessments;
+      return { summary: assessmentSummary(visible), records: visible };
+    })(),
   };
 }
 
