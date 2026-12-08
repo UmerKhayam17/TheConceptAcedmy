@@ -1,26 +1,12 @@
-import type { LucideIcon } from "lucide-react";
-import {
-  BookOpen,
-  CalendarClock,
-  CalendarDays,
-  CalendarRange,
-  ClipboardCheck,
-  Clock,
-  FileText,
-  GraduationCap,
-  LogOut,
-  Megaphone,
-  NotebookPen,
-  User,
-  UserRound,
-  UsersRound,
-  X,
-} from "lucide-react";
+import { Facebook, GraduationCap, LogOut, Moon, Share2, ShieldCheck, User, UserRound, X } from "lucide-react";
+import { Switch } from "@/components/ui/switch";
+import { cn } from "@/lib/utils";
 import { SheetClose } from "@/components/ui/sheet";
 import type { SessionUser } from "@/lib/auth";
 import { logout } from "@/lib/auth";
 import { resolveUploadUrl } from "@/lib/api";
 import {
+  IconBubble,
   MenuCard,
   NavRow,
   RowDivider,
@@ -28,46 +14,7 @@ import {
 } from "@/components/modules/parent/ParentMobileSidebar";
 import { useTeacherNav } from "./useTeacherNav";
 
-type Entry = { id: string; label?: string; Icon: LucideIcon };
-
-const SECTIONS: { title: string; entries: Entry[] }[] = [
-  {
-    title: "Teaching",
-    entries: [
-      { id: "my-classes", Icon: BookOpen },
-      { id: "my-students", Icon: UsersRound },
-      { id: "my-subjects", Icon: GraduationCap },
-      { id: "attendance", label: "Student Attendance", Icon: ClipboardCheck },
-      { id: "timetable-mine", label: "My Timetable", Icon: CalendarClock },
-      { id: "academic-calendar", Icon: CalendarRange },
-    ],
-  },
-  {
-    title: "Tests & Exams",
-    entries: [
-      { id: "class-tests", label: "Tests & Marks", Icon: NotebookPen },
-      { id: "term-results", Icon: GraduationCap },
-      { id: "date-sheet", label: "Date Sheet", Icon: FileText },
-      { id: "report-card", Icon: FileText },
-    ],
-  },
-  {
-    title: "Communication",
-    entries: [
-      { id: "announcements", label: "Notice Board", Icon: Megaphone },
-      { id: "parent-meetings", Icon: CalendarDays },
-    ],
-  },
-  {
-    title: "My Account",
-    entries: [
-      { id: "profile", label: "My Profile", Icon: User },
-      { id: "staff-attendance", Icon: Clock },
-    ],
-  },
-];
-
-/** Teacher phone account menu — same look as the parent app menu. */
+/** Teacher phone menu — same sections as the parent app menu; screens already on the home screen are not repeated. */
 export default function TeacherMobileSidebar({ user, onClose }: { user: SessionUser; onClose: () => void }) {
   const nav = useTeacherNav();
   const photo = user.profileImage ? resolveUploadUrl(user.profileImage) : "";
@@ -114,31 +61,54 @@ export default function TeacherMobileSidebar({ user, onClose }: { user: SessionU
         className="min-h-0 flex-1 touch-pan-y space-y-5 overflow-y-auto overscroll-y-contain px-4 py-5 pb-[max(1.25rem,var(--safe-bottom))]"
         style={{ WebkitOverflowScrolling: "touch" }}
       >
-        {SECTIONS.map((section) => {
-          const rows = section.entries.filter((e) => nav.has(e.id));
-          if (!rows.length) return null;
-          return (
-            <section key={section.title}>
-              <SectionLabel>{section.title}</SectionLabel>
-              <MenuCard>
-                {rows.map((entry, i) => {
-                  const link = nav.get(entry.id)!;
-                  return (
-                    <div key={entry.id}>
-                      {i > 0 ? <RowDivider /> : null}
-                      <NavRow
-                        icon={<entry.Icon className="h-[18px] w-[18px]" strokeWidth={2} />}
-                        label={entry.label || link.label}
-                        to={link.href}
-                        onClick={onClose}
-                      />
-                    </div>
-                  );
-                })}
-              </MenuCard>
-            </section>
-          );
-        })}
+        <section>
+          <SectionLabel>Account</SectionLabel>
+          <MenuCard>
+            {[
+              { id: "profile", label: "My Profile", icon: <User className="h-[18px] w-[18px]" strokeWidth={2} /> },
+              { id: "my-subjects", label: "My Subjects", icon: <GraduationCap className="h-[18px] w-[18px]" strokeWidth={2} /> },
+            ]
+              .filter((row) => nav.has(row.id))
+              .map((row, i) => (
+                <div key={row.id}>
+                  {i > 0 ? <RowDivider /> : null}
+                  <NavRow icon={row.icon} label={row.label} to={nav.get(row.id)!.href} onClick={onClose} />
+                </div>
+              ))}
+          </MenuCard>
+        </section>
+
+        <section>
+          <SectionLabel>Preferences</SectionLabel>
+          <MenuCard>
+            <div className="flex items-center gap-3.5 px-4 py-4 opacity-45">
+              <IconBubble>
+                <Moon className="h-[18px] w-[18px]" strokeWidth={2} />
+              </IconBubble>
+              <span className="min-w-0 flex-1 text-[16px] font-bold text-[#0F172A]">Dark Mode</span>
+              <Switch
+                checked={false}
+                disabled
+                aria-label="Toggle dark mode"
+                className={cn(
+                  "h-[26px] w-[46px] cursor-not-allowed data-[state=checked]:bg-[#0867cc] data-[state=unchecked]:bg-[#CBD5E1]",
+                  "[&>span]:h-[22px] [&>span]:w-[22px] data-[state=checked]:[&>span]:translate-x-[20px]",
+                )}
+              />
+            </div>
+          </MenuCard>
+        </section>
+
+        <section>
+          <SectionLabel>Support & More</SectionLabel>
+          <MenuCard>
+            <NavRow icon={<Share2 className="h-[18px] w-[18px]" strokeWidth={2} />} label="Share App" disabled />
+            <RowDivider />
+            <NavRow icon={<ShieldCheck className="h-[18px] w-[18px]" strokeWidth={2} />} label="Privacy Policy" disabled />
+            <RowDivider />
+            <NavRow icon={<Facebook className="h-[18px] w-[18px]" strokeWidth={2} />} label="Facebook Rate Us" disabled />
+          </MenuCard>
+        </section>
 
         <section>
           <button

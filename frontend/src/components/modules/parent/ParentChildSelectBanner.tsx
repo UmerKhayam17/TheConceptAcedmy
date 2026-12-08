@@ -64,7 +64,7 @@ function writeStoredId(id: string) {
   }
 }
 
-export function useParentSelectedChild() {
+export function useParentSelectedChild({ enabled = true }: { enabled?: boolean } = {}) {
   const { user } = useAuth();
   const [selectedStudentId, setSelectedStudentIdState] = useState(readStoredId);
 
@@ -74,7 +74,7 @@ export function useParentSelectedChild() {
       const { students } = await fetchAcademyStudents({ limit: 100 });
       return students as AcademyStudent[];
     },
-    enabled: Boolean(user),
+    enabled: Boolean(user) && enabled,
   });
 
   useEffect(() => {

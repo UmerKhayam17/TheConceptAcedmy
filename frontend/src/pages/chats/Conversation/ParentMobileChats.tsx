@@ -16,6 +16,7 @@ import ParentChildSelectBanner, {
 import ParentEmptyMessage from "@/components/modules/parent/ParentEmptyMessage";
 import ParentMobilePageHeader from "@/components/modules/parent/ParentMobilePageHeader";
 import { cn } from "@/lib/utils";
+import { useNavigate } from "react-router-dom";
 
 type StaffUser = {
   _id: string;
@@ -47,6 +48,7 @@ function roleKey(user: { designation?: string; roleName?: string; role?: { name?
     teacher: "Teacher",
     accountant: "Accounts",
     non_teaching_staff: "Staff",
+    parent: "Parent",
   };
   return labels[raw] || "Staff";
 }
@@ -69,23 +71,28 @@ function MintAvatar({ name, online }: { name: string; online?: boolean }) {
   );
 }
 
-export default function ParentMobileChats() {
+/** Phone chat list — parent app; teachers get the same screen without the child filter. */
+export default function ParentMobileChats({ role = "parent" }: { role?: "parent" | "teacher" }) {
+  const isTeacher = role === "teacher";
+  const navigate = useNavigate();
   const qc = useQueryClient();
   const { myId, setActiveId } = useChatUi();
   const { data: list = [], isLoading } = useConversations();
   const [search, setSearch] = useState("");
   const [sheetOpen, setSheetOpen] = useState(false);
-  const { selected, children } = useParentSelectedChild();
+  const { selected, children } = useParentSelectedChild({ enabled: !isTeacher });
 
   const siblingNames = children.map((child) => child.studentName || "");
   const childName = selected?.studentName || "";
 
   const childScoped = useMemo(
     () =>
-      list.filter((conversation) =>
-        conversationBelongsToChild(conversation, childName, siblingNames),
-      ),
-    [list, childName, siblingNames],
+      isTeacher
+        ? list
+        : list.filter((conversation) =>
+            conversationBelongsToChild(conversation, childName, siblingNames),
+          ),
+    [list, childName, siblingNames, isTeacher],
   );
 
   const unreadTotal = childScoped.reduce((sum, conversation) => {
@@ -119,6 +126,7 @@ export default function ParentMobileChats() {
     <div className="flex h-full min-h-0 flex-col bg-white">
       <ParentMobilePageHeader
         title="Chats"
+        onBack={isTeacher ? () => navigate("/panel/teacher") : undefined}
         titleExtra={
           unreadTotal > 0 ? (
             <span className="grid h-5 min-w-5 place-items-center rounded-full bg-[#F43F5E] px-1.5 text-[11px] font-bold text-white">
@@ -128,7 +136,7 @@ export default function ParentMobileChats() {
         }
       />
 
-      <ParentChildSelectBanner className="mb-3" />
+      {isTeacher ? <div className="mb-3" /> : <ParentChildSelectBanner className="mb-3" />}
 
       <div className="px-4">
         <label className="flex h-11 items-center gap-2 rounded-xl bg-white px-3 text-slate-400 shadow-sm">
@@ -136,7 +144,7 @@ export default function ParentMobileChats() {
           <input
             value={search}
             onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search by name, class, message..."
+            placeholder={isTeacher ? "Search parents, staff, messages..." : "Search by name, class, message..."}
             className="w-full bg-transparent text-sm text-[#17324A] outline-none placeholder:text-slate-400"
           />
         </label>
@@ -160,7 +168,9 @@ export default function ParentMobileChats() {
           <ParentEmptyMessage>
             {search.trim()
               ? "No matching chats."
-              : `No chats for ${selected?.studentName || "this student"} yet. Start one with school staff.`}
+              : isTeacher
+                ? "No chats yet. Start one with a parent or a staff member."
+                : `No chats for ${selected?.studentName || "this student"} yet. Start one with school staff.`}
           </ParentEmptyMessage>
         ) : null}
         {filtered.map((conversation) => {
@@ -186,7 +196,7 @@ export default function ParentMobileChats() {
                   <span className="flex min-w-0 items-center gap-2">
                     <span className="truncate text-[15px] font-semibold text-[#17324A]">{name}</span>
                     <span className="rounded-full bg-[#E5F8E8] px-2 py-0.5 text-[10px] font-semibold text-[#3D8C40]">
-                      Staff
+                      {conversation.type === "group" ? "Group" : isTeacher ? roleKey(person) : "Staff"}
                     </span>
                   </span>
                   <span className="shrink-0 text-xs text-slate-400">{shortDate(conversation.lastMessageAt)}</span>
@@ -201,12 +211,12 @@ export default function ParentMobileChats() {
         })}
       </div>
 
-      {sheetOpen ? <NewChatSheet onClose={() => setSheetOpen(false)} /> : null}
+      {sheetOpen ? <NewChatSheet teacher={isTeacher} onClose={() => setSheetOpen(false)} /> : null}
     </div>
   );
 }
 
-function NewChatSheet({ onClose }: { onClose: () => void }) {
+function NewChatSheet({ onClose, teacher = false }: { onClose: () => void; teacher?: boolean }) {
   const getOrCreate = useGetOrCreateDirect();
   const [query, setQuery] = useState("");
   const [staff, setStaff] = useState<StaffUser[]>([]);
@@ -251,7 +261,7 @@ function NewChatSheet({ onClose }: { onClose: () => void }) {
         <div className="flex items-start justify-between px-5 pb-2 pt-3">
           <div>
             <h2 className="text-lg font-bold text-[#17324A]">+ New Chat</h2>
-            <p className="text-xs text-slate-400">Select a staff member to message</p>
+            <p className="text-xs text-slate-400">{teacher ? "Select a parent or staff member to message" : "Select a staff member to message"}</p>
           </div>
           <button
             type="button"
@@ -274,7 +284,7 @@ function NewChatSheet({ onClose }: { onClose: () => void }) {
           </label>
         </div>
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-5">
-          <p className="text-[11px] font-bold tracking-[0.14em] text-[#64748B]">SCHOOL STAFF</p>
+          <p className="text-[11px] font-bold tracking-[0.14em] text-[#64748B]">{teacher ? "PARENTS & STAFF" : "SCHOOL STAFF"}</p>
           <p className="mb-2 mt-3 text-[10px] font-semibold tracking-[0.16em] text-[#94A3B8]">APP INSTALLED</p>
           {loading ? <ParentEmptyMessage className="min-h-[30vh]">Loading staff…</ParentEmptyMessage> : null}
           {!loading && visible.length === 0 ? (
@@ -288,13 +298,13 @@ function NewChatSheet({ onClose }: { onClose: () => void }) {
                   <div className="flex flex-wrap items-center gap-1.5">
                     <p className="truncate text-sm font-semibold text-[#17324A]">{person.name}</p>
                     <span className="rounded-full bg-[#E5F8E8] px-2 py-0.5 text-[10px] font-semibold text-[#3D8C40]">
-                      Staff
+                      {teacher ? roleKey(person) : "Staff"}
                     </span>
                     <span className="rounded-full bg-[#E5F8E8] px-2 py-0.5 text-[10px] font-semibold text-[#3D8C40]">
                       Active
                     </span>
                   </div>
-                  <p className="mt-0.5 truncate text-xs text-slate-400">{roleKey(person)} · Staff</p>
+                  <p className="mt-0.5 truncate text-xs text-slate-400">{teacher ? roleKey(person) : `${roleKey(person)} · Staff`}</p>
                 </div>
                 <button
                   type="button"

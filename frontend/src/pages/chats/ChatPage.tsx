@@ -17,6 +17,9 @@ import { cn } from "@/lib/utils";
 function ChatPageInner({ canParticipate }: { canParticipate: boolean }) {
   const { user } = useAuth();
   const isParent = user?.role === "parent";
+  // Parent and teacher phone apps share the app-style chat list on small screens.
+  const isTeacher = user?.role === "teacher";
+  const phoneApp = isParent || isTeacher;
   const { activeId, setActiveId } = useChatUi();
   const [searchParams, setSearchParams] = useSearchParams();
   const [collapsed, setCollapsed] = useState(false);
@@ -42,17 +45,17 @@ function ChatPageInner({ canParticipate }: { canParticipate: boolean }) {
 
   // Hide parent bottom tab bar while a conversation thread is open (composer screen).
   useEffect(() => {
-    if (!isParent) return;
+    if (!phoneApp) return;
     if (activeId) document.body.dataset.parentChatThread = "1";
     else delete document.body.dataset.parentChatThread;
     return () => {
       delete document.body.dataset.parentChatThread;
     };
-  }, [activeId, isParent]);
+  }, [activeId, phoneApp]);
 
   // Deep-link sync (new URLSearchParams so React Router sees a real change).
   useEffect(() => {
-    if (!isParent) return;
+    if (!phoneApp) return;
     setSearchParams(
       (prev) => {
         const next = new URLSearchParams(prev);
@@ -68,11 +71,11 @@ function ChatPageInner({ canParticipate }: { canParticipate: boolean }) {
       },
       { replace: true },
     );
-  }, [activeId, isParent, setSearchParams]);
+  }, [activeId, phoneApp, setSearchParams]);
 
   return (
     <>
-    {isParent && (
+    {phoneApp && (
       <div className="flex h-full min-h-0 flex-col overflow-hidden md:hidden">
         {activeId ? (
           <ChatWindow
@@ -81,11 +84,11 @@ function ChatPageInner({ canParticipate }: { canParticipate: boolean }) {
             onBack={closeParentChat}
           />
         ) : (
-          <ParentMobileChats />
+          <ParentMobileChats role={isTeacher ? "teacher" : "parent"} />
         )}
       </div>
     )}
-    <div className={cn("flex h-full bg-[#f0f2f5] overflow-hidden", isParent && "hidden md:flex")}>
+    <div className={cn("flex h-full bg-[#f0f2f5] overflow-hidden", phoneApp && "hidden md:flex")}>
       <ConversationSidebar collapsed={collapsed} setCollapsed={setCollapsed} />
       {collapsed && (
         <div className="fixed top-24 -translate-y-1/2 z-50 transition-all duration-500">

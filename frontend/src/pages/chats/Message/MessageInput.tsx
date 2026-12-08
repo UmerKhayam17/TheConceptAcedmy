@@ -13,7 +13,7 @@
  *     and recalculate each mention's position in that clean text
  */
 import React, { useState, useRef, useCallback, useEffect } from "react";
-import { Paperclip, Smile, Send, X, AtSign, Users } from "lucide-react";
+import { Paperclip, Smile, Send, X, AtSign, Users, Camera } from "lucide-react";
 import { useChatUi, useTyping, userIdStr } from "@/services/socket/chat.api";
 import socketService from "@/services/socket/socket.service";
 import api from "@/services/socket/chat.api";
@@ -217,6 +217,26 @@ function buildPayload(displayText, chips) {
 /* ─────────────────────────────────────────────────────────────────────────────
    Main MessageInput
 ───────────────────────────────────────────────────────────────────────────── */
+/** Resize a camera photo to at most 1600px on its longest side as JPEG; falls back to the original. */
+async function shrinkPhoto(file: File): Promise<File> {
+  if (!file.type.startsWith("image/") || file.type === "image/gif") return file;
+  try {
+    const bitmap = await createImageBitmap(file);
+    const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(bitmap.width * scale);
+    canvas.height = Math.round(bitmap.height * scale);
+    canvas.getContext("2d")?.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    bitmap.close?.();
+    const blob: Blob | null = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.85));
+    if (!blob || blob.size >= file.size) return file;
+    const stamp = new Date().toISOString().slice(0, 19).replace(/[-:T]/g, "");
+    return new File([blob], `photo-${stamp}.jpg`, { type: "image/jpeg" });
+  } catch {
+    return file;
+  }
+}
+
 export default function MessageInput({
   conversationId,
   conversation,
@@ -249,6 +269,11 @@ export default function MessageInput({
 
   const inputRef = useRef(null);
   const fileRef  = useRef(null);
+  const cameraRef = useRef(null);
+  // Phones and tablets get a Camera button that opens the camera directly.
+  const [touchDevice] = useState(
+    () => typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches,
+  );
   const { onInput, stop } = useTyping(conversationId);
 
   const isGroup      = conversation?.type === "group";
@@ -397,6 +422,18 @@ export default function MessageInput({
     const file = e.target.files?.[0];
     if (!file) return;
     e.target.value = "";
+    await uploadAndSend(file);
+  };
+
+  // Camera photo: shrink it (phone photos are often 4–12 MB) and send straight away.
+  const handleCameraChange = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    e.target.value = "";
+    await uploadAndSend(await shrinkPhoto(file));
+  };
+
+  const uploadAndSend = async (file) => {
     setUploading(true);
     setUploadPct(0);
     try {
@@ -534,6 +571,28 @@ export default function MessageInput({
             style={{ maxHeight: 120, fontFamily: "inherit" }}
           />
 
+          {canDocumentSend && touchDevice && (
+            <button
+              type="button"
+              onClick={() => cameraRef.current?.click()}
+              disabled={uploading}
+              className="flex items-center justify-center w-11 h-11 text-[#8696a0] hover:text-[#3b4a54] transition-colors flex-shrink-0 disabled:opacity-40"
+              title="Camera"
+              aria-label="Take a photo"
+            >
+              <Camera size={22} />
+            </button>
+          )}
+          <input
+            ref={cameraRef}
+            type="file"
+            className="hidden"
+            accept="image/*"
+            capture="environment"
+            onChange={handleCameraChange}
+            aria-hidden
+            tabIndex={-1}
+          />
           {canDocumentSend && (
             <button
               onClick={() => fileRef.current?.click()}

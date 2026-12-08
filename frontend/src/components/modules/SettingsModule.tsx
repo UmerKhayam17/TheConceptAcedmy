@@ -3,12 +3,14 @@ import { useAuth } from "@/hooks/useAuth";
 import { Role } from "@/lib/auth";
 import { UserAvatarBadge } from "@/components/PanelUserMenu";
 import ParentMobileProfile from "@/components/modules/parent/ParentMobileProfile";
+import TeacherMobileProfile from "@/components/modules/teacher/TeacherMobileProfile";
 import { cn } from "@/lib/utils";
 
 const SettingsModule = () => {
   const { user } = useAuth();
   const role = (user?.role ?? "admin") as Role;
   const isParent = role === "parent";
+  const isTeacher = role === "teacher";
 
   // Permission panels temporarily hidden.
   // const { perms } = usePermissions();
@@ -41,10 +43,15 @@ const SettingsModule = () => {
           <ParentMobileProfile />
         </div>
       ) : null}
+      {isTeacher ? (
+        <div className="md:hidden">
+          <TeacherMobileProfile />
+        </div>
+      ) : null}
       <div
         className={cn(
           "px-4 sm:px-6 lg:px-8 py-6 space-y-4 max-w-2xl",
-          isParent && "hidden md:block",
+          (isParent || isTeacher) && "hidden md:block",
         )}
       >
         <div data-phone-hide>

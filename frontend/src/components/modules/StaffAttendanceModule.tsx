@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import TeacherMobileMyAttendance from "@/components/modules/teacher/TeacherMobileMyAttendance";
+import { usePhoneLayout } from "@/components/modules/teacher/usePhoneLayout";
 import { useNavigate } from "react-router-dom";
 import {
   BadgeCheck,
@@ -175,7 +177,15 @@ function weekdayLabel(value?: string) {
   return value.charAt(0).toUpperCase() + value.slice(1);
 }
 
-export default function StaffAttendanceModule({ caps }: { caps: ModuleActionCaps; perm?: string }) {
+/** Teacher on a phone: their own attendance in the parent-app style; everyone else: the full page. */
+export default function StaffAttendanceModule(props: { caps: ModuleActionCaps; perm?: string }) {
+  const { user } = useAuth();
+  const phone = usePhoneLayout();
+  if (user?.role === "teacher" && phone) return <TeacherMobileMyAttendance />;
+  return <StaffAttendancePage {...props} />;
+}
+
+function StaffAttendancePage({ caps }: { caps: ModuleActionCaps; perm?: string }) {
   const { toast } = useToast();
   const qc = useQueryClient();
   const { user } = useAuth();

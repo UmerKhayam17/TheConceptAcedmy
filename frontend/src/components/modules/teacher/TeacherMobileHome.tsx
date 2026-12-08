@@ -23,10 +23,9 @@ import { useSidebar } from "@/components/ui/sidebar";
 import { usePanelSession } from "@/components/panel-header/PanelSessionContext";
 import { isAllSessions } from "@/lib/configApi";
 import { resolveUploadUrl } from "@/lib/api";
-import { fetchMyTeacherSchedule, fetchTeacherAssignments } from "@/lib/timetableApi";
-import { fetchAcademyStudents } from "@/lib/studentManagementApi";
+import { fetchMyTeacherSchedule } from "@/lib/timetableApi";
 import { fetchAppointmentSummary } from "@/lib/appointmentsApi";
-import { groupAssignmentsIntoClasses, toScheduleRows, weekdayFromDate, type ScheduleRow } from "@/lib/teacherDashboard";
+import { toScheduleRows, weekdayFromDate, type ScheduleRow } from "@/lib/teacherDashboard";
 import { PromoCarousel, type PromoSlide } from "@/components/modules/parent/ParentMobileHome";
 import { cn } from "@/lib/utils";
 import { useTeacherNav } from "./useTeacherNav";
@@ -168,20 +167,6 @@ export default function TeacherMobileHome({ name, avatarUrl }: { name: string; a
     retry: false,
     staleTime: 60_000,
   });
-  const assignmentsQ = useQuery({
-    queryKey: ["teacher-dashboard-assignments", apiSessionId],
-    queryFn: () => fetchTeacherAssignments({ sessionId: apiSessionId! }),
-    enabled: hasSession,
-    retry: false,
-    staleTime: 60_000,
-  });
-  const studentsQ = useQuery({
-    queryKey: ["teacher-mobile-student-count", apiSessionId],
-    queryFn: () => fetchAcademyStudents({ page: 1, limit: 1, status: "active", sessionId: apiSessionId }),
-    enabled: hasSession,
-    retry: false,
-    staleTime: 60_000,
-  });
   const meetingsQ = useQuery({
     queryKey: ["appointments", "summary"],
     queryFn: fetchAppointmentSummary,
@@ -199,19 +184,12 @@ export default function TeacherMobileHome({ name, avatarUrl }: { name: string; a
     const day = weekdayFromDate(today);
     return toScheduleRows((scheduleQ.data?.slots || []).filter((s) => s.day === day), today);
   }, [scheduleQ.data?.slots, today]);
-  const classCount = useMemo(() => groupAssignmentsIntoClasses(assignmentsQ.data || [], {}).length, [assignmentsQ.data]);
-  const studentCount = studentsQ.data?.pagination?.total ?? studentsQ.data?.students?.length;
   const pendingMeetings = meetingsQ.data?.pending || 0;
 
   const photo = avatarUrl ? resolveUploadUrl(avatarUrl) : "";
   const profileHref = nav.get("profile")?.href;
   const tiles = TILES.filter((t) => nav.has(t.id));
   const rows = ROWS.filter((r) => nav.has(r.id));
-  const stats = [
-    { label: "Classes today", value: hasSession ? todayRows.length : "—" },
-    { label: "My classes", value: hasSession ? classCount : "—" },
-    { label: "Students", value: hasSession && studentCount != null ? studentCount : "—" },
-  ];
 
   return (
     <div className="min-h-full overflow-x-hidden bg-[linear-gradient(180deg,#e7f4ff_0%,#f7fbff_78%)] pb-6 text-[#081c4d]">
@@ -279,17 +257,9 @@ export default function TeacherMobileHome({ name, avatarUrl }: { name: string; a
           </p>
         ) : null}
 
-        <div className="grid grid-cols-3 gap-2.5">
-          {stats.map((s) => (
-            <div key={s.label} className="rounded-[20px] border border-[#d7e6f5] bg-white px-2 py-3 text-center shadow-[0_5px_12px_#194a8115]">
-              <p className="text-[24px] font-extrabold leading-none text-[#0863c5]">{s.value}</p>
-              <p className="mt-1 text-[11.5px] font-bold text-[#64748B]">{s.label}</p>
-            </div>
-          ))}
-        </div>
 
         {tiles.length ? (
-          <div className="mt-4 grid grid-cols-3 gap-x-[15px] gap-y-2.5">
+          <div className="grid grid-cols-3 gap-x-[15px] gap-y-2.5">
             {tiles.map((tile) => {
               const style = {
                 "--tile": tile.color,

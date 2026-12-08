@@ -134,7 +134,10 @@ export default function PanelPageHeader({
       pathname.startsWith("/panel/parent/students"));
 
   const isTeacher = user.role === "teacher";
-  const teacherHome = isTeacher && (pathname === "/panel/teacher" || pathname === "/panel/teacher/");
+  // Teacher phone: home and chats draw their own app-style headers.
+  const teacherHome =
+    isTeacher &&
+    (pathname === "/panel/teacher" || pathname === "/panel/teacher/" || pathname.startsWith("/panel/teacher/chat"));
 
   return (
     <header

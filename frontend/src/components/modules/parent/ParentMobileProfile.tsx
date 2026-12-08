@@ -36,7 +36,7 @@ function classSectionLine(student: AcademyStudent) {
   return [className, section].filter(Boolean).join(" · ");
 }
 
-function InfoRow({
+export function InfoRow({
   label,
   value,
   last,
@@ -59,7 +59,7 @@ function InfoRow({
   );
 }
 
-function ProfileCard({ title, children }: { title: string; children: ReactNode }) {
+export function ProfileCard({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="overflow-hidden rounded-[22px] bg-white shadow-[0_8px_24px_rgba(15,23,42,0.04)]">
       <h2 className="px-4 pb-1 pt-4 text-[17px] font-bold text-[#111827]">{title}</h2>
