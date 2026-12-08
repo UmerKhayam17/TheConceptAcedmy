@@ -14,7 +14,7 @@
  */
 import React, { useState, useRef, useCallback, useEffect } from "react";
 import { Paperclip, Smile, Send, X, AtSign, Users, Camera } from "lucide-react";
-import CameraCapture from "./CameraCapture";
+import CameraCapture, { warmUpCamera } from "./CameraCapture";
 import { useChatUi, useTyping, userIdStr } from "@/services/socket/chat.api";
 import socketService from "@/services/socket/socket.service";
 import api from "@/services/socket/chat.api";
@@ -578,6 +578,7 @@ export default function MessageInput({
           {canDocumentSend && (
             <button
               type="button"
+              onPointerDown={() => warmUpCamera()}
               onClick={() => setCameraOpen(true)}
               disabled={uploading}
               className="flex items-center justify-center w-11 h-11 text-[#8696a0] hover:text-[#3b4a54] transition-colors flex-shrink-0 disabled:opacity-40"

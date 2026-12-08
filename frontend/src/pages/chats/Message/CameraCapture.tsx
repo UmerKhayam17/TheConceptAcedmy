@@ -1,6 +1,47 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Camera, RefreshCw, RotateCcw, Send, X } from "lucide-react";
+import { Camera, Loader2, RefreshCw, RotateCcw, Send, X } from "lucide-react";
+
+type Facing = "environment" | "user";
+
+/** 1280×720 starts much faster on phones than full HD and is still sharp for chat and paper photos. */
+const constraints = (facing: Facing): MediaStreamConstraints => ({
+  video: { facingMode: { ideal: facing }, width: { ideal: 1280 }, height: { ideal: 720 } },
+  audio: false,
+});
+
+let warm: { facing: Facing; promise: Promise<MediaStream>; timer: number } | null = null;
+
+/**
+ * Start the camera as soon as the finger touches the button (before the click finishes),
+ * so the preview is ready by the time the camera screen opens. Unused streams stop after 8 s.
+ */
+export function warmUpCamera(facing: Facing = "environment") {
+  if (warm || !navigator.mediaDevices?.getUserMedia) return;
+  const promise = navigator.mediaDevices.getUserMedia(constraints(facing));
+  const entry = {
+    facing,
+    promise,
+    timer: window.setTimeout(() => {
+      if (warm === entry) warm = null;
+      promise.then((st) => st.getTracks().forEach((t) => t.stop())).catch(() => {});
+    }, 8000),
+  };
+  warm = entry;
+  promise.catch(() => {
+    if (warm === entry) warm = null;
+  });
+}
+
+function takeStream(facing: Facing): Promise<MediaStream> {
+  if (warm && warm.facing === facing) {
+    const { promise, timer } = warm;
+    window.clearTimeout(timer);
+    warm = null;
+    return promise;
+  }
+  return navigator.mediaDevices.getUserMedia(constraints(facing));
+}
 
 /**
  * Full-screen in-app camera: live preview → shutter → Retake / Send.
@@ -27,10 +68,26 @@ export default function CameraCapture({
 }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
-  const [facing, setFacing] = useState<"environment" | "user">("environment");
+  const [facing, setFacing] = useState<Facing>("environment");
   const [ready, setReady] = useState(false);
   const [shot, setShot] = useState<{ url: string; blob: Blob } | null>(null);
   const [canSwitch, setCanSwitch] = useState(false);
+  // Stay invisible until the live picture is ready (like WhatsApp); only if the camera is slow
+  // (over 1.2 s) does the screen appear early, with a soft loading state instead of black.
+  const [show, setShow] = useState(false);
+
+  useEffect(() => {
+    if (!open) {
+      setShow(false);
+      return;
+    }
+    if (ready || shot) {
+      setShow(true);
+      return;
+    }
+    const t = window.setTimeout(() => setShow(true), 1200);
+    return () => window.clearTimeout(t);
+  }, [open, ready, shot]);
 
   const stop = useCallback(() => {
     streamRef.current?.getTracks().forEach((t) => t.stop());
@@ -47,10 +104,7 @@ export default function CameraCapture({
         return;
       }
       try {
-        const stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: { ideal: facing }, width: { ideal: 1920 }, height: { ideal: 1080 } },
-          audio: false,
-        });
+        const stream = await takeStream(facing);
         if (cancelled) {
           stream.getTracks().forEach((t) => t.stop());
           return;
@@ -58,11 +112,13 @@ export default function CameraCapture({
         streamRef.current = stream;
         if (videoRef.current) {
           videoRef.current.srcObject = stream;
-          await videoRef.current.play().catch(() => {});
-        }
-        setReady(true);
-        const devices = await navigator.mediaDevices.enumerateDevices().catch(() => []);
-        setCanSwitch(devices.filter((d) => d.kind === "videoinput").length > 1);
+          videoRef.current.onloadeddata = () => setReady(true);
+          void videoRef.current.play().catch(() => {});
+        } else setReady(true);
+        void navigator.mediaDevices
+          .enumerateDevices()
+          .then((devices) => setCanSwitch(devices.filter((d) => d.kind === "videoinput").length > 1))
+          .catch(() => {});
       } catch (err) {
         const name = (err as { name?: string })?.name || "";
         onUnavailable(
@@ -121,7 +177,16 @@ export default function CameraCapture({
 
   if (!open) return null;
   return createPortal(
-    <div data-fullscreen className="fixed inset-0 z-[100] flex flex-col bg-black text-white" role="dialog" aria-label="Camera">
+    <div
+      data-fullscreen
+      role="dialog"
+      aria-label="Camera"
+      aria-busy={!ready && !shot}
+      className={
+        "fixed inset-0 z-[100] flex flex-col bg-black text-white transition-[opacity,transform] duration-200 ease-out " +
+        (show ? "translate-y-0 opacity-100" : "pointer-events-none translate-y-6 opacity-0")
+      }
+    >
       <div className="flex items-center justify-between px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))]">
         <button type="button" onClick={close} aria-label="Close camera" className="grid h-11 w-11 place-items-center rounded-full bg-white/15">
           <X className="h-5 w-5" />
@@ -149,11 +214,17 @@ export default function CameraCapture({
             <video
               ref={videoRef}
               playsInline
+              autoPlay
               muted
-              className="h-full w-full object-contain"
+              className={"h-full w-full object-cover " + (ready ? "opacity-100" : "opacity-0")}
               style={{ transform: facing === "user" ? "scaleX(-1)" : undefined }}
             />
-            {!ready ? <p className="absolute text-[14px] text-white/70">Opening camera…</p> : null}
+            {!ready ? (
+              <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-[radial-gradient(circle_at_50%_40%,#1E3A5F,#0B1220_70%)]">
+                <Loader2 className="h-9 w-9 animate-spin text-white/80" />
+                <p className="text-[14px] font-medium text-white/75">Starting camera…</p>
+              </div>
+            ) : null}
           </>
         )}
       </div>

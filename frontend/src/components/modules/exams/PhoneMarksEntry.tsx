@@ -1,7 +1,7 @@
 import { useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Camera, CheckCircle2, Eye, ImagePlus, Loader2, RefreshCw, Save, Search, Trash2, X } from "lucide-react";
-import CameraCapture from "@/pages/chats/Message/CameraCapture";
+import CameraCapture, { warmUpCamera } from "@/pages/chats/Message/CameraCapture";
 import { resolveUploadUrl } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
@@ -297,7 +297,8 @@ function PaperProof({
             <>
               <button
                 type="button"
-                onClick={() => setCameraOpen(true)}
+                onPointerDown={() => warmUpCamera()}
+              onClick={() => setCameraOpen(true)}
                 aria-label="Retake paper photo"
                 className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-white text-[#0867cc] ring-1 ring-[#DBEAFE]"
               >
@@ -318,7 +319,8 @@ function PaperProof({
         <div className="grid grid-cols-2 gap-2">
           <button
             type="button"
-            onClick={() => setCameraOpen(true)}
+            onPointerDown={() => warmUpCamera()}
+              onClick={() => setCameraOpen(true)}
             className="flex h-10 items-center justify-center gap-1.5 rounded-xl bg-[#0867cc] text-[13px] font-bold text-white shadow-[0_4px_10px_#0867cc33] active:scale-[0.98]"
           >
             <Camera className="h-4 w-4" /> Camera
