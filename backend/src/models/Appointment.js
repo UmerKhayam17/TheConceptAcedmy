@@ -24,6 +24,13 @@ const appointmentSchema = new mongoose.Schema(
     cancelledBy: { type: String, enum: ['parent', 'teacher', 'admin', null], default: null },
     respondedAt: { type: Date },
     reminderSentAt: { type: Date },
+    /** Set when the teacher moved the meeting to another time: the time the parent asked for. */
+    rescheduledFrom: {
+      date: { type: String },
+      startTime: { type: String },
+      endTime: { type: String },
+    },
+    rescheduledAt: { type: Date },
   },
   { timestamps: true }
 );

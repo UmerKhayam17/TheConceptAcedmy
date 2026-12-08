@@ -83,6 +83,9 @@ export interface Appointment {
   teacherNote?: string;
   cancelReason?: string;
   cancelledBy?: "parent" | "teacher" | "admin" | null;
+  /** The time the parent asked for, when the teacher changed it. */
+  rescheduledFrom?: { date: string; startTime: string; endTime: string } | null;
+  rescheduledAt?: string;
   createdAt: string;
 }
 
@@ -130,6 +133,10 @@ export const approveAppointment = (id: string, note?: string) =>
   api<Appointment>(`/${id}/approve`, json("PATCH", { note: note || "" }));
 export const rejectAppointment = (id: string, note?: string) =>
   api<Appointment>(`/${id}/reject`, json("PATCH", { note: note || "" }));
+export const rescheduleAppointment = (
+  id: string,
+  body: { date: string; startTime: string; endTime?: string; note?: string },
+) => api<Appointment>(`/${id}/reschedule`, json("PATCH", body));
 export const cancelAppointment = (id: string, reason?: string) =>
   api<Appointment>(`/${id}/cancel`, json("PATCH", { reason: reason || "" }));
 export const completeAppointment = (id: string, note?: string) =>

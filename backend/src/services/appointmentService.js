@@ -648,6 +648,98 @@ async function respond(req, id, decision, note) {
   return serialize(appt);
 }
 
+/**
+ * Teacher (or admin) changes the date/time of a pending or approved meeting to any time they
+ * choose (free entry, not limited to timetable slots). The meeting is confirmed at the new time
+ * and both the parent and the teacher are notified.
+ */
+async function rescheduleAppointment(req, id, { date, startTime, endTime, note } = {}) {
+  const { appt, role, isTeacher } = await loadForAction(req, id);
+  if (!isTeacher && role !== 'admin') throw new ApiError(403, 'Only the teacher can change the meeting time');
+  if (!['pending', 'approved'].includes(appt.status)) {
+    throw new ApiError(400, `This meeting is already ${appt.status}`);
+  }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date || ''))) throw new ApiError(400, 'date must be YYYY-MM-DD');
+
+  const start = toMinutes(startTime);
+  if (start == null) throw new ApiError(400, 'Enter a valid start time');
+  // End time: as entered, or keep the meeting's current length.
+  const oldLength = Math.max(5, (toMinutes(appt.endTime) ?? 0) - (toMinutes(appt.startTime) ?? 0)) || 15;
+  const end = endTime ? toMinutes(endTime) : start + oldLength;
+  if (end == null || end <= start) throw new ApiError(400, 'End time must be after the start time');
+  if (end > 24 * 60) throw new ApiError(400, 'The meeting must end on the same day');
+
+  const session = await activeSession();
+  const tz = session?.timezone;
+  const today = todayYmd(tz);
+  if (date < today || (date === today && start <= minutesSinceMidnight(new Date(), tz))) {
+    throw new ApiError(400, 'That time has already passed');
+  }
+  if (appt.date === date && appt.startTime === toHHMM(start) && appt.endTime === toHHMM(end)) {
+    throw new ApiError(400, 'Pick a different time from the current one');
+  }
+
+  // Do not double-book the teacher with another live meeting.
+  const others = await Appointment.find({
+    teacher: appt.teacher,
+    date,
+    holdsSlot: true,
+    _id: { $ne: appt._id },
+  })
+    .select('startTime endTime')
+    .lean();
+  const clash = others.find((o) => overlaps(start, end, toMinutes(o.startTime), toMinutes(o.endTime)));
+  if (clash) {
+    throw new ApiError(
+      409,
+      `You already have a meeting from ${formatWallClock(clash.startTime)} to ${formatWallClock(clash.endTime)} that day`
+    );
+  }
+  const slot = { startTime: toHHMM(start), endTime: toHHMM(end) };
+
+  const oldWhen = `${prettyDate(appt.date)} at ${formatWallClock(appt.startTime)}`;
+  appt.rescheduledFrom = { date: appt.date, startTime: appt.startTime, endTime: appt.endTime };
+  appt.rescheduledAt = new Date();
+  appt.date = date;
+  appt.startTime = slot.startTime;
+  appt.endTime = slot.endTime;
+  appt.status = 'approved';
+  appt.respondedAt = new Date();
+  appt.reminderSentAt = undefined;
+  if (note !== undefined) appt.teacherNote = note || '';
+  try {
+    await appt.save();
+  } catch (err) {
+    if (err?.code === 11000) {
+      throw new ApiError(409, 'That slot was just booked by someone else. Please pick another time.');
+    }
+    throw err;
+  }
+  await appt.populate(POPULATE);
+
+  const newWhen = `${prettyDate(appt.date)} at ${formatWallClock(appt.startTime)}`;
+  const studentName = appt.student?.studentName || 'the student';
+  const base = {
+    type: 'appointment_rescheduled',
+    title: 'Meeting time changed',
+    path: PANEL_PATH,
+    moduleKey: MODULE_KEY,
+    resource: 'appointments',
+    resourceId: String(appt._id),
+    meta: { date: appt.date, startTime: appt.startTime, status: appt.status, from: appt.rescheduledFrom },
+  };
+  await notifySafe(appt.parent?._id || appt.parent, {
+    ...base,
+    body: `${appt.teacher?.name || 'The teacher'} changed your meeting from ${oldWhen} to ${newWhen}. It is confirmed.${note ? ` Note: ${note}` : ''}`.slice(0, 300),
+  });
+  await notifySafe(appt.teacher?._id || appt.teacher, {
+    ...base,
+    body: `Meeting with ${appt.parent?.name || 'the parent'} (${studentName}) moved from ${oldWhen} to ${newWhen}. The parent has been notified.`.slice(0, 300),
+  });
+  sync('rescheduled', appt);
+  return serialize(appt);
+}
+
 async function cancelAppointment(req, id, reason) {
   const { appt, role, isTeacher, isParent } = await loadForAction(req, id);
   if (!['pending', 'approved'].includes(appt.status)) {
@@ -764,6 +856,7 @@ module.exports = {
   createAppointment,
   listAppointments,
   respond,
+  rescheduleAppointment,
   cancelAppointment,
   completeAppointment,
   summary,

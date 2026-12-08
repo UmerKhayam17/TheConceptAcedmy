@@ -43,7 +43,7 @@ import {
 } from "@/lib/appointmentsApi";
 import { localTodayYmd } from "@/lib/localDate";
 import { cn } from "@/lib/utils";
-import { AppointmentCard, Avatar, EmptyState, NoteDialog, SegTabs, StatusPill } from "./AppointmentShared";
+import { AppointmentCard, Avatar, EmptyState, NoteDialog, RescheduledNote, SegTabs, StatusPill } from "./AppointmentShared";
 
 const DAYS_AHEAD = 21;
 
@@ -1011,6 +1011,7 @@ function DesktopMine({ m }: { m: Meetings }) {
                     <p className="text-[12px] text-slate-500">
                       {to12h(a.startTime)} – {to12h(a.endTime)} · {a.mode === "online" ? "Online" : "In person"}
                     </p>
+                    <RescheduledNote appt={a} className="mt-0.5 text-[11.5px]" />
                   </td>
                   <td className="max-w-[22rem] p-3">
                     <p className="line-clamp-2 text-slate-700">{a.reason}</p>

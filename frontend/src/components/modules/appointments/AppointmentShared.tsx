@@ -9,9 +9,11 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { resolveUploadUrl } from "@/lib/api";
-import { STATUS_META, type Appointment } from "@/lib/appointmentsApi";
+import { STATUS_META, to12h, type Appointment } from "@/lib/appointmentsApi";
 import { cn } from "@/lib/utils";
 
 export function Avatar({ src, className }: { src?: string; className?: string }) {
@@ -86,6 +88,7 @@ export function AppointmentCard({
             <MessageSquareText className="mt-0.5 h-4 w-4 shrink-0 text-[#94A3B8]" />
             <span className="break-words">{appt.reason}</span>
           </p>
+          <RescheduledNote appt={appt} className="mt-2 rounded-xl bg-[#FEF3C7] px-3 py-2" />
           {appt.teacherNote ? (
             <p className="mt-2 rounded-xl bg-[#F1F5F9] px-3 py-2 text-[12.5px] text-[#334155]">
               <span className="font-bold">Teacher note: </span>
@@ -210,5 +213,107 @@ export function SegTabs<T extends string>({
         </button>
       ))}
     </div>
+  );
+}
+
+function shortDate(ymd: string) {
+  const [y, m, d] = ymd.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString("en-GB", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    timeZone: "UTC",
+  });
+}
+
+/** "Time changed by the teacher (was Tue 8 Dec, 5:25 PM)" — shown when a meeting was moved. */
+export function RescheduledNote({ appt, className }: { appt: Appointment; className?: string }) {
+  const from = appt.rescheduledFrom;
+  if (!from?.date || !from.startTime) return null;
+  return (
+    <p className={cn("text-[12.5px] font-semibold text-[#92400E]", className)}>
+      Time changed by the teacher (was {shortDate(from.date)}, {to12h(from.startTime)})
+    </p>
+  );
+}
+
+/** Teacher picks any new date / start / end time for a parent's meeting request. */
+export function ChangeTimeDialog({
+  appt,
+  busy,
+  minDate,
+  onClose,
+  onConfirm,
+}: {
+  appt: Appointment | null;
+  busy?: boolean;
+  minDate: string;
+  onClose: () => void;
+  onConfirm: (v: { date: string; startTime: string; endTime: string; note: string }) => void;
+}) {
+  const [date, setDate] = useState("");
+  const [start, setStart] = useState("");
+  const [end, setEnd] = useState("");
+  const [note, setNote] = useState("");
+  const [lastId, setLastId] = useState<string | null>(null);
+
+  // Prefill with the requested time whenever a new meeting is opened.
+  if (appt && appt._id !== lastId) {
+    setLastId(appt._id);
+    setDate(appt.date < minDate ? minDate : appt.date);
+    setStart(appt.startTime);
+    setEnd(appt.endTime);
+    setNote("");
+  }
+  if (!appt && lastId) setLastId(null);
+
+  const invalid = !date || !start || !end || end <= start;
+  return (
+    <Dialog open={Boolean(appt)} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle>Change meeting time</DialogTitle>
+          <DialogDescription>
+            {appt
+              ? `${appt.parent?.name || "Parent"} asked for ${shortDate(appt.date)}, ${appt.label}. Set any time that suits you; the meeting is confirmed at the new time and the parent is notified.`
+              : ""}
+          </DialogDescription>
+        </DialogHeader>
+        <div className="grid gap-3">
+          <div className="grid gap-1.5">
+            <Label htmlFor="ct-date">Date</Label>
+            <Input id="ct-date" type="date" min={minDate} value={date} onChange={(e) => setDate(e.target.value)} />
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="grid gap-1.5">
+              <Label htmlFor="ct-start">Start time</Label>
+              <Input id="ct-start" type="time" value={start} onChange={(e) => setStart(e.target.value)} />
+            </div>
+            <div className="grid gap-1.5">
+              <Label htmlFor="ct-end">End time</Label>
+              <Input id="ct-end" type="time" value={end} onChange={(e) => setEnd(e.target.value)} />
+            </div>
+          </div>
+          {start && end && end <= start ? (
+            <p className="text-[12.5px] font-medium text-red-600">End time must be after the start time.</p>
+          ) : null}
+          <Textarea
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            placeholder="Message for the parent (optional), e.g. I have a lecture then, please come at this time"
+            maxLength={500}
+            rows={3}
+          />
+        </div>
+        <DialogFooter className="gap-2">
+          <Button variant="outline" onClick={onClose} disabled={busy}>
+            Back
+          </Button>
+          <Button disabled={busy || invalid} onClick={() => onConfirm({ date, startTime: start, endTime: end, note: note.trim() })}>
+            {busy ? "Please wait…" : "Save new time"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

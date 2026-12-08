@@ -29,6 +29,7 @@ import {
   fetchMyAvailability,
   fetchMyMeetingPlan,
   rejectAppointment,
+  rescheduleAppointment,
   saveMyAvailability,
   to12h,
   useAppointmentLiveRefresh,
@@ -39,7 +40,7 @@ import {
 } from "@/lib/appointmentsApi";
 import { localTodayYmd } from "@/lib/localDate";
 import { cn } from "@/lib/utils";
-import { Avatar, NoteDialog, StatusPill } from "./AppointmentShared";
+import { Avatar, ChangeTimeDialog, NoteDialog, RescheduledNote, StatusPill } from "./AppointmentShared";
 
 type View = "meetings" | "hours";
 type When = "all" | "today" | "upcoming" | "past";
@@ -61,6 +62,7 @@ export default function TeacherAppointments({ adminView = false }: { adminView?:
   useAppointmentLiveRefresh();
   const [view, setView] = useState<View>("meetings");
   const [action, setAction] = useState<Action>(null);
+  const [moving, setMoving] = useState<Appointment | null>(null);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<"" | AppointmentStatus>("");
   const [when, setWhen] = useState<When>("all");
@@ -135,6 +137,23 @@ export default function TeacherAppointments({ adminView = false }: { adminView?:
     onError: (err: Error) => toast({ title: "Failed", description: err.message, variant: "destructive" }),
   });
 
+  const move = useMutation({
+    mutationFn: (v: { id: string; date: string; startTime: string; endTime: string; note: string }) =>
+      rescheduleAppointment(v.id, { date: v.date, startTime: v.startTime, endTime: v.endTime, note: v.note }),
+    onSuccess: (a) => {
+      toast({ title: "Meeting time changed", description: `Confirmed for ${a.dateLabel}, ${a.label}. The parent has been notified.` });
+      setMoving(null);
+      qc.invalidateQueries({ queryKey: ["appointments"] });
+    },
+    onError: (err: Error) => toast({ title: "Could not change the time", description: err.message, variant: "destructive" }),
+  });
+
+  const changeTimeBtn = (a: Appointment) => (
+    <Button size="sm" variant="outline" className="h-8 gap-1.5" onClick={() => setMoving(a)}>
+      <Clock className="h-3.5 w-3.5" /> Change time
+    </Button>
+  );
+
   const dialog = action
     ? {
         approve: { title: "Confirm this meeting?", confirm: "Confirm", placeholder: "Note for the parent (optional), e.g. room number" },
@@ -152,6 +171,7 @@ export default function TeacherAppointments({ adminView = false }: { adminView?:
           <Button size="sm" className="h-8 bg-[#16A34A] hover:bg-[#15803D]" onClick={() => setAction({ kind: "approve", appt: a })}>
             Approve
           </Button>
+          {changeTimeBtn(a)}
           <Button size="sm" variant="outline" className="h-8" onClick={() => setAction({ kind: "reject", appt: a })}>
             Decline
           </Button>
@@ -166,6 +186,7 @@ export default function TeacherAppointments({ adminView = false }: { adminView?:
               Mark done
             </Button>
           ) : null}
+          {open ? changeTimeBtn(a) : null}
           {open ? (
             <Button size="sm" variant="outline" className="h-8" onClick={() => setAction({ kind: "cancel", appt: a })}>
               Cancel
@@ -382,6 +403,7 @@ export default function TeacherAppointments({ adminView = false }: { adminView?:
                           {a.mode === "online" ? <Video className="h-3 w-3" /> : <MapPin className="h-3 w-3" />}
                           {a.mode === "online" ? "Online" : "In person"}
                         </div>
+                        <RescheduledNote appt={a} className="mt-0.5 text-[11.5px]" />
                       </td>
                       <td className={cn("p-3 hidden max-w-[18rem]", adminView ? "2xl:table-cell" : "md:table-cell")}>
                         <div className="line-clamp-2 text-slate-700" title={a.reason}>
@@ -407,6 +429,14 @@ export default function TeacherAppointments({ adminView = false }: { adminView?:
           </Card>
         </>
       )}
+
+      <ChangeTimeDialog
+        appt={moving}
+        minDate={today}
+        busy={move.isPending}
+        onClose={() => setMoving(null)}
+        onConfirm={(v) => moving && move.mutate({ id: moving._id, ...v })}
+      />
 
       <NoteDialog
         open={Boolean(action)}

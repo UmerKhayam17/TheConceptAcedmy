@@ -33,6 +33,13 @@ const noteSchema = Joi.object({
   reason: Joi.string().trim().max(500).allow(''),
 });
 
+const rescheduleSchema = Joi.object({
+  date: Joi.string().pattern(/^\d{4}-\d{2}-\d{2}$/).required(),
+  startTime: TIME.required(),
+  endTime: TIME.allow(''),
+  note: Joi.string().trim().max(500).allow(''),
+});
+
 const router = Router();
 router.use(protect);
 
@@ -51,6 +58,7 @@ router.get('/', ctrl.list);
 router.post('/', validate(createSchema), ctrl.create);
 router.patch('/:id/approve', validate(noteSchema), ctrl.approve);
 router.patch('/:id/reject', validate(noteSchema), ctrl.reject);
+router.patch('/:id/reschedule', validate(rescheduleSchema), ctrl.reschedule);
 router.patch('/:id/cancel', validate(noteSchema), ctrl.cancel);
 router.patch('/:id/complete', validate(noteSchema), ctrl.complete);
 

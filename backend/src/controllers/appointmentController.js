@@ -47,6 +47,10 @@ exports.cancel = catchAsync(async (req, res) => {
   ok(res, await svc.cancelAppointment(req, req.params.id, req.body?.reason));
 });
 
+exports.reschedule = catchAsync(async (req, res) => {
+  ok(res, await svc.rescheduleAppointment(req, req.params.id, req.body || {}));
+});
+
 exports.complete = catchAsync(async (req, res) => {
   ok(res, await svc.completeAppointment(req, req.params.id, req.body?.note));
 });
