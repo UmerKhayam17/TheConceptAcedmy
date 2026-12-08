@@ -48,7 +48,6 @@ export default function TeacherMobileTabBar() {
   return (
     <CurvedTabBar
       ariaLabel="Teacher navigation"
-      flush
       homeTo="/panel/teacher"
       left={
         <>

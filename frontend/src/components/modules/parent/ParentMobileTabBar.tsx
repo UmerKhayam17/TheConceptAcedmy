@@ -172,23 +172,19 @@ export function CurvedTabBar({
       <div className="relative mx-auto h-[72px] max-w-lg overflow-visible">
         <div className="pointer-events-none absolute inset-x-0 bottom-0 flex h-[110px] items-end [filter:drop-shadow(0_-5px_16px_#16385e1c)]">
           <div className={cn("h-[72px] flex-1 border-t border-[#E7EEF3] bg-white", !flush && "rounded-tl-[44px]")} />
-          {flush ? (
-            <div className="-mx-px h-[72px] w-[180px] shrink-0 border-t border-[#E7EEF3] bg-white" />
-          ) : (
-            <svg width="180" height="110" viewBox="0 0 180 110" className="-mx-px shrink-0" aria-hidden>
-              <path
-                fill="#ffffff"
-                d="M0 38H45C58 38 63 38 70 24C77 12 84 10 90 10C96 10 103 12 110 24C117 38 122 38 135 38H180V110H0Z"
-              />
-              <path
-                fill="none"
-                stroke="#E7EEF3"
-                strokeWidth="1"
-                vectorEffect="non-scaling-stroke"
-                d="M0 38H45C58 38 63 38 70 24C77 12 84 10 90 10C96 10 103 12 110 24C117 38 122 38 135 38H180"
-              />
-            </svg>
-          )}
+          <svg width="180" height="110" viewBox="0 0 180 110" className="-mx-px shrink-0" aria-hidden>
+            <path
+              fill="#ffffff"
+              d="M0 38H45C58 38 63 38 70 24C77 12 84 10 90 10C96 10 103 12 110 24C117 38 122 38 135 38H180V110H0Z"
+            />
+            <path
+              fill="none"
+              stroke="#E7EEF3"
+              strokeWidth="1"
+              vectorEffect="non-scaling-stroke"
+              d="M0 38H45C58 38 63 38 70 24C77 12 84 10 90 10C96 10 103 12 110 24C117 38 122 38 135 38H180"
+            />
+          </svg>
           <div className={cn("h-[72px] flex-1 border-t border-[#E7EEF3] bg-white", !flush && "rounded-tr-[44px]")} />
         </div>
 
