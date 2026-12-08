@@ -64,3 +64,37 @@ export function MarksProgressCell({ list, single = false }: { list: (MarksProg |
     </div>
   );
 }
+
+/** True when a published paper still has students without marks. */
+export function marksPending(p: MarksProg | null | undefined) {
+  return Boolean(p && p.expected > 0 && p.left > 0);
+}
+
+/** Comma-separated subject names; subjects whose marks are not fully entered are written in red. */
+export function SubjectNamesByMarks({
+  items,
+  className,
+}: {
+  items: { key: string; label: string; progress?: MarksProg | null }[];
+  className?: string;
+}) {
+  if (!items.length) return <span className={className}>—</span>;
+  return (
+    <span className={className}>
+      {items.map((it, i) => {
+        const pending = marksPending(it.progress);
+        return (
+          <span key={it.key}>
+            <span
+              className={cn(pending && "font-semibold text-red-600")}
+              title={pending ? `Marks not entered: ${it.progress!.left} of ${it.progress!.expected} students left` : undefined}
+            >
+              {it.label}
+            </span>
+            {i < items.length - 1 ? ", " : ""}
+          </span>
+        );
+      })}
+    </span>
+  );
+}

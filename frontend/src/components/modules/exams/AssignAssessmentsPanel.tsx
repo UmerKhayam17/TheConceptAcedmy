@@ -77,7 +77,7 @@ import {
 import PanelSearchBar from "@/components/modules/PanelSearchBar";
 import AwardListButton from "@/components/modules/exams/AwardListButton";
 import MarksReportButton from "@/components/modules/exams/MarksReportButton";
-import { MarksProgressCell, sumProgress } from "@/components/modules/exams/MarksProgress";
+import { MarksProgressCell, SubjectNamesByMarks, sumProgress } from "@/components/modules/exams/MarksProgress";
 import { matchesPanelSearch } from "@/lib/panelSearch";
 
 /** First published class-test id on an assignment (for marks report). */
@@ -612,9 +612,13 @@ export default function AssignAssessmentsPanel({
                   <td className="p-2.5 hidden md:table-cell">{sectionNameOf(a) || "All"}</td>
                   <td className="p-2.5 hidden lg:table-cell">{disciplineNameOf(a) || "All"}</td>
                   <td className="p-2.5 text-muted-foreground">
-                    {visiblePapers.length
-                      ? visiblePapers.map((p) => paperLabel(p)).join(", ")
-                      : "—"}
+                    <SubjectNamesByMarks
+                      items={visiblePapers.map((p, i) => ({
+                        key: `${paperLabel(p)}-${i}`,
+                        label: paperLabel(p),
+                        progress: a.status === "published" ? p.marksProgress : null,
+                      }))}
+                    />
                   </td>
                   <td className="p-2.5">
                     {a.status === "published" ? (
@@ -725,7 +729,9 @@ export default function AssignAssessmentsPanel({
                       ? t.disciplineId.name
                       : "All"}
                   </td>
-                  <td className="p-2.5 text-primary">{testSubjectName(t)}</td>
+                  <td className="p-2.5 text-primary">
+                    <SubjectNamesByMarks items={[{ key: t._id, label: testSubjectName(t), progress: t.marksProgress }]} />
+                  </td>
                   <td className="p-2.5">
                     <MarksProgressCell list={[t.marksProgress]} single />
                   </td>
