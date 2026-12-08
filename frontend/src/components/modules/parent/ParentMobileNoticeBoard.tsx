@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useAppBack } from "@/hooks/useAppBack";
 import { useQuery } from "@tanstack/react-query";
 import {
   CalendarDays,
@@ -259,7 +259,7 @@ function PictureNoticeCard({
 }
 
 export default function ParentMobileNoticeBoard() {
-  const navigate = useNavigate();
+  const goBack = useAppBack("/panel/parent");
   const [month, setMonth] = useState("all");
   const [monthOpen, setMonthOpen] = useState(false);
   const [detail, setDetail] = useState<Announcement | null>(null);
@@ -295,7 +295,7 @@ export default function ParentMobileNoticeBoard() {
 
   return (
     <div className="min-h-full bg-white pb-10">
-      <ParentMobilePageHeader title="Notice Board" onBack={() => navigate("/panel/parent")} />
+      <ParentMobilePageHeader title="Notice Board" onBack={goBack} />
 
       <div className="px-5 pt-3">
         <button

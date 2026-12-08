@@ -10,6 +10,30 @@ const { computeResultTotals } = require('./examGrading');
 const { hasAnySubjectEnrollment, selectedSubjectIds } = require('../academy/studentEnrollment');
 const { sortStudentsByRollAsc } = require('../../utils/academyStudentSort');
 const parentNotify = require('../parentNotifyService');
+const TeacherAssignment = require('../../models/timetable/TeacherAssignment');
+
+/**
+ * Teachers may only enter exam marks (or upload papers) for subjects they teach in that
+ * student's class and section. Admins and other staff are not limited here.
+ */
+async function assertTeacherTeachesSubjects(teacherId, exam, student, subjectIds) {
+  if (!teacherId || !subjectIds.length) return;
+  const sectionId = student.sectionId?._id || student.sectionId;
+  const q = {
+    teacher: teacherId,
+    class: exam.academyClass,
+    subject: { $in: subjectIds },
+    isActive: { $ne: false },
+  };
+  if (sectionId) q.section = sectionId;
+  if (exam.sessionId) q.session = exam.sessionId;
+  const rows = await TeacherAssignment.find(q).select('subject').lean();
+  const allowed = new Set(rows.map((r) => String(r.subject)));
+  const blocked = subjectIds.filter((id) => !allowed.has(String(id)));
+  if (blocked.length) {
+    throw new ApiError(403, 'You are not assigned to this subject for this class/section');
+  }
+}
 
 const EXAM_PAPER_DIR = path.join(__dirname, '../../../uploads/exam-papers');
 
@@ -134,7 +158,7 @@ async function getExamStudents(examId) {
   return { exam, subjects, students: rows };
 }
 
-async function enterMarks(examId, marksRows, userId) {
+async function enterMarks(examId, marksRows, userId, { teacherId } = {}) {
   const exam = await Exam.findById(examId);
   if (!exam) throw new ApiError(404, 'Exam not found');
 
@@ -150,6 +174,12 @@ async function enterMarks(examId, marksRows, userId) {
       throw new ApiError(400, `${student.studentName} is not enrolled in any subject`);
     }
     const allowedIds = new Set(enrolledSubjectIds(student, subjects));
+    await assertTeacherTeachesSubjects(
+      teacherId,
+      exam,
+      student,
+      (row.subjectMarks || []).map((sm) => String(sm.subject || sm.subjectId)).filter(Boolean),
+    );
     // eslint-disable-next-line no-await-in-loop
     const existing = await Result.findOne({
       academyStudent: row.studentId,
@@ -239,13 +269,14 @@ async function enterMarks(examId, marksRows, userId) {
   return saved;
 }
 
-async function uploadStudentExamPaper(examId, studentId, subjectId, file) {
+async function uploadStudentExamPaper(examId, studentId, subjectId, file, { teacherId } = {}) {
   const exam = await Exam.findById(examId);
   if (!exam) throw new ApiError(404, 'Exam not found');
   const student = await AcademyStudent.findById(studentId);
   if (!student || String(resolveClassId(student)) !== String(exam.academyClass)) {
     throw new ApiError(400, 'Student not in this exam class');
   }
+  await assertTeacherTeachesSubjects(teacherId, exam, student, [String(subjectId)]);
   const subjects = await AcademySubject.find({ classId: exam.academyClass, status: 'active' }).lean();
   const allowedIds = new Set(enrolledSubjectIds(student, subjects));
   const sid = String(subjectId || '');

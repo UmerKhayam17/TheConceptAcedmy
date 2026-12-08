@@ -40,6 +40,8 @@ import TestPaperCapture from "@/components/modules/exams/TestPaperCapture";
 import { createdByLabel } from "@/lib/createdBy";
 import { matchesPanelSearch } from "@/lib/panelSearch";
 import { testExamsHref } from "@/lib/testExamsMenus";
+import { fetchTeacherTestScope } from "@/lib/configApi";
+import { usePanelSession } from "@/components/panel-header/PanelSessionContext";
 import {
   clampMarksInput,
   focusAdjacentMarksField,
@@ -153,6 +155,7 @@ export default function ExamMarksPage({
 }) {
   const { toast } = useToast();
   const qc = useQueryClient();
+  const { apiSessionId } = usePanelSession();
   const [searchParams, setSearchParams] = useSearchParams();
   const listHref = testExamsHref(role, "term-exams");
   const subjectFromUrl = searchParams.get("subject") || "";
@@ -211,7 +214,26 @@ export default function ExamMarksPage({
     [markExam, subjects],
   );
 
-  const subjectTabs = allMarkColumns;
+  // Teachers only see (and can only save) the subjects they teach for this exam's class/section.
+  const { data: teacherScope } = useQuery({
+    queryKey: ["teacher-test-scope", apiSessionId],
+    queryFn: () => fetchTeacherTestScope(apiSessionId!),
+    enabled: role === "teacher" && Boolean(apiSessionId),
+    staleTime: 60_000,
+  });
+  const subjectTabs = useMemo(() => {
+    if (role !== "teacher") return allMarkColumns;
+    if (!teacherScope) return [];
+    const classId = String(
+      (markExam?.academyClass && typeof markExam.academyClass === "object"
+        ? (markExam.academyClass as { _id?: string })._id
+        : markExam?.academyClass) || "",
+    );
+    const mine = new Set(
+      (teacherScope.assignments || []).filter((a) => !classId || a.classId === classId).map((a) => a.subjectId),
+    );
+    return allMarkColumns.filter((c) => mine.has(c.id));
+  }, [role, teacherScope, allMarkColumns, markExam]);
 
   const setActiveSubjectId = (subjectId: string) => {
     setSearchParams(

@@ -18,6 +18,7 @@ import AcademyLoader from "@/components/AcademyLoader";
 import OfflineBanner from "@/components/OfflineBanner";
 import ParentOfflineSync from "@/components/modules/parent/ParentOfflineSync";
 import { useTeacherPhoneLayout } from "@/components/modules/teacher/useTeacherPhoneLayout";
+import { useChipRowScroll } from "@/hooks/useChipRowScroll";
 
 function PanelChrome({ user }: { user: NonNullable<ReturnType<typeof useAuth>["user"]> }) {
   const { pathname } = useLocation();
@@ -30,6 +31,7 @@ function PanelChrome({ user }: { user: NonNullable<ReturnType<typeof useAuth>["u
   const { setAllowAllSessions, setHeaderSearch, apiSessionId } = usePanelSession();
   const teacherPhone = user.role === "teacher";
   useTeacherPhoneLayout(teacherPhone);
+  useChipRowScroll(user.role === "teacher" || user.role === "parent");
 
   const meta = useMemo(
     () => resolvePanelPageMeta((role as Role) || user.role, pathname, { slug, section, action }),

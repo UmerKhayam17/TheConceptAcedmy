@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { useNavigate } from "react-router-dom";
+import { useAppBack } from "@/hooks/useAppBack";
 import { useQuery } from "@tanstack/react-query";
 import { UserRound } from "lucide-react";
 import ParentMobilePageHeader from "@/components/modules/parent/ParentMobilePageHeader";
@@ -69,7 +69,7 @@ export function ProfileCard({ title, children }: { title: string; children: Reac
 }
 
 export default function ParentMobileProfile() {
-  const navigate = useNavigate();
+  const goBack = useAppBack("/panel/parent");
   const { user } = useAuth();
   const panelSession = usePanelSessionOptional();
   const [childId, setChildId] = useState(() => {
@@ -125,7 +125,7 @@ export default function ParentMobileProfile() {
 
   return (
     <div className="min-h-full bg-white pb-10">
-      <ParentMobilePageHeader title="Profile" onBack={() => navigate("/panel/parent")} />
+      <ParentMobilePageHeader title="Profile" onBack={goBack} />
 
       <div className="space-y-4 px-4 pt-4">
         <section className="flex flex-col items-center rounded-[22px] bg-white px-4 py-6 shadow-[0_8px_24px_rgba(15,23,42,0.04)]">

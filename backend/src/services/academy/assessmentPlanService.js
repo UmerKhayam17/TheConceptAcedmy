@@ -266,10 +266,9 @@ async function listAssignments(sessionId, { category, planItemId, status } = {},
 
   if (isTeacherRole(actor)) {
     const combos = await getTeacherScopeCombos(actor._id, sessionId);
-    rows = rows.filter((a) => {
-      if (a.category === 'exam') return false;
-      return assignmentMatchesCombos(a, combos);
-    });
+    // Tests and exams of the teacher's own classes; the app shows only their own subject papers,
+    // and exam / test marks saving is limited to their subjects on the server.
+    rows = rows.filter((a) => assignmentMatchesCombos(a, combos));
   }
 
   await require('../exam/marksProgressService').attachAssignmentProgress(rows);

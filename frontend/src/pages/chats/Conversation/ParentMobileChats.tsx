@@ -16,7 +16,7 @@ import ParentChildSelectBanner, {
 import ParentEmptyMessage from "@/components/modules/parent/ParentEmptyMessage";
 import ParentMobilePageHeader from "@/components/modules/parent/ParentMobilePageHeader";
 import { cn } from "@/lib/utils";
-import { useNavigate } from "react-router-dom";
+import { useAppBack } from "@/hooks/useAppBack";
 
 type StaffUser = {
   _id: string;
@@ -74,7 +74,7 @@ function MintAvatar({ name, online }: { name: string; online?: boolean }) {
 /** Phone chat list — parent app; teachers get the same screen without the child filter. */
 export default function ParentMobileChats({ role = "parent" }: { role?: "parent" | "teacher" }) {
   const isTeacher = role === "teacher";
-  const navigate = useNavigate();
+  const goBack = useAppBack("/panel/teacher");
   const qc = useQueryClient();
   const { myId, setActiveId } = useChatUi();
   const { data: list = [], isLoading } = useConversations();
@@ -126,7 +126,7 @@ export default function ParentMobileChats({ role = "parent" }: { role?: "parent"
     <div className="flex h-full min-h-0 flex-col bg-white">
       <ParentMobilePageHeader
         title="Chats"
-        onBack={isTeacher ? () => navigate("/panel/teacher") : undefined}
+        onBack={isTeacher ? goBack : undefined}
         titleExtra={
           unreadTotal > 0 ? (
             <span className="grid h-5 min-w-5 place-items-center rounded-full bg-[#F43F5E] px-1.5 text-[11px] font-bold text-white">

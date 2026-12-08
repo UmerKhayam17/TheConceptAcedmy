@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useAppBack } from "@/hooks/useAppBack";
 import { useQuery } from "@tanstack/react-query";
 import { Check, Clock3, Coffee, UserRound } from "lucide-react";
 import ParentEmptyMessage from "@/components/modules/parent/ParentEmptyMessage";
@@ -136,7 +136,7 @@ function subjectName(slot?: ScheduleSlot) {
 }
 
 export default function ParentMobileTimetable({ sessionId }: { sessionId: string }) {
-  const navigate = useNavigate();
+  const goBack = useAppBack("/panel/parent");
   const { user } = useAuth();
   const [childId, setChildId] = useState(() => {
     try {
@@ -215,7 +215,7 @@ export default function ParentMobileTimetable({ sessionId }: { sessionId: string
 
   return (
     <div className="min-h-full bg-white pb-8">
-      <ParentMobilePageHeader title="Timetable" onBack={() => navigate("/panel/parent")} />
+      <ParentMobilePageHeader title="Timetable" onBack={goBack} />
 
       <div className="mx-4 flex items-center gap-3 rounded-[16px] bg-[#FEF6DC] px-3 py-3">
         <span className="grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-xl bg-white text-[#D97706]">

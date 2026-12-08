@@ -69,16 +69,15 @@ type Tile = { id: string; label: string; Icon: LucideIcon; color: string; ink: s
 const TILES: Tile[] = [
   { id: "my-classes", label: "My Classes", Icon: BookOpen, color: "#c9f2d5", ink: "#005a4e" },
   { id: "attendance", label: "Attendance", Icon: ClipboardCheck, color: "#ffe1a3", ink: "#eb5300" },
-  { id: "class-tests", label: "Tests & Marks", Icon: NotebookPen, color: "#c7e1f7", ink: "#125bc7" },
+  { id: "class-tests", label: "Marks", Icon: NotebookPen, color: "#c7e1f7", ink: "#125bc7" },
   { id: "timetable-mine", label: "Timetable", Icon: CalendarClock, color: "#e9c1f4", ink: "#5b20c5" },
   { id: "announcements", label: "Notice Board", Icon: Megaphone, color: "#f8c8d6", ink: "#d9165b" },
-  { id: "report-card", label: "Report Card", Icon: FileText, color: "#d6f0bb", ink: "#087645" },
+  { id: "report-card", label: "Results", Icon: FileText, color: "#d6f0bb", ink: "#087645" },
 ];
 
 type Row = { id: string; label: string; hint: string; Icon: LucideIcon; wrap: string; icon: string };
 const ROWS: Row[] = [
   { id: "parent-meetings", label: "Parent Meetings", hint: "Parents' meeting requests & your meetings", Icon: CalendarDays, wrap: "bg-[#DCFCE7]", icon: "text-[#087645]" },
-  { id: "term-results", label: "Exams", hint: "Mid-term & final exam marks", Icon: GraduationCap, wrap: "bg-[#DBEAFE]", icon: "text-[#0867cc]" },
   { id: "date-sheet", label: "Date Sheet", hint: "Upcoming test & exam dates", Icon: CalendarRange, wrap: "bg-[#E0E7FF]", icon: "text-[#4338CA]" },
   { id: "academic-calendar", label: "Academic Calendar", hint: "Holidays, events & important dates", Icon: CalendarRange, wrap: "bg-[#FEF3C7]", icon: "text-[#B45309]" },
   { id: "staff-attendance", label: "My Attendance", hint: "Your check-in & check-out record", Icon: Clock, wrap: "bg-[#BBF7D0]", icon: "text-[#16A34A]" },

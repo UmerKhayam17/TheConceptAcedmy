@@ -1,5 +1,6 @@
 import type { ComponentType } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { useLocation } from "react-router-dom";
+import { useAppBack } from "@/hooks/useAppBack";
 import { ArrowLeft, ChevronRight, Menu } from "lucide-react";
 import { useSidebar } from "@/components/ui/sidebar";
 import NotificationBell from "@/components/NotificationBell";
@@ -63,16 +64,25 @@ function PageIdentity({
 }
 
 /** Teacher phone title bar — same look as the parent app: back to home, title, menu. */
+/** Teacher phone app names: tests + exams marks entry is "Marks", report cards are "Results". */
+function teacherPhoneTitle(pathname: string, title: string) {
+  if (/\/exams\/(enter-tests|term-exams)(\/|$)/.test(pathname)) return "Marks";
+  if (/\/exams\/report-card(\/|$)/.test(pathname)) return "Results";
+  return title;
+}
+
 function TeacherPhoneBar({ title }: { title: string }) {
-  const navigate = useNavigate();
+  const goBack = useAppBack("/panel/teacher");
+  const { pathname } = useLocation();
+  title = teacherPhoneTitle(pathname, title);
   const { setOpenMobile } = useSidebar();
   return (
     <div className="bg-white px-4 pb-2.5 pt-[calc(var(--safe-top)+0.5rem)] md:hidden">
       <div className="relative flex h-10 items-center">
         <button
           type="button"
-          onClick={() => navigate("/panel/teacher")}
-          aria-label="Back to home"
+          onClick={goBack}
+          aria-label="Back"
           className="relative z-10 grid h-9 w-9 place-items-center rounded-full bg-[#DBEAFE] text-[#1F2937]"
         >
           <ArrowLeft className="h-[18px] w-[18px]" strokeWidth={2.25} />

@@ -41,7 +41,8 @@ const getExamStudents = catchAsync(async (req, res) => {
 });
 
 const enterMarks = catchAsync(async (req, res) => {
-  const saved = await examService.enterMarks(req.params.id, req.body.marks, req.user._id);
+  const teacherId = roleNameOf(req) === 'teacher' ? req.user._id : undefined;
+  const saved = await examService.enterMarks(req.params.id, req.body.marks, req.user._id, { teacherId });
   res.json({ success: true, data: saved });
 });
 
@@ -51,7 +52,8 @@ const uploadExamPaper = catchAsync(async (req, res) => {
     req.params.id,
     req.params.studentId,
     req.params.subjectId,
-    req.file
+    req.file,
+    { teacherId: roleNameOf(req) === 'teacher' ? req.user._id : undefined },
   );
   res.status(201).json({ success: true, data });
 });

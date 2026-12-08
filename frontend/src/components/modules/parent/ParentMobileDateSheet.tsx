@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useAppBack } from "@/hooks/useAppBack";
 import { useQuery } from "@tanstack/react-query";
 import { BookOpen, Download, UserRound } from "lucide-react";
 import ParentEmptyMessage from "@/components/modules/parent/ParentEmptyMessage";
@@ -90,7 +90,7 @@ function downloadBlob(blob: Blob, filename: string) {
 }
 
 export default function ParentMobileDateSheet() {
-  const navigate = useNavigate();
+  const goBack = useAppBack("/panel/parent");
   const { user } = useAuth();
   const { toast } = useToast();
   const [childId, setChildId] = useState(() => {
@@ -333,7 +333,7 @@ export default function ParentMobileDateSheet() {
 
   return (
     <div className="min-h-full bg-white pb-8">
-      <ParentMobilePageHeader title="Date Sheet" onBack={() => navigate("/panel/parent")} />
+      <ParentMobilePageHeader title="Date Sheet" onBack={goBack} />
 
       <div className="mx-4 flex items-center gap-3 rounded-[18px] bg-[#FEF6DC] px-3.5 py-3">
         <span className="grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-full bg-white text-[#D97706]">

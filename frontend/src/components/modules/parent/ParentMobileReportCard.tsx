@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useAppBack } from "@/hooks/useAppBack";
 import { useQuery } from "@tanstack/react-query";
 import { Download, UserRound } from "lucide-react";
 import ParentEmptyMessage from "@/components/modules/parent/ParentEmptyMessage";
@@ -162,7 +162,7 @@ function subjectLinesFor(row: ReportRow): SubjectLine[] {
 }
 
 export default function ParentMobileReportCard() {
-  const navigate = useNavigate();
+  const goBack = useAppBack("/panel/parent");
   const { user } = useAuth();
   const { toast } = useToast();
   const [childId, setChildId] = useState(() => {
@@ -336,7 +336,7 @@ export default function ParentMobileReportCard() {
     <div className="min-h-full bg-white pb-8">
       <ParentMobilePageHeader
         title="Result Card"
-        onBack={() => (viewing ? setViewing(false) : navigate("/panel/parent"))}
+        onBack={() => (viewing ? setViewing(false) : goBack())}
         trailing={
           <button
             type="button"

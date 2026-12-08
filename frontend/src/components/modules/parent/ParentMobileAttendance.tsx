@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useAppBack } from "@/hooks/useAppBack";
 import { useQuery } from "@tanstack/react-query";
 import { UserRound } from "lucide-react";
 import ParentEmptyMessage from "@/components/modules/parent/ParentEmptyMessage";
@@ -134,7 +134,7 @@ function DetailRow({ label, value, pill, strong }: { label: string; value: strin
 }
 
 export default function ParentMobileAttendance() {
-  const navigate = useNavigate();
+  const goBack = useAppBack("/panel/parent");
   const { user } = useAuth();
   const todayYmd = schoolDayYmd(new Date());
   const [todayYear, todayMonth, todayDay] = todayYmd.split("-").map(Number);
@@ -223,7 +223,7 @@ export default function ParentMobileAttendance() {
 
   return (
     <div className="min-h-full bg-white pb-8">
-      <ParentMobilePageHeader title="Attendance" onBack={() => navigate("/panel/parent")} />
+      <ParentMobilePageHeader title="Attendance" onBack={goBack} />
 
       <div className="mx-4 flex items-center gap-3 rounded-[18px] bg-[#FEF6DC] px-3.5 py-3">
         <span className="grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-full bg-white text-[#D97706]">
