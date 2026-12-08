@@ -41,6 +41,8 @@ import { matchesPanelSearch } from "@/lib/panelSearch";
 import { recordIsAbsent } from "@/lib/marksValidation";
 import { gradeRemarks, isUngraded, letterGrade } from "@/lib/examGrading";
 import { cn } from "@/lib/utils";
+import { usePhoneLayout } from "@/components/modules/teacher/usePhoneLayout";
+import { Search } from "lucide-react";
 import { AbsentBadge } from "@/components/modules/exams/MarksAbsentToggle";
 
 function idOf(ref: string | { _id: string } | undefined | null): string {
@@ -103,7 +105,7 @@ type TestStudentListRow = ClassTestEntryRow & {
 export default function ReportCardDetailPage({
   kind,
   id,
-  role: _role,
+  role,
   caps: _caps,
 }: {
   kind: "test" | "exam";
@@ -112,6 +114,11 @@ export default function ReportCardDetailPage({
   caps: ModuleActionCaps;
 }) {
   const { toast } = useToast();
+  const phone = usePhoneLayout();
+  // Teacher phone: students as compact app-style rows instead of the wide table.
+  const phoneRows = phone && role === "teacher";
+  const [phoneFilter, setPhoneFilter] = useState<"all" | "passed" | "low" | "absent">("all");
+  const [phoneSort, setPhoneSort] = useState<"roll" | "top" | "low">("roll");
   const [studentSearch, setStudentSearch] = useState("");
   const [printingId, setPrintingId] = useState<string | null>(null);
 
@@ -407,6 +414,105 @@ export default function ReportCardDetailPage({
 
   return (
     <div className="space-y-4">
+      {phoneRows ? (
+        <div className="-mt-2 space-y-3">
+          <section className="relative overflow-hidden rounded-[24px] bg-[linear-gradient(135deg,#071958,#0739ac_62%,#0873ed)] p-4 text-white shadow-[0_10px_24px_#123f8238]">
+            <span className="pointer-events-none absolute -right-8 -top-10 h-32 w-32 rounded-full border-[14px] border-white/10" />
+            <span className="relative inline-flex rounded-full bg-white/20 px-2.5 py-0.5 text-[11px] font-extrabold uppercase tracking-wide">
+              {kind === "test" ? "Class test" : "Term exam"}
+            </span>
+            <h2 className="relative mt-2 text-[21px] font-extrabold leading-tight">{headingTitle}</h2>
+            {[headingMeta, scheduleLine].filter(Boolean).length ? (
+              <p className="relative mt-0.5 line-clamp-2 text-[13px] font-semibold text-white/80">
+                {[headingMeta, scheduleLine].filter(Boolean).join(" · ")}
+              </p>
+            ) : null}
+            <div className="relative mt-3 grid grid-cols-4 gap-1.5 text-center">
+              {(
+                [
+                  ["Students", studentsLoading ? "…" : stats.total],
+                  ["Passed", studentsLoading ? "…" : stats.graded],
+                  ["Need help", studentsLoading ? "…" : stats.ungraded],
+                  ["Average", studentsLoading ? "…" : `${stats.avgPct}%`],
+                ] as const
+              ).map(([k, v]) => (
+                <span key={k} className="rounded-xl bg-white/15 px-1 py-2">
+                  <span className="block text-[17px] font-extrabold leading-none">{v}</span>
+                  <span className="mt-1 block text-[10px] font-bold text-white/80">{k}</span>
+                </span>
+              ))}
+            </div>
+            <button
+              type="button"
+              disabled={printingId === "all" || listCount === 0}
+              onClick={() => void printAll()}
+              className="relative mt-3 flex h-11 w-full items-center justify-center gap-2 rounded-2xl bg-white text-[14px] font-bold text-[#0739ac] disabled:opacity-60"
+            >
+              {printingId === "all" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Printer className="h-4 w-4" />}
+              Print all report cards
+            </button>
+          </section>
+
+          <label className="flex h-12 items-center gap-2 rounded-2xl border border-[#d7e6f5] bg-white px-4 shadow-[0_5px_12px_#194a8112]">
+            <Search className="h-5 w-5 text-[#94A3B8]" />
+            <input
+              value={studentSearch}
+              onChange={(e) => setStudentSearch(e.target.value)}
+              placeholder="Search by name or roll no…"
+              className="min-w-0 flex-1 bg-transparent text-[15px] outline-none placeholder:text-[#94A3B8]"
+            />
+          </label>
+
+          <div className="-mx-4 flex gap-2 overflow-x-auto px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" aria-label="Show">
+            {(
+              [
+                ["all", "All"],
+                ["passed", "Passed"],
+                ["low", "Below 40%"],
+                ["absent", "Absent"],
+              ] as const
+            ).map(([k, label]) => (
+              <button
+                key={k}
+                type="button"
+                aria-pressed={phoneFilter === k}
+                onClick={() => setPhoneFilter(k)}
+                className={cn(
+                  "h-9 shrink-0 rounded-full px-4 text-[13px] font-semibold",
+                  phoneFilter === k ? "bg-[#0867cc] text-white" : "border border-[#E2E8F0] bg-white text-[#64748B]",
+                )}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <div className="flex items-center gap-2" aria-label="Sort">
+            <span className="text-[12px] font-bold uppercase tracking-wide text-[#94A3B8]">Sort</span>
+            {(
+              [
+                ["roll", "Roll no."],
+                ["top", "Top marks"],
+                ["low", "Lowest marks"],
+              ] as const
+            ).map(([k, label]) => (
+              <button
+                key={k}
+                type="button"
+                aria-pressed={phoneSort === k}
+                onClick={() => setPhoneSort(k)}
+                className={cn(
+                  "h-8 rounded-lg px-3 text-[12.5px] font-bold",
+                  phoneSort === k ? "bg-[#DBEAFE] text-[#0867cc]" : "text-[#64748B]",
+                )}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : null}
+      {!phoneRows && (
+      <>
       <div className="rounded-xl border-0 bg-white px-4 py-3 sm:px-5 sm:py-3.5 shadow-sm ring-1 ring-black/[0.04]">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex min-w-0 items-center gap-3">
@@ -509,9 +615,11 @@ export default function ReportCardDetailPage({
           </FilterToolbarActions>
         </FilterToolbar>
       </div>
+      </>
+      )}
 
       <div className="rounded-xl border border-slate-200 bg-white shadow-sm overflow-hidden">
-        <div className="px-4 py-3 border-b border-slate-200 bg-slate-50/80 flex items-center justify-between gap-2">
+        <div className={cn("px-4 py-3 border-b border-slate-200 bg-slate-50/80 flex items-center justify-between gap-2", phoneRows && "hidden")}>
           <div>
             <p className="text-sm font-semibold text-[#1a2b4b]">Student report cards</p>
             <p className="text-xs text-slate-500">
@@ -540,7 +648,50 @@ export default function ReportCardDetailPage({
           </p>
         )}
 
-        {kind === "test" && testStudents.length > 0 && (
+        {phoneRows && listCount > 0 && phoneFilter !== "all" && phoneCount(
+          kind === "test"
+            ? testStudents.map((row) => ({ pct: reportPct(row.obtainedTotal, row.marksTotal), absent: row.isFullyAbsent }))
+            : examStudents.map((r) => {
+                const marks = r.subjectMarks || [];
+                return {
+                  pct: r.percentage != null ? Number(r.percentage) : reportPct(Number(r.obtainedMarks) || 0, Number(r.totalMarks) || 0),
+                  absent: marks.length > 0 && marks.every((m) => recordIsAbsent(m)),
+                };
+              }),
+          phoneFilter,
+        ) === 0 ? (
+          <p className="px-4 py-8 text-center text-[14px] font-semibold text-[#64748B]">No students in this group.</p>
+        ) : null}
+
+        {kind === "test" && testStudents.length > 0 && phoneRows && (
+          <ul className="divide-y divide-[#EEF2F6]" aria-label="Student report cards">
+            {phoneOrder(
+              testStudents.map((row) => ({ row, pct: reportPct(row.obtainedTotal, row.marksTotal), absent: row.isFullyAbsent, roll: row.student.rollNumber || "" })),
+              phoneFilter,
+              phoneSort,
+            ).map(({ row, pct }, idx) => {
+              return (
+                <PhoneStudentRow
+                  key={row.student._id}
+                  index={idx + 1}
+                  name={row.student.studentName || "—"}
+                  roll={row.student.rollNumber || ""}
+                  father={row.student.fatherName || ""}
+                  obtained={row.obtainedTotal}
+                  total={row.marksTotal}
+                  pct={pct}
+                  absent={row.isFullyAbsent}
+                  viewing={printingId === `view:${row.student._id}`}
+                  printing={printingId === `print:${row.student._id}`}
+                  onView={() => void openTestCard(row.student._id, "view")}
+                  onPrint={() => void openTestCard(row.student._id, "print")}
+                />
+              );
+            })}
+          </ul>
+        )}
+
+        {kind === "test" && testStudents.length > 0 && !phoneRows && (
           <div className="overflow-x-auto">
             <table className="w-full text-sm min-w-[920px]">
               <thead>
@@ -661,7 +812,47 @@ export default function ReportCardDetailPage({
           </div>
         )}
 
-        {kind === "exam" && examStudents.length > 0 && (
+        {kind === "exam" && examStudents.length > 0 && phoneRows && (
+          <ul className="divide-y divide-[#EEF2F6]" aria-label="Student report cards">
+            {phoneOrder(
+              examStudents.map((r) => {
+                const marks = r.subjectMarks || [];
+                const ob = Number(r.obtainedMarks) || 0;
+                const tot = Number(r.totalMarks) || 0;
+                return {
+                  row: r,
+                  pct: r.percentage != null ? Math.round(Number(r.percentage) * 10) / 10 : reportPct(ob, tot),
+                  absent: marks.length > 0 && marks.every((m) => recordIsAbsent(m)),
+                  roll: r.academyStudent?.rollNumber || "",
+                };
+              }),
+              phoneFilter,
+              phoneSort,
+            ).map(({ row: r, pct, absent }, idx) => {
+              const obtained = Number(r.obtainedMarks) || 0;
+              const total = Number(r.totalMarks) || 0;
+              return (
+                <PhoneStudentRow
+                  key={r._id}
+                  index={idx + 1}
+                  name={r.academyStudent?.studentName || "—"}
+                  roll={r.academyStudent?.rollNumber || ""}
+                  father={r.academyStudent?.fatherName || ""}
+                  obtained={obtained}
+                  total={total}
+                  pct={pct}
+                  absent={absent}
+                  viewing={printingId === `view:${r._id}`}
+                  printing={printingId === `print:${r._id}`}
+                  onView={() => void openExamCard(r, "view")}
+                  onPrint={() => void openExamCard(r, "print")}
+                />
+              );
+            })}
+          </ul>
+        )}
+
+        {kind === "exam" && examStudents.length > 0 && !phoneRows && (
           <div className="overflow-x-auto">
             <table className="w-full text-sm min-w-[920px]">
               <thead>
@@ -796,4 +987,116 @@ export default function ReportCardDetailPage({
       </div>
     </div>
   );
+}
+
+
+function gradeTone(grade: string, absent: boolean) {
+  if (absent) return "bg-[#F1F5F9] text-[#64748B]";
+  if (/^A/.test(grade)) return "bg-[#DCFCE7] text-[#15803D]";
+  if (/^B/.test(grade)) return "bg-[#DBEAFE] text-[#1D4ED8]";
+  if (/^C/.test(grade)) return "bg-[#FEF3C7] text-[#B45309]";
+  return "bg-[#FEE2E2] text-[#B91C1C]";
+}
+
+/** One student on the teacher phone: marks bar, grade, remark, view / print. */
+function PhoneStudentRow({
+  index,
+  name,
+  roll,
+  father,
+  obtained,
+  total,
+  pct,
+  absent,
+  viewing,
+  printing,
+  onView,
+  onPrint,
+}: {
+  index: number;
+  name: string;
+  roll: string;
+  father: string;
+  obtained: number;
+  total: number;
+  pct: number;
+  absent: boolean;
+  viewing: boolean;
+  printing: boolean;
+  onView: () => void;
+  onPrint: () => void;
+}) {
+  const grade = absent ? "—" : letterGrade(pct);
+  const remark = absent ? "Absent" : gradeRemarks(pct);
+  const low = absent || isUngraded(pct);
+  const bar = absent ? "bg-[#CBD5E1]" : pct >= 60 ? "bg-[#16A34A]" : pct >= 40 ? "bg-[#F59E0B]" : "bg-[#EF4444]";
+  return (
+    <li className="flex items-center gap-3 px-4 py-3">
+      <span className="w-5 shrink-0 text-center text-[12px] font-bold text-[#94A3B8]">{index}</span>
+      <span className="min-w-0 flex-1">
+        <span className="flex items-center gap-2">
+          <span className="truncate text-[15px] font-extrabold text-[#08215a]">{name}</span>
+          <span className={cn("shrink-0 rounded-md px-1.5 py-0.5 text-[11.5px] font-extrabold", gradeTone(grade, absent))}>{grade}</span>
+        </span>
+        <span className="block truncate text-[12px] font-medium text-[#64748B]">
+          {[roll, father && `Father: ${father}`].filter(Boolean).join(" · ") || "—"}
+        </span>
+        <span className="mt-1.5 flex items-center gap-2">
+          <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-[#EEF2F6]">
+            <span className={cn("block h-full rounded-full", bar)} style={{ width: `${absent ? 0 : Math.min(100, Math.max(0, pct))}%` }} />
+          </span>
+          <span className="shrink-0 text-[12px] font-bold tabular-nums text-[#334155]">
+            {absent ? "Absent" : `${obtained}/${total} · ${pct}%`}
+          </span>
+        </span>
+        <span className={cn("mt-0.5 block text-[11.5px] font-semibold", low ? "text-[#B91C1C]" : "text-[#64748B]")}>{remark}</span>
+      </span>
+      <span className="flex shrink-0 flex-col gap-1.5">
+        <button
+          type="button"
+          onClick={onView}
+          disabled={viewing || printing}
+          aria-label={`View ${name}'s report card`}
+          className="grid h-9 w-9 place-items-center rounded-xl bg-[#EFF6FF] text-[#0867cc] disabled:opacity-50"
+        >
+          {viewing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Eye className="h-4 w-4" />}
+        </button>
+        <button
+          type="button"
+          onClick={onPrint}
+          disabled={viewing || printing}
+          aria-label={`Print ${name}'s report card`}
+          className="grid h-9 w-9 place-items-center rounded-xl bg-[#0867cc] text-white disabled:opacity-50"
+        >
+          {printing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Printer className="h-4 w-4" />}
+        </button>
+      </span>
+    </li>
+  );
+}
+
+
+type PhoneFilter = "all" | "passed" | "low" | "absent";
+
+function phoneMatch(item: { pct: number; absent: boolean }, filter: PhoneFilter) {
+  if (filter === "absent") return item.absent;
+  if (filter === "low") return !item.absent && isUngraded(item.pct);
+  if (filter === "passed") return !item.absent && !isUngraded(item.pct);
+  return true;
+}
+
+function phoneCount(items: { pct: number; absent: boolean }[], filter: PhoneFilter) {
+  return items.filter((i) => phoneMatch(i, filter)).length;
+}
+
+/** Filter + sort the phone student list (roll number, top marks or lowest marks first). */
+function phoneOrder<T extends { pct: number; absent: boolean; roll: string }>(
+  items: T[],
+  filter: PhoneFilter,
+  sort: "roll" | "top" | "low",
+): T[] {
+  const list = items.filter((i) => phoneMatch(i, filter));
+  if (sort === "roll") return list.sort((a, b) => a.roll.localeCompare(b.roll, undefined, { numeric: true }));
+  const score = (i: T) => (i.absent ? -1 : i.pct);
+  return list.sort((a, b) => (sort === "top" ? score(b) - score(a) : score(a) - score(b)));
 }

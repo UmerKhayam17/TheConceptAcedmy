@@ -3,13 +3,19 @@ import { Link, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
   Award,
+  CalendarDays,
   CheckCircle2,
+  ChevronRight,
   ClipboardList,
   Eye,
   FileBadge,
+  FileText,
   Loader2,
+  Search,
   Users,
 } from "lucide-react";
+import { usePhoneLayout } from "@/components/modules/teacher/usePhoneLayout";
+import { fetchTeacherAssignments } from "@/lib/timetableApi";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -159,6 +165,7 @@ export default function ReportCardPanel({ caps: _caps }: { caps: ModuleActionCap
   const navigate = useNavigate();
   const role = user?.role;
   const isParent = user?.role === "parent";
+  const phone = usePhoneLayout();
 
   const { data: sessions = [] } = useQuery({
     queryKey: ["academic-sessions"],
@@ -357,6 +364,18 @@ export default function ReportCardPanel({ caps: _caps }: { caps: ModuleActionCap
     );
     return testStudentsCount + examStudentsCount;
   }, [publishedTestBatches, publishedExamsQ.data]);
+
+  if (phone && role === "teacher") {
+    return (
+      <TeacherPhoneReportList
+        batches={publishedTestBatches}
+        exams={publishedExamsQ.data || []}
+        loading={listLoading}
+        sessionId={effectiveSessionId}
+        onOpen={(k, id) => navigate(k === "test" ? reportCardTestHref("teacher", id) : reportCardExamHref("teacher", id))}
+      />
+    );
+  }
 
   return (
     <div className="space-y-4">
@@ -734,6 +753,217 @@ export default function ReportCardPanel({ caps: _caps }: { caps: ModuleActionCap
             )}
           </div>
         </>
+      )}
+    </div>
+  );
+}
+
+
+/** Teacher phone: published tests / exams as app-style cards → tap to open the students' report cards. */
+function TeacherPhoneReportList({
+  batches,
+  exams,
+  loading,
+  sessionId,
+  onOpen,
+}: {
+  batches: PublishedTestBatch[];
+  exams: { exam: Exam; studentCount: number }[];
+  loading: boolean;
+  sessionId: string;
+  onOpen: (kind: "test" | "exam", id: string) => void;
+}) {
+  const [kind, setKind] = useState<"all" | "test" | "exam">("all");
+  const [classKey, setClassKey] = useState("all");
+  const [search, setSearch] = useState("");
+  const { data: mine = [] } = useQuery({
+    queryKey: ["my-teacher-assignments", sessionId],
+    queryFn: () => fetchTeacherAssignments({ sessionId }),
+    enabled: Boolean(sessionId),
+    staleTime: 60_000,
+  });
+  const nameOf = (r: unknown) => (r && typeof r === "object" ? String((r as { name?: string }).name || "") : "");
+  const myClassIds = useMemo(() => new Set(mine.map((a) => idOf(a.class as never))), [mine]);
+  const mySections = useMemo(() => new Set(mine.map((a) => `${idOf(a.class as never)}:${idOf(a.section as never)}`)), [mine]);
+  const chips = useMemo(() => {
+    const m = new Map<string, string>();
+    mine.forEach((a) => m.set(idOf(a.class as never), nameOf(a.class)));
+    return [...m.entries()].sort((x, y) => x[1].localeCompare(y[1]));
+  }, [mine]);
+
+  type Item = {
+    key: string;
+    kind: "test" | "exam";
+    id: string;
+    title: string;
+    sub: string;
+    typeLabel: string;
+    classId: string;
+    classLine: string;
+    subjects: string[];
+    date: string;
+    sortDate: number;
+    students: number;
+  };
+  const items = useMemo(() => {
+    const out: Item[] = [];
+    batches.forEach((b) => {
+      const t = b.primaryTest;
+      const classId = idOf(t.classId);
+      const sectionId = testSectionId(t);
+      if (mine.length && (!myClassIds.has(classId) || (sectionId && !mySections.has(`${classId}:${sectionId}`)))) return;
+      out.push({
+        key: `t-${b.key}`,
+        kind: "test",
+        id: t._id,
+        title: t.occurrenceIndex != null ? `Test ${t.occurrenceIndex}` : t.title,
+        sub: t.occurrenceIndex != null ? t.title : "",
+        typeLabel: assessmentTypeLabel(t.assessmentType) || "Test",
+        classId,
+        classLine: [testClassName(t), testSectionName(t) && testSectionName(t) !== "—" ? `Section ${testSectionName(t)}` : "All sections"].join(" · "),
+        subjects: b.subjectNames,
+        date: formatBatchDateRangeLabel(b.dateFrom, b.dateTo),
+        sortDate: new Date(b.dateFrom || 0).getTime(),
+        students: b.studentCount,
+      });
+    });
+    exams.forEach(({ exam, studentCount }) => {
+      const classId = idOf(exam.academyClass as never);
+      if (mine.length && !myClassIds.has(classId)) return;
+      out.push({
+        key: `e-${exam._id}`,
+        kind: "exam",
+        id: exam._id,
+        title: exam.title,
+        sub: exam.sessionLabel || "",
+        typeLabel: exam.type || "Exam",
+        classId,
+        classLine: classNameOfExam(exam),
+        subjects: [],
+        date: exam.startDate ? formatDateSheetDate(exam.startDate) : "—",
+        sortDate: new Date(exam.startDate || 0).getTime(),
+        students: studentCount,
+      });
+    });
+    const q = search.trim().toLowerCase();
+    return out
+      .filter((i) => kind === "all" || i.kind === kind)
+      .filter((i) => classKey === "all" || i.classId === classKey)
+      .filter((i) => !q || `${i.title} ${i.sub} ${i.classLine} ${i.subjects.join(" ")} ${i.typeLabel}`.toLowerCase().includes(q))
+      .sort((a, b) => b.sortDate - a.sortDate);
+  }, [batches, exams, mine, myClassIds, mySections, kind, classKey, search]);
+
+  return (
+    <div className="-mt-2 space-y-3.5">
+      <div className="grid grid-cols-3 gap-1 rounded-2xl bg-[#EEF2F7] p-1" role="tablist" aria-label="Type">
+        {(
+          [
+            ["all", "All"],
+            ["test", "Tests"],
+            ["exam", "Exams"],
+          ] as const
+        ).map(([k, label]) => (
+          <button
+            key={k}
+            type="button"
+            role="tab"
+            aria-selected={kind === k}
+            onClick={() => setKind(k)}
+            className={cn("h-10 rounded-xl text-[14px] font-bold", kind === k ? "bg-white text-[#0867cc] shadow-sm" : "text-[#64748B]")}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      {chips.length > 1 ? (
+        <div className="-mx-4 flex gap-2 overflow-x-auto px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" aria-label="Class">
+          {[["all", "All my classes"] as [string, string], ...chips].map(([k, label]) => (
+            <button
+              key={k}
+              type="button"
+              aria-pressed={classKey === k}
+              onClick={() => setClassKey(k)}
+              className={cn(
+                "h-9 shrink-0 rounded-full px-4 text-[13px] font-semibold",
+                classKey === k ? "bg-[#0867cc] text-white" : "border border-[#E2E8F0] bg-white text-[#64748B]",
+              )}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      ) : null}
+      <label className="flex h-12 items-center gap-2 rounded-2xl border border-[#d7e6f5] bg-white px-4 shadow-[0_5px_12px_#194a8112]">
+        <Search className="h-5 w-5 text-[#94A3B8]" />
+        <input
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Search test, exam, subject…"
+          className="min-w-0 flex-1 bg-transparent text-[15px] outline-none placeholder:text-[#94A3B8]"
+        />
+      </label>
+
+      {loading ? (
+        <div className="space-y-3">
+          {[0, 1].map((i) => (
+            <div key={i} className="h-36 animate-pulse rounded-[22px] bg-white" />
+          ))}
+        </div>
+      ) : items.length === 0 ? (
+        <div className="rounded-[20px] bg-white px-4 py-10 text-center shadow-sm">
+          <FileBadge className="mx-auto h-8 w-8 text-[#94A3B8]" />
+          <p className="mt-2 text-[15px] font-extrabold text-[#08215a]">{search ? "Nothing matches your search" : "No report cards yet"}</p>
+          <p className="mt-0.5 text-[13px] text-[#64748B]">Tests and exams with marks entered show here, ready to print.</p>
+        </div>
+      ) : (
+        <ul className="space-y-3" aria-label="Report cards">
+          {items.map((i) => (
+            <li key={i.key} className="overflow-hidden rounded-[22px] border border-[#E2E8F0] bg-white shadow-[0_6px_18px_rgba(15,23,42,0.05)]">
+              <button type="button" onClick={() => onOpen(i.kind, i.id)} className="block w-full px-4 pb-3 pt-3.5 text-left">
+                <span className="flex items-center gap-2">
+                  <span
+                    className={cn(
+                      "rounded-full px-2.5 py-0.5 text-[11px] font-extrabold uppercase tracking-wide",
+                      i.kind === "exam" ? "bg-[#EDE9FE] text-[#6D28D9]" : "bg-[#E0F2FE] text-[#0369A1]",
+                    )}
+                  >
+                    {i.typeLabel}
+                  </span>
+                  <span className="ml-auto inline-flex items-center gap-1 text-[12px] font-semibold text-[#94A3B8]">
+                    <CalendarDays className="h-3.5 w-3.5" />
+                    {i.date}
+                  </span>
+                </span>
+                <span className="mt-2 block text-[17px] font-extrabold leading-tight text-[#08215a]">{i.title}</span>
+                {i.sub ? <span className="block truncate text-[12.5px] font-semibold text-[#64748B]">{i.sub}</span> : null}
+                <span className="mt-0.5 block text-[13px] font-semibold text-[#0863c5]">{i.classLine}</span>
+                {i.subjects.length ? (
+                  <span className="mt-2 flex flex-wrap gap-1.5">
+                    {i.subjects.map((sname) => (
+                      <span key={sname} className="inline-flex items-center gap-1 rounded-full bg-[#F1F5F9] px-2.5 py-0.5 text-[12px] font-semibold text-[#334155]">
+                        <FileText className="h-3 w-3" />
+                        {sname}
+                      </span>
+                    ))}
+                  </span>
+                ) : null}
+              </button>
+              <div className="flex items-center gap-3 border-t border-[#EEF2F6] px-4 py-2.5">
+                <span className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-[#475569]">
+                  <Users className="h-4 w-4 text-[#94A3B8]" />
+                  {i.students} student{i.students === 1 ? "" : "s"}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => onOpen(i.kind, i.id)}
+                  className="ml-auto inline-flex h-10 items-center gap-1.5 rounded-xl bg-[#0867cc] px-4 text-[13.5px] font-bold text-white"
+                >
+                  View report cards <ChevronRight className="h-4 w-4" />
+                </button>
+              </div>
+            </li>
+          ))}
+        </ul>
       )}
     </div>
   );
