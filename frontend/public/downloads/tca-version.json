@@ -1,9 +1,9 @@
 {
-  "versionCode": 3648254,
+  "versionCode": 3648327,
   "versionName": "2026.12.8",
   "apk": "/downloads/tca.apk",
-  "size": 13673495,
-  "sha256": "b22cafaad374b129934ccca988d0f9a5056cb5f3881c5e2ce6800fdf558bc6aa",
-  "notes": "Faster camera that opens instantly, plus the new teacher app screens.",
+  "size": 13674395,
+  "sha256": "5fe3afdeeb8ae2df33dad646a367f5aee7637705c3c7859cc27bd12aefd68941",
+  "notes": "Faster teacher app: screens open instantly, quicker attendance list and camera.",
   "force": false
 }
