@@ -66,6 +66,9 @@ async function chatFetch(path: string, options: RequestInit = {}): Promise<ChatR
 const api = {
   searchUsers: (q, limit?: number) =>
     chatFetch(`/chat/users/search?q=${encodeURIComponent(q || "")}${limit ? `&limit=${limit}` : ""}`),
+  /** Staff only: a class/section's students (with their parents' accounts) and assigned teachers. */
+  usersByClass: (classId: string, sectionId?: string) =>
+    chatFetch(`/chat/users/by-class?classId=${encodeURIComponent(classId)}${sectionId ? `&sectionId=${encodeURIComponent(sectionId)}` : ""}`),
   getConversations: () => chatFetch("/chat/conversations"),
   getConversation: (id) => chatFetch(`/chat/conversations/${id}`),
   getOrCreateDirect: (targetUserId) => chatFetch(`/chat/conversations/direct/${targetUserId}`),

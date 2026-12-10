@@ -388,6 +388,7 @@ function chatMessage({ conversationId, senderName, text, type, recipientIds }) {
 }
 
 module.exports = {
+  parentIdsByStudent,
   notifyParentsOfStudents,
   notifyParentsOnce,
   attendanceMarked,

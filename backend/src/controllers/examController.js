@@ -136,6 +136,8 @@ const resultPdf = catchAsync(async (req, res) => {
   const studentId = result.academyStudent?._id || result.academyStudent;
   if (role === 'parent' && studentId) {
     await assertParentOwnsStudent(req, studentId);
+    // Parents only get result cards the admin has published.
+    if (!result.isPublished) throw new ApiError(403, 'This result is not published yet');
   } else if (role === 'student') {
     const linked = req.user?.academyStudentId || req.user?.studentId;
     if (linked && String(linked) !== String(studentId)) {

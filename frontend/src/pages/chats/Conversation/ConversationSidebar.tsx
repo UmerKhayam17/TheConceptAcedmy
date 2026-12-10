@@ -28,7 +28,7 @@ export default function ConversationSidebar({ collapsed, setCollapsed }) {
 
   return (
     <div
-      className={`${collapsed ? "w-0 overflow-hidden" : "w-[360px]"} transition-all duration-300 flex-shrink-0 flex flex-col h-full`}
+      className={`${collapsed ? "w-full md:w-0 md:overflow-hidden" : "w-full md:w-[300px] lg:w-[340px] xl:w-[360px]"} transition-all duration-300 flex-shrink-0 flex flex-col h-full`}
       style={{ borderRight: "1px solid #e9edef", background: "#fff" }}
     >
       {/* ── Header ──────────────────────────────────────── */}

@@ -259,9 +259,10 @@ export default function ReportCardPanel({ caps: _caps }: { caps: ModuleActionCap
         exams.map(async (exam) => {
           try {
             const results = await fetchExamResults(exam._id);
-            const published = (results || []).filter((r) => r.isPublished);
-            if (!published.length) return null;
-            return { exam, results: published, studentCount: published.length };
+            // Admin and teacher see result cards before they are published, too.
+            const all = results || [];
+            if (!all.length) return null;
+            return { exam, results: all, studentCount: all.length };
           } catch {
             return null;
           }

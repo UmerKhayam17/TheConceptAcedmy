@@ -13,6 +13,7 @@ import {
   useConversations,
 } from "@/services/socket/chat.api";
 import { cn } from "@/lib/utils";
+import { usePhoneLayout } from "@/components/modules/teacher/usePhoneLayout";
 
 function ChatPageInner({ canParticipate }: { canParticipate: boolean }) {
   const { user } = useAuth();
@@ -23,6 +24,8 @@ function ChatPageInner({ canParticipate }: { canParticipate: boolean }) {
   const { activeId, setActiveId } = useChatUi();
   const [searchParams, setSearchParams] = useSearchParams();
   const [collapsed, setCollapsed] = useState(false);
+  // Staff on a phone: one pane at a time (list, or the open chat with a back arrow).
+  const smallScreen = usePhoneLayout();
 
   const closeParentChat = () => {
     setActiveId(null);
@@ -89,8 +92,10 @@ function ChatPageInner({ canParticipate }: { canParticipate: boolean }) {
       </div>
     )}
     <div className={cn("flex h-full bg-[#f0f2f5] overflow-hidden", phoneApp && "hidden md:flex")}>
-      <ConversationSidebar collapsed={collapsed} setCollapsed={setCollapsed} />
-      {collapsed && (
+      <div className={cn("h-full w-full md:w-auto", activeId ? "hidden md:flex" : "flex")}>
+        <ConversationSidebar collapsed={collapsed && !smallScreen} setCollapsed={setCollapsed} />
+      </div>
+      {collapsed && !smallScreen && (
         <div className="fixed top-24 -translate-y-1/2 z-50 transition-all duration-500">
           <button
             type="button"
@@ -102,13 +107,14 @@ function ChatPageInner({ canParticipate }: { canParticipate: boolean }) {
         </div>
       )}
 
-      <div className="flex-1 flex flex-col min-w-0">
+      <div className={cn("flex-1 flex-col min-w-0", activeId ? "flex" : "hidden md:flex")}>
         {activeId ? (
           <ChatWindow
             conversationId={activeId}
             collapsed={collapsed}
             setCollapsed={setCollapsed}
             canParticipate={canParticipate}
+            onBack={smallScreen ? closeParentChat : undefined}
           />
         ) : (
           <EmptyChatPlaceholder />

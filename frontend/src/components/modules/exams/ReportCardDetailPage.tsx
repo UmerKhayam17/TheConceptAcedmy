@@ -174,8 +174,9 @@ export default function ReportCardDetailPage({
   const examResultsQ = useQuery({
     queryKey: ["exam-results", id, "report-card-detail"],
     queryFn: async () => {
+      // Admin and teacher see every result card, published or not (parents only see published ones).
       const results = await fetchExamResults(id);
-      return (results || []).filter((r) => r.isPublished);
+      return results || [];
     },
     enabled: kind === "exam" && Boolean(id),
   });
@@ -345,7 +346,6 @@ export default function ReportCardDetailPage({
   const openExamCard = async (result: ExamResult, mode: "view" | "print") => {
     setPrintingId(`${mode}:${result._id}`);
     try {
-      if (!result.isPublished) throw new Error("Exam result is not published yet");
       if (mode === "print") await printResultCardPdf(result._id);
       else await previewResultCardPdf(result._id);
     } catch (err) {
@@ -435,7 +435,6 @@ export default function ReportCardDetailPage({
     });
   const downloadExamCard = (result: ExamResult, name: string) =>
     downloadPdf(result._id, `Result card - ${name} - ${fileTitle()}.pdf`, async () => {
-      if (!result.isPublished) throw new Error("Exam result is not published yet");
       return fetchResultCardPdf(result._id);
     });
   const downloadAll = () =>

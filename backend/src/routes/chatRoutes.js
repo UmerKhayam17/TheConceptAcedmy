@@ -40,6 +40,7 @@ router.use(protect);
 router.use(requirePermission('use_chat'));
 
 router.get('/users/search', userChatCtrl.searchUsers);
+router.get('/users/by-class', userChatCtrl.usersByClass);
 
 router.get('/conversations', conversationCtrl.getMyConversations);
 router.post('/conversations/group', conversationCtrl.createGroup);
