@@ -1,9 +1,9 @@
 {
-  "versionCode": 3651118,
+  "versionCode": 3651176,
   "versionName": "2026.12.10",
   "apk": "/downloads/tca.apk",
-  "size": 13686179,
-  "sha256": "219a0f891eda8e795aec5d05146f4d580e89f88c83018e21534881c4dff0faaf",
-  "notes": "Student details now open in the centre of the screen, plus the latest teacher app updates.",
+  "size": 14198472,
+  "sha256": "046825bb0d3a5e75843265262f8c6913101fa13b340f6dfea90346e743e3fb25",
+  "notes": "Reports now open on screen, and Save stores them straight on your phone.",
   "force": false
 }
