@@ -24,10 +24,21 @@ export async function viewPdf(load: () => Promise<Blob>, fileName: string): Prom
   root.render(<PdfViewerOverlay load={load} fileName={fileName} onClose={close} />);
 }
 
+let workerReady = false;
+
+/**
+ * The worker code is bundled as text (inside a normal .js chunk) and started from a blob URL.
+ * Loading the separate .mjs worker file fails on the live server, which serves .mjs as
+ * application/octet-stream — browsers and the Android app refuse to run it.
+ */
 async function loadPdfJs() {
   const pdfjs = await import("pdfjs-dist");
-  const worker = await import("pdfjs-dist/build/pdf.worker.min.mjs?url");
-  pdfjs.GlobalWorkerOptions.workerSrc = worker.default;
+  if (!workerReady) {
+    const { default: code } = await import("pdfjs-dist/build/pdf.worker.min.mjs?raw");
+    const url = URL.createObjectURL(new Blob([code], { type: "text/javascript" }));
+    pdfjs.GlobalWorkerOptions.workerPort = new Worker(url, { type: "module" });
+    workerReady = true;
+  }
   return pdfjs;
 }
 
