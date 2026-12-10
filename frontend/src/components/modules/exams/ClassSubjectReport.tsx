@@ -143,55 +143,70 @@ export default function ClassSubjectReportBox() {
     .filter(Boolean)
     .join(" ");
   const working = busy === keyOf(classId, sectionId || undefined, subjectId);
-  const selectCls = "h-10 w-full rounded-md border border-input bg-background px-3 text-sm disabled:opacity-50";
+
+  const selectCls = "mt-1.5 h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-800 shadow-sm outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/15 disabled:bg-slate-50 disabled:text-slate-400";
+  const labelCls = "text-[11px] font-semibold uppercase tracking-wide text-slate-500";
+  const ready = Boolean(classId && subjectId && (!isTeacher || sectionId));
 
   return (
-    <Card className="rounded-xl border-0 bg-white p-4 shadow-sm ring-1 ring-black/[0.04]">
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-end">
-        <div className="flex min-w-0 items-start gap-3 lg:w-[290px] lg:shrink-0">
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-            <FileSpreadsheet className="h-5 w-5" />
+    <Card className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+      {/* Header strip */}
+      <div className="flex flex-col gap-2 border-b border-slate-100 bg-gradient-to-r from-primary/[0.06] to-transparent px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-sm">
+            <FileSpreadsheet className="h-5 w-5" strokeWidth={2.25} />
           </span>
           <div className="min-w-0">
-            <p className="font-semibold text-[#1a2b4b]">Subject class report</p>
-            <p className="text-xs text-muted-foreground">
-              Every student's marks in one subject — all tests and exams, total, average and grade.
+            <p className="text-[15px] font-bold leading-tight text-[#1a2b4b]">Subject Class Report</p>
+            <p className="mt-0.5 text-xs text-slate-500 sm:text-sm">
+              Every student's marks in one subject — all tests and exams, with total, average and grade.
             </p>
           </div>
         </div>
-        <div className="grid flex-1 grid-cols-1 gap-2 sm:grid-cols-3">
-          <label className="space-y-1 text-xs font-medium text-muted-foreground">
-            <span>Class</span>
-            <select aria-label="Report class" className={selectCls} value={classId} onChange={(e) => { setClassId(e.target.value); setSectionId(""); setSubjectId(""); }}>
-              <option value="">Choose class…</option>
-              {opts.classes.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
-            </select>
-          </label>
-          <label className="space-y-1 text-xs font-medium text-muted-foreground">
-            <span>Section</span>
-            <select aria-label="Report section" className={selectCls} value={sectionId} disabled={!classId} onChange={(e) => { setSectionId(e.target.value); setSubjectId(""); }}>
-              <option value="">{isTeacher ? "Choose section…" : "All sections"}</option>
-              {opts.sections.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
-            </select>
-          </label>
-          <label className="space-y-1 text-xs font-medium text-muted-foreground">
-            <span>Subject</span>
-            <select aria-label="Report subject" className={selectCls} value={subjectId} disabled={!classId} onChange={(e) => setSubjectId(e.target.value)}>
-              <option value="">Choose subject…</option>
-              {opts.subjects.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
-            </select>
-          </label>
-        </div>
+        <span className="inline-flex w-fit items-center gap-1.5 rounded-full bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-600 ring-1 ring-slate-200">
+          <FileSpreadsheet className="h-3.5 w-3.5 text-primary" /> PDF · standard report layout
+        </span>
+      </div>
+
+      {/* Choices + action */}
+      <div className="grid grid-cols-1 gap-3 px-4 py-4 sm:grid-cols-2 sm:px-5 lg:grid-cols-[1fr_1fr_1fr_auto] lg:items-end">
+        <label className="block">
+          <span className={labelCls}>1 · Class</span>
+          <select aria-label="Report class" className={selectCls} value={classId} onChange={(e) => { setClassId(e.target.value); setSectionId(""); setSubjectId(""); }}>
+            <option value="">Choose class…</option>
+            {opts.classes.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
+          </select>
+        </label>
+        <label className="block">
+          <span className={labelCls}>2 · Section</span>
+          <select aria-label="Report section" className={selectCls} value={sectionId} disabled={!classId} onChange={(e) => { setSectionId(e.target.value); setSubjectId(""); }}>
+            <option value="">{isTeacher ? "Choose section…" : "All sections"}</option>
+            {opts.sections.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
+          </select>
+        </label>
+        <label className="block">
+          <span className={labelCls}>3 · Subject</span>
+          <select aria-label="Report subject" className={selectCls} value={subjectId} disabled={!classId} onChange={(e) => setSubjectId(e.target.value)}>
+            <option value="">Choose subject…</option>
+            {opts.subjects.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
+          </select>
+        </label>
         <Button
           type="button"
-          className={cn("h-10 gap-2 lg:shrink-0")}
-          disabled={!classId || !subjectId || working || (isTeacher && !sectionId)}
+          className="h-10 w-full gap-2 px-5 lg:w-auto"
+          disabled={!ready || working}
           onClick={() => void download({ classId, sectionId: sectionId || undefined, subjectId, label })}
         >
           {working ? <Loader2 className="h-4 w-4 animate-spin" /> : prefersPdfPreview() ? <Eye className="h-4 w-4" /> : <Download className="h-4 w-4" />}
           {working ? "Opening…" : prefersPdfPreview() ? "View Class Report PDF" : "Download Class Report PDF"}
         </Button>
       </div>
+      {!ready ? (
+        <p className="border-t border-slate-100 bg-slate-50/60 px-4 py-2 text-xs text-slate-500 sm:px-5">
+          Choose a class{isTeacher ? ", section" : ""} and subject to create the report.
+          {!isTeacher ? " Leave section as “All sections” for the whole class." : ""}
+        </p>
+      ) : null}
     </Card>
   );
 }

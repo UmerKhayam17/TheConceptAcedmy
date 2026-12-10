@@ -1,4 +1,4 @@
-import ClassSubjectReportBox from "@/components/modules/exams/ClassSubjectReport";
+// import ClassSubjectReportBox from "@/components/modules/exams/ClassSubjectReport"; // hidden for now
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
@@ -410,7 +410,6 @@ export default function ReportCardPanel({ caps: _caps }: { caps: ModuleActionCap
           </div>
         </div>
       </div>
-      <ClassSubjectReportBox />
 
       {isParent ? (
         <Card className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-muted-foreground shadow-sm">
@@ -453,6 +452,9 @@ export default function ReportCardPanel({ caps: _caps }: { caps: ModuleActionCap
               iconClass="text-[#ea580c]"
             />
           </div>
+
+          {/* Subject Class Report box — hidden for now; restore by uncommenting this line and the import.
+          <ClassSubjectReportBox /> */}
 
           <div className="rounded-xl border border-slate-200 bg-white p-3 sm:p-4 shadow-sm">
             <FilterToolbar>
