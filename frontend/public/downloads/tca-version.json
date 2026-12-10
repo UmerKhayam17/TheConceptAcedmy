@@ -1,9 +1,9 @@
 {
-  "versionCode": 3648327,
-  "versionName": "2026.12.8",
+  "versionCode": 3651087,
+  "versionName": "2026.12.10",
   "apk": "/downloads/tca.apk",
-  "size": 13674395,
-  "sha256": "5fe3afdeeb8ae2df33dad646a367f5aee7637705c3c7859cc27bd12aefd68941",
-  "notes": "Faster teacher app: screens open instantly, quicker attendance list and camera.",
+  "size": 13686139,
+  "sha256": "890dd074906208dbb6cd5e1ca416f1084f73a42a2f2d4379b5707da73e7165a0",
+  "notes": "Teacher app updates: subject reports, Mark Exams, faster camera and chat.",
   "force": false
 }
