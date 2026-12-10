@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { Weekday } from "@/lib/configApi";
-import { fetchMyTeacherSchedule, type ScheduleSlot } from "@/lib/timetableApi";
+import { fetchMyTeacherSchedule, fetchPeriodTemplates, type ScheduleSlot } from "@/lib/timetableApi";
 import { moduleHref } from "@/lib/panelMenus";
 import { useAuth } from "@/hooks/useAuth";
 import { DEFAULT_WORKING_DAYS } from "./constants";
@@ -24,6 +24,7 @@ import { TimetableGrid } from "./my-schedule/TimetableGrid";
 import { ClassDetailsDialog } from "./my-schedule/ClassDetailsDialog";
 import TeacherMobileTimetable from "@/components/modules/teacher/TeacherMobileTimetable";
 import { usePhoneLayout } from "@/components/modules/teacher/usePhoneLayout";
+import MyTimetableDesktop from "./MyTimetableDesktop";
 
 export default function MyScheduleTab({ sessionId }: { sessionId: string }) {
   const { user } = useAuth();
@@ -53,6 +54,14 @@ export default function MyScheduleTab({ sessionId }: { sessionId: string }) {
   });
 
   const slots = useMemo(() => data?.slots || [], [data?.slots]);
+  // Desktop period sheet shows every period of the day (not only periods with lessons).
+  const templatesQ = useQuery({
+    queryKey: ["period-templates", sessionId],
+    queryFn: () => fetchPeriodTemplates(sessionId),
+    enabled: !!sessionId && !phone,
+    staleTime: 5 * 60_000,
+    retry: false,
+  });
 
   const classOptions = useMemo(() => {
     const map = new Map<string, string>();
@@ -126,6 +135,19 @@ export default function MyScheduleTab({ sessionId }: { sessionId: string }) {
       <div className="px-4 py-4">
         <TeacherMobileTimetable slots={slots} loading={isLoading} days={days} name={user?.name} />
       </div>
+    );
+  }
+
+  // Desktop: admin-style page (header, stat tiles, filter card, Class Board period sheet).
+  if (!phone) {
+    return (
+      <MyTimetableDesktop
+        slots={slots}
+        loading={isLoading}
+        days={days}
+        templates={templatesQ.data || []}
+        templateIds={(data?.versions || []).map((v) => (typeof v.periodTemplate === "object" ? v.periodTemplate?._id : v.periodTemplate) || "")}
+      />
     );
   }
 

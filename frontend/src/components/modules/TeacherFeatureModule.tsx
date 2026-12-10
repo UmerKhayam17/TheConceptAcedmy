@@ -1,13 +1,18 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { BookOpen, GraduationCap, Layers } from "lucide-react";
+import { BookOpen, GraduationCap, Layers, Search } from "lucide-react";
 import { Card } from "@/components/ui/card";
+import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import FilterToolbar from "@/components/modules/FilterToolbar";
 import { usePanelSession } from "@/components/panel-header/PanelSessionContext";
 import type { ModuleActionCaps, ModuleKey } from "@/lib/permissions";
 import { MODULES } from "@/lib/permissions";
 import { fetchTeacherAssignments, type TeacherAssignment } from "@/lib/timetableApi";
 import { isAllSessions } from "@/lib/configApi";
 import TeacherMobileClasses from "@/components/modules/teacher/TeacherMobileClasses";
+import { ClassReportButton } from "@/components/modules/exams/ClassSubjectReport";
 import { usePhoneLayout } from "@/components/modules/teacher/usePhoneLayout";
 
 const COPY: Partial<Record<ModuleKey, { title: string; body: string }>> = {
@@ -91,7 +96,7 @@ type SubjectRow = {
   subjectId: string;
   subjectName: string;
   subjectCode: string;
-  placements: { className: string; sectionName: string }[];
+  placements: { className: string; sectionName: string; classId?: string; sectionId?: string; subjectId?: string }[];
 };
 
 function groupByClass(assignments: TeacherAssignment[]): ClassRow[] {
@@ -126,27 +131,32 @@ function groupByClass(assignments: TeacherAssignment[]): ClassRow[] {
   );
 }
 
-function groupBySubject(assignments: TeacherAssignment[]): SubjectRow[] {
+function groupBySubject(assignments: TeacherAssignment[], { byName = true }: { byName?: boolean } = {}): SubjectRow[] {
   const map = new Map<string, SubjectRow>();
   for (const a of assignments) {
     const subjectId = refId(a.subject);
     if (!subjectId) continue;
-    let row = map.get(subjectId);
+    // Each class has its own subject record (9th Chemistry ≠ 11th Chemistry): show one card per
+    // subject name, and keep each class's own subject id for its report.
+    const nameKey = byName ? refName(a.subject).trim().toLowerCase() || subjectId : subjectId;
+    let row = map.get(nameKey);
     if (!row) {
       row = {
-        key: subjectId,
+        key: nameKey,
         subjectId,
         subjectName: refName(a.subject),
         subjectCode: refCode(a.subject),
         placements: [],
       };
-      map.set(subjectId, row);
+      map.set(nameKey, row);
+    } else if (row.subjectCode && row.subjectCode !== refCode(a.subject)) {
+      row.subjectCode = ""; // merged classes use different codes — don't show just one of them
     }
     const className = refName(a.class);
     const sectionName = refName(a.section);
     const placeKey = `${className}|${sectionName}`;
     if (!row.placements.some((p) => `${p.className}|${p.sectionName}` === placeKey)) {
-      row.placements.push({ className, sectionName });
+      row.placements.push({ className, sectionName, classId: refId(a.class), sectionId: refId(a.section), subjectId });
     }
   }
   return [...map.values()].sort((a, b) => a.subjectName.localeCompare(b.subjectName));
@@ -193,22 +203,88 @@ function MyClassesPanel() {
 
   if (phone) return <TeacherMobileClasses rows={rows} />;
 
+  return <MyClassesDesktop rows={rows} />;
+}
+
+/** Desktop My Classes: standard page header, filter bar, then the class cards. */
+function MyClassesDesktop({ rows }: { rows: ClassRow[] }) {
+  const [search, setSearch] = useState("");
+  const [classFilter, setClassFilter] = useState("");
+  const [subjectFilter, setSubjectFilter] = useState("");
+  const classOptions = useMemo(() => [...new Set(rows.map((r) => r.className))].sort(), [rows]);
+  const subjectOptions = useMemo(
+    () => [...new Set(rows.flatMap((r) => r.subjects.map((s) => s.subjectName)))].sort(),
+    [rows],
+  );
+  const shown = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return rows.filter(
+      (r) =>
+        (!classFilter || r.className === classFilter) &&
+        (!subjectFilter || r.subjects.some((s) => s.subjectName === subjectFilter)) &&
+        (!q || [r.className, r.sectionName, ...r.subjects.map((s) => s.subjectName)].some((v) => String(v || "").toLowerCase().includes(q))),
+    );
+  }, [rows, search, classFilter, subjectFilter]);
+  const subjectCount = new Set(rows.flatMap((r) => r.subjects.map((s) => s.subjectId))).size;
+  const selectCls = "h-10 rounded-md border border-input bg-background px-3 text-sm sm:w-48";
+
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-end justify-between gap-2">
-        <div>
-          <h2 className="font-display text-lg font-semibold text-primary">My Classes</h2>
-          <p className="text-sm text-muted-foreground mt-0.5">
-            Classes and sections assigned to you for this session.
-          </p>
+      <div className="rounded-xl border-0 bg-white px-4 py-3 shadow-sm ring-1 ring-black/[0.04] sm:px-5 sm:py-3.5">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex min-w-0 items-center gap-3">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary">
+              <GraduationCap className="h-5 w-5 text-primary-foreground" strokeWidth={2.25} />
+            </span>
+            <div className="min-w-0">
+              <h2 className="text-lg font-bold leading-tight tracking-tight text-[#1a2b4b] sm:text-xl">My Classes</h2>
+              <p className="mt-0.5 max-w-md text-xs leading-snug text-slate-500 sm:text-sm">
+                {rows.length} class{rows.length === 1 ? "" : "es"} / section{rows.length === 1 ? "" : "s"} and {subjectCount} subject
+                {subjectCount === 1 ? "" : "s"} assigned to you this session. Open a class report for any subject you teach.
+              </p>
+            </div>
+          </div>
+          <div className="max-w-[14rem] shrink-0 rounded-lg bg-primary/10 px-3 py-2">
+            <p className="text-xs italic leading-snug text-[#1a2b4b]/80 sm:text-sm">
+              <span className="mr-1 font-serif text-base not-italic leading-none text-primary">&ldquo;</span>
+              Education is the key to a better tomorrow.
+              <span className="ml-0.5 font-serif text-base not-italic leading-none text-primary">&rdquo;</span>
+            </p>
+          </div>
         </div>
-        <p className="text-sm text-muted-foreground">
-          {rows.length} class{rows.length === 1 ? "" : "es"} / section{rows.length === 1 ? "" : "s"}
-        </p>
       </div>
 
+      <div className="rounded-xl border-0 bg-white px-4 py-3 shadow-sm ring-1 ring-black/[0.04]">
+        <FilterToolbar>
+          <div className="relative w-full min-w-0 sm:max-w-sm sm:flex-1">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search class, section or subject…" className="h-10 pl-9" />
+          </div>
+          <select aria-label="Filter by class" className={selectCls} value={classFilter} onChange={(e) => setClassFilter(e.target.value)}>
+            <option value="">All classes</option>
+            {classOptions.map((c) => <option key={c} value={c}>{c}</option>)}
+          </select>
+          <select aria-label="Filter by subject" className={selectCls} value={subjectFilter} onChange={(e) => setSubjectFilter(e.target.value)}>
+            <option value="">All subjects</option>
+            {subjectOptions.map((s) => <option key={s} value={s}>{s}</option>)}
+          </select>
+          {search || classFilter || subjectFilter ? (
+            <Button type="button" variant="ghost" className="h-10" onClick={() => { setSearch(""); setClassFilter(""); setSubjectFilter(""); }}>
+              Clear
+            </Button>
+          ) : null}
+          <span className="text-sm text-muted-foreground sm:ml-auto">
+            Showing {shown.length} of {rows.length}
+          </span>
+        </FilterToolbar>
+      </div>
+
+      {shown.length === 0 ? (
+        <EmptyState message="No class matches these filters." />
+      ) : null}
+
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-        {rows.map((row) => (
+        {shown.map((row) => (
           <Card key={row.key} className="p-4 space-y-3">
             <div className="flex items-start gap-3">
               <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-blue-50 text-blue-700">
@@ -233,11 +309,12 @@ function MyClassesPanel() {
                     className="text-sm rounded-md border bg-muted/30 px-2.5 py-1.5 flex items-center justify-between gap-2"
                   >
                     <span className="font-medium truncate">{s.subjectName}</span>
-                    {s.subjectCode ? (
-                      <span className="text-xs font-mono text-muted-foreground shrink-0">
-                        {s.subjectCode}
-                      </span>
-                    ) : null}
+                    <ClassReportButton
+                      classId={row.classId}
+                      sectionId={row.sectionId || undefined}
+                      subjectId={s.subjectId}
+                      label={`${s.subjectName} - ${row.className} ${row.sectionName || ""}`}
+                    />
                   </li>
                 ))}
               </ul>
@@ -250,9 +327,11 @@ function MyClassesPanel() {
 }
 
 function MySubjectsPanel() {
+  const phone = usePhoneLayout();
   const { data: assignments = [], isLoading, isError, error, needsConcreteSession, hasScope } =
     useMyAssignments();
-  const rows = useMemo(() => groupBySubject(assignments), [assignments]);
+  // Phone keeps its original grouping (one row per subject record); desktop merges same names.
+  const rows = useMemo(() => groupBySubject(assignments, { byName: !phone }), [assignments, phone]);
 
   if (!hasScope || needsConcreteSession) {
     return (
@@ -274,6 +353,12 @@ function MySubjectsPanel() {
     );
   }
 
+  if (phone) return <MySubjectsPhoneTable rows={rows} />;
+  return <MySubjectsView rows={rows} />;
+}
+
+/** Phone view: unchanged original layout. */
+function MySubjectsPhoneTable({ rows }: { rows: SubjectRow[] }) {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-2">
@@ -329,6 +414,129 @@ function MySubjectsPanel() {
           </table>
         </div>
       </Card>
+    </div>
+  );
+}
+
+/** My Subjects: standard page header, filter bar, then one card per subject with its classes. */
+function MySubjectsView({ rows }: { rows: SubjectRow[] }) {
+  const [search, setSearch] = useState("");
+  const [classFilter, setClassFilter] = useState("");
+  const classOptions = useMemo(
+    () => [...new Set(rows.flatMap((r) => r.placements.map((p) => p.className)))].sort(),
+    [rows],
+  );
+  const shown = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return rows.filter(
+      (r) =>
+        (!classFilter || r.placements.some((p) => p.className === classFilter)) &&
+        (!q ||
+          [r.subjectName, r.subjectCode, ...r.placements.flatMap((p) => [p.className, p.sectionName])].some((v) =>
+            String(v || "").toLowerCase().includes(q),
+          )),
+    );
+  }, [rows, search, classFilter]);
+  const placementCount = rows.reduce((n, r) => n + r.placements.length, 0);
+  const tones = ["bg-blue-50 text-blue-700", "bg-emerald-50 text-emerald-700", "bg-violet-50 text-violet-700", "bg-amber-50 text-amber-700", "bg-rose-50 text-rose-700"];
+
+  return (
+    <div className="space-y-4">
+      <div data-phone-hide className="rounded-xl border-0 bg-white px-4 py-3 shadow-sm ring-1 ring-black/[0.04] sm:px-5 sm:py-3.5">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex min-w-0 items-center gap-3">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary">
+              <BookOpen className="h-5 w-5 text-primary-foreground" strokeWidth={2.25} />
+            </span>
+            <div className="min-w-0">
+              <h2 className="text-lg font-bold leading-tight tracking-tight text-[#1a2b4b] sm:text-xl">My Subjects</h2>
+              <p className="mt-0.5 max-w-md text-xs leading-snug text-slate-500 sm:text-sm">
+                {rows.length} subject{rows.length === 1 ? "" : "s"} taught in {placementCount} class
+                {placementCount === 1 ? "" : "es"} / section{placementCount === 1 ? "" : "s"} this session. Open any class report from here.
+              </p>
+            </div>
+          </div>
+          <div className="max-w-[14rem] shrink-0 rounded-lg bg-primary/10 px-3 py-2">
+            <p className="text-xs italic leading-snug text-[#1a2b4b]/80 sm:text-sm">
+              <span className="mr-1 font-serif text-base not-italic leading-none text-primary">&ldquo;</span>
+              Education is the key to a better tomorrow.
+              <span className="ml-0.5 font-serif text-base not-italic leading-none text-primary">&rdquo;</span>
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <div className="rounded-xl border-0 bg-white px-4 py-3 shadow-sm ring-1 ring-black/[0.04]">
+        <FilterToolbar>
+          <div className="relative w-full min-w-0 sm:max-w-sm sm:flex-1">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search subject, code or class…" className="h-10 pl-9" />
+          </div>
+          <select
+            aria-label="Filter by class"
+            className="h-10 rounded-md border border-input bg-background px-3 text-sm sm:w-48"
+            value={classFilter}
+            onChange={(e) => setClassFilter(e.target.value)}
+          >
+            <option value="">All classes</option>
+            {classOptions.map((c) => <option key={c} value={c}>{c}</option>)}
+          </select>
+          {search || classFilter ? (
+            <Button type="button" variant="ghost" className="h-10" onClick={() => { setSearch(""); setClassFilter(""); }}>
+              Clear
+            </Button>
+          ) : null}
+          <span className="text-sm text-muted-foreground sm:ml-auto">
+            Showing {shown.length} of {rows.length}
+          </span>
+        </FilterToolbar>
+      </div>
+
+      {shown.length === 0 ? <EmptyState message="No subject matches these filters." /> : null}
+
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        {shown.map((row, i) => {
+          const places = classFilter ? row.placements.filter((p) => p.className === classFilter) : row.placements;
+          return (
+            <Card key={row.key} className="space-y-3 p-4">
+              <div className="flex items-start gap-3">
+                <span className={cn("flex h-10 w-10 shrink-0 items-center justify-center rounded-full", tones[i % tones.length])}>
+                  <BookOpen className="h-5 w-5" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <h3 className="truncate font-semibold text-slate-900">{row.subjectName}</h3>
+                  <p className="mt-0.5 text-sm text-muted-foreground">
+                    {row.subjectCode ? <span className="font-mono text-xs">{row.subjectCode} · </span> : null}
+                    {places.length} class{places.length === 1 ? "" : "es"} / section{places.length === 1 ? "" : "s"}
+                  </p>
+                </div>
+              </div>
+              <div>
+                <p className="mb-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">Taught in</p>
+                <ul className="space-y-1">
+                  {places.map((p) => (
+                    <li key={`${p.className}-${p.sectionName}`} className="flex items-center justify-between gap-2 rounded-md border bg-muted/30 px-2.5 py-1.5 text-sm">
+                      <span className="inline-flex min-w-0 items-center gap-1.5 truncate font-medium">
+                        <GraduationCap className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                        {p.className}
+                        {p.sectionName && p.sectionName !== "—" ? <span className="text-muted-foreground">· Section {p.sectionName}</span> : null}
+                      </span>
+                      {p.classId ? (
+                        <ClassReportButton
+                          classId={p.classId}
+                          sectionId={p.sectionId || undefined}
+                          subjectId={p.subjectId || row.subjectId}
+                          label={`${row.subjectName} - ${p.className} ${p.sectionName || ""}`}
+                        />
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </Card>
+          );
+        })}
+      </div>
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import StudentSubjectReports from "@/components/modules/exams/StudentSubjectReports";
 import { useMemo, useState } from "react";
 import { recordDayYmd } from "@/lib/localDate";
 import { Link, useSearchParams } from "react-router-dom";
@@ -1019,8 +1020,8 @@ export default function StudentDetailPage({
   const studentTabs = isPendingStudent
     ? (["profile"] as const)
     : isTeacherUser
-      ? (["profile", "enrollment", "timetable", "attendance", "tests"] as const)
-      : (["profile", "enrollment", "timetable", "attendance", "fees", "tests"] as const);
+      ? (["profile", "enrollment", "timetable", "attendance", "tests", "subjects"] as const)
+      : (["profile", "enrollment", "timetable", "attendance", "fees", "tests", "subjects"] as const);
   const tabFromUrl = searchParams.get("tab") || "";
   const activeTab = (studentTabs as readonly string[]).includes(tabFromUrl)
     ? tabFromUrl
@@ -1175,6 +1176,9 @@ export default function StudentDetailPage({
               <TabsTrigger value="tests" className="gap-1.5">
                 <GraduationCap className="h-3.5 w-3.5" /> Test reports
               </TabsTrigger>
+              <TabsTrigger value="subjects" className="gap-1.5">
+                <BookOpen className="h-3.5 w-3.5" /> Subject reports
+              </TabsTrigger>
             </>
           )}
         </TabsList>
@@ -1204,6 +1208,9 @@ export default function StudentDetailPage({
                 />
               </TabsContent>
             )}
+            <TabsContent value="subjects" className="mt-3 focus-visible:outline-none">
+              <StudentSubjectReports studentId={studentId} studentName={student.studentName} />
+            </TabsContent>
             <TabsContent value="tests" className="mt-3 focus-visible:outline-none">
               <TestsTab
                 record={record}

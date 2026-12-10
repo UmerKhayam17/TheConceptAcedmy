@@ -592,13 +592,6 @@ export const TEACHER_SIDEBAR_NAV: SidebarNavGroup[] = [
         href: (role) => timetableHref(role, "mine"),
       },
       {
-        id: "class-view",
-        label: "Section Dashboard",
-        icon: CalendarDays,
-        moduleKey: "timetable-view",
-        href: (role) => timetableHref(role, "view"),
-      },
-      {
         id: "academic-calendar",
         label: "Academic Calendar",
         icon: Calendar,

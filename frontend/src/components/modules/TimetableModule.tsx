@@ -41,7 +41,8 @@ const TimetableModule = ({
 
   const allowed = getTimetableSections({ caps, role }).map((s) => s.key);
   if (sectionParam && !allowed.includes(sectionParam as TimetableSection)) {
-    return <Navigate to={`../${section}`} replace />;
+    // relative="path": go up one URL segment (…/timetable/view → …/timetable/mine), not to the site root.
+    return <Navigate to={`../${section}`} relative="path" replace />;
   }
 
   return (

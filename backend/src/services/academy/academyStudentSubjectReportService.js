@@ -2,7 +2,6 @@
  * One student's marks per subject: every class test and every exam paper of that subject.
  * Used by the teacher phone app (My Classes → student) and its per-subject PDF download.
  */
-const PDFDocument = require('pdfkit');
 const ApiError = require('../../utils/ApiError');
 const AcademyStudent = require('../../models/academy/AcademyStudent');
 const AcademySubject = require('../../models/academy/AcademySubject');
@@ -14,7 +13,6 @@ require('../../models/academy/AcademySection');
 require('../../models/academy/AcademyClassTest');
 require('../../models/Exam');
 const { isEnrolledInSubject } = require('./studentEnrollment');
-const { ACADEMY_BRAND, resolveLogoPath } = require('../../config/academyBrand');
 const { letterGrade } = require('../exam/examGrading');
 
 const idOf = (ref) => String(ref?._id || ref || '');
@@ -128,94 +126,20 @@ async function getStudentSubjectReport(studentId, { parentView = false, onlySubj
   };
 }
 
-/** PDF: one student, one subject — every test and exam with marks, %, grade and totals. */
+/** PDF: one student, one subject — standard school report layout (same as the test reports). */
 async function renderStudentSubjectReportPdf(studentId, subjectId, opts = {}) {
+  const { renderSubjectProgressStudentPdf } = require('./academyMarksReportService');
   const data = await getStudentSubjectReport(studentId, opts);
   const subject = data.subjects.find((s) => s.subjectId === String(subjectId));
   if (!subject) throw new ApiError(404, 'This student has no such subject');
   const st = data.student;
-
-  const doc = new PDFDocument({ size: 'A4', margin: 40 });
-  const chunks = [];
-  doc.on('data', (c) => chunks.push(c));
-  const done = new Promise((resolve) => doc.on('end', () => resolve(Buffer.concat(chunks))));
-
-  const W = doc.page.width - 80;
-  const blue = '#0739ac';
-  const logo = resolveLogoPath && resolveLogoPath();
-  if (logo) {
-    try { doc.image(logo, 40, 36, { width: 46 }); } catch { /* logo optional */ }
-  }
-  doc.fillColor(blue).font('Helvetica-Bold').fontSize(17).text(ACADEMY_BRAND.name, 96, 40);
-  doc.fillColor('#475569').font('Helvetica').fontSize(9).text([ACADEMY_BRAND.address, (ACADEMY_BRAND.phones || []).join(' · ')].filter(Boolean).join('  ·  '), 96, 61);
-  doc.moveTo(40, 92).lineTo(40 + W, 92).lineWidth(1.5).strokeColor(blue).stroke();
-
-  doc.fillColor('#0F172A').font('Helvetica-Bold').fontSize(14).text(`${subject.subjectName} — Subject Progress Report`, 40, 104, { width: W, align: 'center' });
-
-  // Student box
-  const boxY = 132;
-  doc.roundedRect(40, boxY, W, 58, 6).fillAndStroke('#F1F6FD', '#D6E4F7');
-  const info = [
-    ['Student', st.studentName], ['Roll no.', st.rollNumber || '—'],
-    ['Father', st.fatherName || '—'], ['Class', `${st.className}${st.sectionName ? ` · Section ${st.sectionName}` : ''}`],
-  ];
-  info.forEach(([k, v], i) => {
-    const x = 52 + (i % 2) * (W / 2);
-    const y = boxY + 10 + Math.floor(i / 2) * 20;
-    doc.fillColor('#64748B').font('Helvetica').fontSize(9).text(k, x, y);
-    doc.fillColor('#0F172A').font('Helvetica-Bold').fontSize(10.5).text(String(v), x + 52, y - 1, { width: W / 2 - 70, ellipsis: true });
+  const buffer = await renderSubjectProgressStudentPdf({
+    student: { studentName: st.studentName, fatherName: st.fatherName, studentId: st.studentId, rollNumber: st.rollNumber },
+    programLabel: [st.className, st.sectionName].filter(Boolean).join(' - '),
+    subjectName: subject.subjectName,
+    items: subject.items,
   });
-
-  // Table
-  const cols = [
-    { h: '#', w: 26, a: 'center' },
-    { h: 'Assessment', w: 182, a: 'left' },
-    { h: 'Type', w: 52, a: 'center' },
-    { h: 'Date', w: 78, a: 'center' },
-    { h: 'Marks', w: 72, a: 'center' },
-    { h: '%', w: 50, a: 'center' },
-    { h: 'Grade', w: W - 460, a: 'center' },
-  ];
-  let y = boxY + 74;
-  const drawRow = (cells, opts2 = {}) => {
-    let x = 40;
-    if (opts2.fill) doc.rect(40, y, W, 22).fill(opts2.fill);
-    cells.forEach((c, i) => {
-      doc.fillColor(opts2.color || '#0F172A').font(opts2.bold ? 'Helvetica-Bold' : 'Helvetica').fontSize(9.5)
-        .text(String(c), x + 5, y + 6.5, { width: cols[i].w - 10, align: cols[i].a, ellipsis: true, lineBreak: false });
-      x += cols[i].w;
-    });
-    doc.moveTo(40, y + 22).lineTo(40 + W, y + 22).lineWidth(0.5).strokeColor('#E2E8F0').stroke();
-    y += 22;
-  };
-  drawRow(cols.map((c) => c.h), { fill: blue, color: '#FFFFFF', bold: true });
-  const fmtDate = (d) => (d ? new Date(d).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '—');
-  if (!subject.items.length) {
-    doc.fillColor('#64748B').font('Helvetica').fontSize(10).text('No tests or exams recorded for this subject yet.', 40, y + 10, { width: W, align: 'center' });
-    y += 34;
-  }
-  subject.items.forEach((it, i) => {
-    if (y > doc.page.height - 110) { doc.addPage(); y = 50; drawRow(cols.map((c) => c.h), { fill: blue, color: '#FFFFFF', bold: true }); }
-    drawRow([
-      i + 1,
-      it.title,
-      it.kind === 'exam' ? 'Exam' : 'Test',
-      fmtDate(it.date),
-      it.absent ? `A / ${it.total}` : `${it.obtained} / ${it.total}`,
-      it.absent ? 'Absent' : it.pct == null ? '—' : `${it.pct}%`,
-      it.absent || it.pct == null ? '—' : letterGrade(it.pct),
-    ], { fill: i % 2 ? '#F8FAFC' : undefined });
-  });
-  if (subject.items.length) {
-    drawRow(['', 'Overall', `${subject.tests}T · ${subject.exams}E`, '', `${subject.obtained} / ${subject.total}`, subject.pct == null ? '—' : `${subject.pct}%`, subject.grade || '—'], { fill: '#EAF2FD', bold: true });
-  }
-
-  // Footer
-  doc.fillColor('#94A3B8').font('Helvetica').fontSize(8.5)
-    .text(`Generated on ${fmtDate(new Date())} · ${ACADEMY_BRAND.name}`, 40, doc.page.height - 60, { width: W, align: 'center' });
-
-  doc.end();
-  return { buffer: await done, filename: `${st.studentName} - ${subject.subjectName} report.pdf` };
+  return { buffer, filename: `${st.studentName} - ${subject.subjectName} report.pdf` };
 }
 
 /**
@@ -240,7 +164,7 @@ async function renderClassSubjectReportPdf({ classId, sectionId, subjectId, incl
   const sq = { classId, status: { $in: ['active', 'pending_fee'] } };
   if (sectionId) sq.sectionId = sectionId;
   const students = sortStudentsByRollAsc(
-    (await AcademyStudent.find(sq).select('studentName rollNumber fatherName isFullPackage selectedSubjects').lean())
+    (await AcademyStudent.find(sq).select('studentId studentName rollNumber fatherName academicHistory isFullPackage selectedSubjects').lean())
       .filter((st) => isEnrolledInSubject(st, subjectId)),
   );
   const sectionMatch = sectionId ? { $or: [{ sectionId }, { sectionId: null }, { sectionId: { $exists: false } }] } : {};
@@ -272,92 +196,27 @@ async function renderClassSubjectReportPdf({ classId, sectionId, subjectId, incl
     })),
   ];
 
-  // ---------- PDF ----------
-  const doc = new PDFDocument({ size: 'A4', layout: 'landscape', margin: 32 });
-  const chunks = [];
-  doc.on('data', (c) => chunks.push(c));
-  const done = new Promise((resolve) => doc.on('end', () => resolve(Buffer.concat(chunks))));
-  const W = doc.page.width - 64;
-  const blue = '#0739ac';
-  const fmtDate = (d) => (d ? new Date(d).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '—');
-  const header = () => {
-    const logo = resolveLogoPath && resolveLogoPath();
-    if (logo) { try { doc.image(logo, 32, 26, { width: 40 }); } catch { /* optional */ } }
-    doc.fillColor(blue).font('Helvetica-Bold').fontSize(15).text(ACADEMY_BRAND.name, 80, 28);
-    doc.fillColor('#475569').font('Helvetica').fontSize(8.5).text([ACADEMY_BRAND.address, (ACADEMY_BRAND.phones || []).join(' · ')].filter(Boolean).join('  ·  '), 80, 46);
-    doc.fillColor('#0F172A').font('Helvetica-Bold').fontSize(13)
-      .text(`${subject.subjectName} — Class Progress Report`, 32, 30, { width: W, align: 'right' });
-    doc.fillColor('#475569').font('Helvetica').fontSize(9.5)
-      .text(`Class ${cls.className}${sec ? ` · Section ${sec.sectionName}` : ''} · ${students.length} students · ${tests.length} test${tests.length === 1 ? '' : 's'}, ${exams.length} exam${exams.length === 1 ? '' : 's'}`, 32, 48, { width: W, align: 'right' });
-    doc.moveTo(32, 70).lineTo(32 + W, 70).lineWidth(1.4).strokeColor(blue).stroke();
-  };
-  header();
-
-  const fixedW = 26 + 150 + 62 + 50 + 40; // # + name + total + % + grade
-  const colW = cols.length ? Math.max(30, Math.min(64, (W - fixedW) / cols.length)) : 0;
-  const nameW = W - (26 + 62 + 50 + 40) - colW * cols.length;
-  const widths = [26, nameW, ...cols.map(() => colW), 62, 50, 40];
-  const fs = cols.length > 14 ? 7.5 : cols.length > 9 ? 8.5 : 9.5;
-  let y = 82;
-  const rowH = 19;
-  const drawRow = (cells, o = {}) => {
-    if (o.fill) doc.rect(32, y, W, rowH).fill(o.fill);
-    let x = 32;
-    cells.forEach((c, i) => {
-      doc.fillColor(o.colors?.[i] || o.color || '#0F172A').font(o.bold || i === 1 ? 'Helvetica-Bold' : 'Helvetica').fontSize(o.size || fs)
-        .text(String(c), x + 3, y + 5.5, { width: widths[i] - 6, align: i === 1 ? 'left' : 'center', ellipsis: true, lineBreak: false });
-      x += widths[i];
-    });
-    doc.moveTo(32, y + rowH).lineTo(32 + W, y + rowH).lineWidth(0.4).strokeColor('#E2E8F0').stroke();
-    y += rowH;
-  };
-  const headRow = () => drawRow(['#', 'Student', ...cols.map((c) => `${c.code} /${c.total}`), 'Total', 'Avg %', 'Grade'], { fill: blue, color: '#FFFFFF', bold: true });
-  headRow();
-
-  const colSum = cols.map(() => ({ o: 0, t: 0 }));
-  students.forEach((st, i) => {
-    if (y > doc.page.height - 70) { doc.addPage(); header(); y = 82; headRow(); }
-    let o = 0, t = 0;
-    const colors = [];
-    const vals = cols.map((c, ci) => {
-      const v = cell.get(`${c.key}:${st._id}`);
-      if (!v) return '—';
-      o += v.absent ? 0 : v.obtained; t += v.total;
-      colSum[ci].o += v.absent ? 0 : v.obtained; colSum[ci].t += v.total;
-      if (v.absent) { colors[ci + 2] = '#DC2626'; return 'A'; }
-      return String(v.obtained);
-    });
-    const pct = t ? Math.round((o / t) * 1000) / 10 : null;
-    drawRow([
-      st.rollNumber ? String(st.rollNumber).split('-').pop() : i + 1,
-      st.studentName,
-      ...vals,
-      t ? `${o}/${t}` : '—',
-      pct == null ? '—' : `${pct}%`,
-      pct == null ? '—' : letterGrade(pct),
-    ], { fill: i % 2 ? '#F8FAFC' : undefined, colors });
+  if (!students.length) throw new ApiError(400, 'No students take this subject in this class');
+  if (!cols.length) throw new ApiError(400, 'No tests or exams for this subject yet');
+  const { renderSubjectProgressClassPdf } = require('./academyMarksReportService');
+  const buffer = await renderSubjectProgressClassPdf({
+    programLabel: [cls.className, sec?.sectionName].filter(Boolean).join(' - '),
+    subjectName: subject.subjectName,
+    tests: tests.length,
+    exams: exams.length,
+    columns: cols.map((c) => ({ id: c.key, name: `${c.code} · ${c.name}`, total: c.total, date: c.date })),
+    rows: students.map((st) => ({
+      student: st,
+      cells: cols.map((c) => {
+        const v = cell.get(`${c.key}:${st._id}`);
+        return v
+          ? { obtained: v.absent ? null : v.obtained, total: v.total || c.total, remarks: v.absent ? 'Absent' : '', isAbsent: v.absent }
+          : { obtained: null, total: c.total, remarks: '', isAbsent: false };
+      }),
+    })),
   });
-  if (students.length) {
-    if (y > doc.page.height - 70) { doc.addPage(); header(); y = 82; headRow(); }
-    const ao = colSum.reduce((n, c) => n + c.o, 0), at = colSum.reduce((n, c) => n + c.t, 0);
-    drawRow(['', 'Class average', ...colSum.map((c) => (c.t ? `${Math.round((c.o / c.t) * 100)}%` : '—')), '', at ? `${Math.round((ao / at) * 1000) / 10}%` : '—', at ? letterGrade((ao / at) * 100) : '—'], { fill: '#EAF2FD', bold: true });
-  } else {
-    doc.fillColor('#64748B').font('Helvetica').fontSize(10).text('No students take this subject in this class.', 32, y + 10, { width: W, align: 'center' });
-    y += 30;
-  }
-
-  // Legend
-  if (cols.length) {
-    y += 10;
-    if (y > doc.page.height - 60) { doc.addPage(); header(); y = 82; }
-    doc.fillColor('#0F172A').font('Helvetica-Bold').fontSize(9).text('Key:', 32, y);
-    const legend = cols.map((c) => `${c.code} = ${c.name} (${fmtDate(c.date)}, out of ${c.total})`).join('    ');
-    doc.fillColor('#475569').font('Helvetica').fontSize(8.5).text(`${legend}    A = absent    — = no mark`, 58, y, { width: W - 26 });
-  }
-  doc.fillColor('#94A3B8').font('Helvetica').fontSize(8).text(`Generated on ${fmtDate(new Date())} · ${ACADEMY_BRAND.name}`, 32, doc.page.height - 40, { width: W, align: 'center' });
-  doc.end();
   const fileName = `${subject.subjectName} - Class ${cls.className}${sec ? ` ${sec.sectionName}` : ''} report.pdf`;
-  return { buffer: await done, filename: fileName };
+  return { buffer, filename: fileName };
 }
 
 module.exports = { getStudentSubjectReport, renderStudentSubjectReportPdf, renderClassSubjectReportPdf };

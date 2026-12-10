@@ -31,11 +31,11 @@ export function getTimetableSections(opts: {
     return [{ key: "view", ...SECTION_META.view, label: "Schedule" }];
   }
 
+  // Teachers: no Section Dashboard ("view") at all — their own timetable and the board only.
   if (isTeacher && !canManage) {
     return [
       { key: "mine", ...SECTION_META.mine },
       { key: "board", ...SECTION_META.board },
-      { key: "view", ...SECTION_META.view, label: "Section dashboard" },
     ];
   }
 
@@ -46,7 +46,7 @@ export function getTimetableSections(opts: {
   } else {
     sections.push({ key: "board", ...SECTION_META.board });
   }
-  sections.push({ key: "view", ...SECTION_META.view });
+  if (!isTeacher) sections.push({ key: "view", ...SECTION_META.view });
   if (isTeacher || canManage) sections.push({ key: "mine", ...SECTION_META.mine });
   return sections;
 }

@@ -1,4 +1,4 @@
-import { DoorOpen, Link2, User, Users } from "lucide-react";
+import { DoorOpen, GraduationCap, Link2, User, Users } from "lucide-react";
 import { cn, formatWallClockRange } from "@/lib/utils";
 import {
   isDeletedSubject,
@@ -15,8 +15,11 @@ import type { Weekday } from "@/lib/configApi";
 export function AcademyLessonCell({
   slot,
   variant = "grid",
+  showClass = false,
 }: {
   slot: ScheduleSlot;
+  /** Teacher's own timetable: show "Class · Section" instead of the teacher's name. */
+  showClass?: boolean;
   /** `stack` is the full-width phone row; `grid` is the period-column cell. */
   variant?: "grid" | "stack";
 }) {
@@ -62,10 +65,22 @@ export function AcademyLessonCell({
           <PrimaryIcon className="h-3.5 w-3.5 shrink-0 opacity-80" aria-hidden />
           <span className="truncate">{title}</span>
         </div>
-        <div className="mt-0.5 flex min-w-0 items-center gap-1 text-muted-foreground" title={teachers}>
-          <User className="h-3 w-3 shrink-0" />
-          <span className="truncate">{teachers}</span>
-        </div>
+        {showClass ? (
+          <div
+            className="mt-0.5 flex min-w-0 items-center gap-1 text-muted-foreground"
+            title={[slot.class?.name, slot.section?.name && `Section ${slot.section.name}`].filter(Boolean).join(" · ")}
+          >
+            <GraduationCap className="h-3 w-3 shrink-0" />
+            <span className="truncate">
+              {[slot.class?.name, slot.section?.name && `Sec ${slot.section.name}`].filter(Boolean).join(" · ") || "—"}
+            </span>
+          </div>
+        ) : (
+          <div className="mt-0.5 flex min-w-0 items-center gap-1 text-muted-foreground" title={teachers}>
+            <User className="h-3 w-3 shrink-0" />
+            <span className="truncate">{teachers}</span>
+          </div>
+        )}
         <div className="mt-0.5 flex min-w-0 items-center gap-1 pr-4 text-muted-foreground" title={roomLabel}>
           <DoorOpen className="h-3 w-3 shrink-0" />
           <span className="truncate">{roomLabel}</span>
@@ -96,6 +111,8 @@ type Props = {
    * wide enough to scroll instead of crushing labels on a phone.
    */
   responsive?: boolean;
+  /** Lesson cells show the class/section (teacher timetable) instead of the teacher. */
+  showClass?: boolean;
 };
 
 function slotForRow(row: SheetRow, period: PeriodSlot) {
@@ -108,9 +125,11 @@ function slotForRow(row: SheetRow, period: PeriodSlot) {
 function MobileDayList({
   periods,
   rows,
+  showClass = false,
 }: {
   periods: PeriodSlot[];
   rows: SheetRow[];
+  showClass?: boolean;
 }) {
   return (
     <div className="divide-y divide-slate-100">
@@ -139,7 +158,7 @@ function MobileDayList({
                     ) : null}
                   </div>
                   {slot ? (
-                    <AcademyLessonCell slot={slot} variant="stack" />
+                    <AcademyLessonCell slot={slot} variant="stack" showClass={showClass} />
                   ) : (
                     <div className="flex min-h-[44px] items-center rounded-xl border border-dashed px-3 text-xs text-muted-foreground">
                       Free
@@ -161,11 +180,13 @@ function PeriodTable({
   rows,
   firstColumnHeader,
   scrollable,
+  showClass = false,
 }: {
   periods: PeriodSlot[];
   rows: SheetRow[];
   firstColumnHeader: string;
   scrollable: boolean;
+  showClass?: boolean;
 }) {
   return (
     <div className={scrollable ? "w-full overflow-x-auto" : "w-full overflow-hidden"}>
@@ -239,7 +260,7 @@ function PeriodTable({
                     )}
                   >
                     {slot ? (
-                      <AcademyLessonCell slot={slot} />
+                      <AcademyLessonCell slot={slot} showClass={showClass} />
                     ) : (
                       <div className="flex h-[72px] w-full min-w-0 items-center justify-center rounded-xl border border-dashed text-xs text-muted-foreground">
                         —
@@ -262,6 +283,7 @@ export default function AcademyPeriodSheet({
   firstColumnHeader = "Class",
   emptyMessage = "No lessons in this view yet.",
   responsive = false,
+  showClass = false,
 }: Props) {
   const lecturePeriods = periods.filter((p) => p.type === "lecture");
 
@@ -283,7 +305,7 @@ export default function AcademyPeriodSheet({
     <div className="w-full">
       {responsive ? (
         <div className="lg:hidden">
-          <MobileDayList periods={lecturePeriods} rows={rows} />
+          <MobileDayList periods={lecturePeriods} rows={rows} showClass={showClass} />
         </div>
       ) : null}
       <div className={responsive ? "hidden lg:block" : undefined}>
@@ -292,6 +314,7 @@ export default function AcademyPeriodSheet({
           rows={rows}
           firstColumnHeader={firstColumnHeader}
           scrollable={responsive}
+          showClass={showClass}
         />
       </div>
       {!hasAnySlot && (

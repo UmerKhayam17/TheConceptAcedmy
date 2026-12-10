@@ -311,6 +311,9 @@ function drawReportHeader(doc, meta, margin = 36, contentW) {
  */
 function renderClassMarksheetPdf(payload) {
   const { meta, subjects, rows } = payload;
+  // Options (subject progress report): no Matric % column; marks only per column (% only in Total).
+  const hideMatric = Boolean(payload.hideMatric);
+  const marksOnly = Boolean(payload.marksOnly);
   if (!subjects.length) throw new ApiError(400, 'No subjects to print');
   if (!rows.length) throw new ApiError(400, 'No students to print');
 
@@ -329,7 +332,7 @@ function renderClassMarksheetPdf(payload) {
     const srW = 24;
     const idW = Math.min(86, Math.max(70, contentW * 0.11));
     const nameW = Math.min(120, Math.max(90, contentW * 0.14));
-    const matricW = 40;
+    const matricW = hideMatric ? 0 : 40;
     const totalOmW = 44;
     const totalPctW = 40;
     const resultW = 72;
@@ -337,7 +340,7 @@ function renderClassMarksheetPdf(payload) {
     const fixedRight = totalOmW + totalPctW + resultW;
     const subjectBudget = Math.max(70, contentW - identityW - fixedRight);
     const perSubject = subjectBudget / subjects.length;
-    const omW = perSubject * 0.52;
+    const omW = marksOnly ? perSubject : perSubject * 0.52;
     const pctW = perSubject - omW;
     const marksSum = subjects.reduce((s, sub) => s + (Number(sub.total) || 0), 0);
     const fs = subjects.length > 6 ? 5.5 : subjects.length > 4 ? 6 : 6.5;
@@ -399,19 +402,21 @@ function renderClassMarksheetPdf(payload) {
         { label: 'Sr. #', w: srW },
         { label: 'Student Id', w: idW },
         { label: 'Student Name', w: nameW },
-        { label: 'Matric %', w: matricW },
+        ...(hideMatric ? [] : [{ label: 'Matric %', w: matricW }]),
       ];
       identityCols.forEach((c) => {
         drawCell(doc, c.label, x, y3, c.w, hCols, { bold: true, fontSize: fs, fill: GRAY });
         x += c.w;
       });
       subjects.forEach(() => {
-        drawCell(doc, 'O.M', x, y3, omW, hCols, { bold: true, fontSize: fs, fill: GRAY });
-        drawCell(doc, '%age', x + omW, y3, pctW, hCols, {
-          bold: true,
-          fontSize: fs,
-          fill: GRAY,
-        });
+        drawCell(doc, marksOnly ? 'Marks' : 'O.M', x, y3, omW, hCols, { bold: true, fontSize: fs, fill: GRAY });
+        if (!marksOnly) {
+          drawCell(doc, '%age', x + omW, y3, pctW, hCols, {
+            bold: true,
+            fontSize: fs,
+            fill: GRAY,
+          });
+        }
         x += omW + pctW;
       });
       drawCell(doc, 'Obtained', x, y3, totalOmW, hCols, {
@@ -438,8 +443,10 @@ function renderClassMarksheetPdf(payload) {
       x += idW;
       drawCell(doc, nameOf(student), x, y, nameW, rowH, { align: 'left', fontSize: fs });
       x += nameW;
-      drawCell(doc, matricPctOf(student), x, y, matricW, rowH, { fontSize: fs });
-      x += matricW;
+      if (!hideMatric) {
+        drawCell(doc, matricPctOf(student), x, y, matricW, rowH, { fontSize: fs });
+        x += matricW;
+      }
 
       let obtainedSum = 0;
       let markedTotalSum = 0;
@@ -452,7 +459,7 @@ function renderClassMarksheetPdf(payload) {
         if (!cell) {
           // Not enrolled in this subject — blank cell, ignore in totals
           drawCell(doc, '', x, y, omW, rowH, { fontSize: fs });
-          drawCell(doc, '', x + omW, y, pctW, rowH, { fontSize: fs });
+          if (!marksOnly) drawCell(doc, '', x + omW, y, pctW, rowH, { fontSize: fs });
           x += omW + pctW;
           return;
         }
@@ -469,10 +476,12 @@ function renderClassMarksheetPdf(payload) {
           fontSize: fs,
           fill: highlight ? GRAY : null,
         });
-        drawCell(doc, pct === '' ? '' : `${pct}%`, x + omW, y, pctW, rowH, {
-          fontSize: fs,
-          fill: highlight ? GRAY : null,
-        });
+        if (!marksOnly) {
+          drawCell(doc, pct === '' ? '' : `${pct}%`, x + omW, y, pctW, rowH, {
+            fontSize: fs,
+            fill: highlight ? GRAY : null,
+          });
+        }
         x += omW + pctW;
 
         enrolledCount += 1;
@@ -1395,7 +1404,174 @@ async function renderClassTestStudentWisePdf(test, rows, labels) {
   );
 }
 
+/**
+ * Subject progress — whole class, one subject: same marksheet as the test/exam reports,
+ * one column per test/exam of the subject.
+ * @param {{ programLabel: string, subjectName: string, sessionLabel?: string,
+ *   columns: {id:string,name:string,total:number,date?:Date}[],
+ *   rows: {student:object, cells:({obtained:number|null,total:number,remarks?:string,isAbsent?:boolean}|null)[]}[],
+ *   tests: number, exams: number }} p
+ */
+function renderSubjectProgressClassPdf(p) {
+  const dates = p.columns.map((c) => c.date).filter(Boolean).map((d) => new Date(d).getTime());
+  const range = dates.length
+    ? `${formatDate(new Date(Math.min(...dates)))} – ${formatDate(new Date(Math.max(...dates)))}`
+    : '';
+  return renderClassMarksheetPdf({
+    meta: {
+      title: 'SUBJECT PROGRESS REPORT',
+      programLabel: p.programLabel,
+      examLabel: `${p.subjectName} · all tests & exams`,
+      subjectsLabel: p.subjectName,
+      totalMarks: String(p.columns.reduce((n, c) => n + (Number(c.total) || 0), 0)),
+      testTypeLabel: 'Assessments',
+      testNumber: `${p.tests} test${p.tests === 1 ? '' : 's'}, ${p.exams} exam${p.exams === 1 ? '' : 's'}`,
+      testDate: range,
+      sessionLabel: p.sessionLabel || '',
+    },
+    subjects: p.columns,
+    rows: p.rows,
+    hideMatric: true,
+    marksOnly: true,
+  });
+}
+
+/**
+ * Subject progress — one student, one subject: same student-wise layout as the test reports
+ * (particulars box, result table, summary bar), one row per test/exam.
+ * @param {{ student: object, programLabel: string, subjectName: string,
+ *   items: {kind:'test'|'exam', title:string, date?:Date, obtained:number, total:number, absent:boolean}[] }} p
+ */
+function renderSubjectProgressStudentPdf(p) {
+  const { student, items } = p;
+  if (!items.length) throw new ApiError(400, 'No tests or exams recorded for this subject yet');
+  const tests = items.filter((i) => i.kind === 'test').length;
+  const exams = items.length - tests;
+  const totalSum = items.reduce((n, i) => n + (Number(i.total) || 0), 0);
+  const obtainedSum = items.reduce((n, i) => n + (i.absent ? 0 : Number(i.obtained) || 0), 0);
+  const pct = pctOf(obtainedSum, totalSum);
+  const grade = letterGrade(pct);
+  const allAbsent = items.every((i) => i.absent);
+  const overallRemarks = allAbsent ? 'Absent' : gradeRemarks(pct);
+  const lowOverall = overallRemarks === 'Absent' || isUngraded(pct);
+  const dates = items.map((i) => i.date).filter(Boolean).map((d) => new Date(d).getTime());
+  const range = dates.length ? `${formatDate(new Date(Math.min(...dates)))} – ${formatDate(new Date(Math.max(...dates)))}` : '';
+
+  return bufferFromDoc(
+    (doc) => {
+      const margin = 36;
+      const contentW = doc.page.width - margin * 2;
+      let y = drawReportHeader(
+        doc,
+        {
+          title: 'SUBJECT PROGRESS REPORT',
+          programLabel: p.programLabel,
+          examLabel: `${p.subjectName} · all tests & exams`,
+          subjectsLabel: p.subjectName,
+          totalMarks: String(totalSum || ''),
+          testTypeLabel: 'Assessments',
+          testNumber: `${tests} test${tests === 1 ? '' : 's'}, ${exams} exam${exams === 1 ? '' : 's'}`,
+          testDate: range,
+        },
+        margin,
+        contentW
+      );
+
+      // —— Student particulars ——
+      const boxH = 72;
+      doc.save(); doc.rect(margin, y, contentW, boxH).fill('#F7F7F7'); doc.restore();
+      doc.rect(margin, y, contentW, boxH).strokeColor(LINE).lineWidth(0.8).stroke();
+      doc.save(); doc.rect(margin, y, 4, boxH).fill('#1a2b4b'); doc.restore();
+      doc.font('Helvetica-Bold').fontSize(8).fillColor('#1a2b4b');
+      doc.text('STUDENT PARTICULARS', margin + 12, y + 8, { lineBreak: false });
+      const colL = margin + 12;
+      const colR = margin + contentW / 2 + 4;
+      const halfW = contentW / 2 - 20;
+      doc.font('Helvetica').fontSize(8).fillColor('#555555');
+      doc.text('Student Name', colL, y + 24, { lineBreak: false });
+      doc.text('Student ID', colR, y + 24, { lineBreak: false });
+      doc.font('Helvetica-Bold').fontSize(9).fillColor('#000');
+      doc.text(fitText(doc, nameOf(student), halfW), colL, y + 36, { width: halfW, lineBreak: false });
+      doc.text(fitText(doc, studentCodeOf(student) || '—', halfW), colR, y + 36, { width: halfW, lineBreak: false });
+      doc.font('Helvetica').fontSize(8).fillColor('#555555');
+      doc.text("Father's Name", colL, y + 52, { lineBreak: false });
+      doc.text('Assessments', colR, y + 52, { lineBreak: false });
+      doc.font('Helvetica-Bold').fontSize(9).fillColor('#000');
+      doc.text(fitText(doc, student.fatherName || '—', halfW), colL, y + 62, { width: halfW, lineBreak: false });
+      doc.text(`${tests} test${tests === 1 ? '' : 's'}, ${exams} exam${exams === 1 ? '' : 's'}`, colR, y + 62, { lineBreak: false });
+      y += boxH + 14;
+
+      // —— Assessments ——
+      doc.font('Helvetica-Bold').fontSize(8).fillColor('#1a2b4b');
+      doc.text(`${String(p.subjectName).toUpperCase()} — TEST & EXAM RESULTS`, margin, y, { lineBreak: false });
+      y += 10;
+      const headers = ['Sr.', 'Assessment', 'Type', 'Date', 'Total', 'Obtained', '%age', 'Grade', 'Remarks'];
+      const fixed = [30, 0, 40, 62, 40, 50, 42, 38, 74];
+      fixed[1] = contentW - fixed.reduce((n, w) => n + w, 0);
+      const rowH = 22;
+      const headerH = 24;
+      let x = margin;
+      headers.forEach((h, i) => { drawCell(doc, h, x, y, fixed[i], headerH, { bold: true, fontSize: 8, fill: GRAY }); x += fixed[i]; });
+      y += headerH;
+      items.forEach((it, idx) => {
+        if (y > doc.page.height - 110) { doc.addPage(); y = 40; }
+        const cellPct = it.absent ? 0 : pctOf(it.obtained, it.total);
+        const cellLow = isLowMark(it.obtained, it.total, '', it.absent);
+        const vals = [
+          String(idx + 1),
+          it.title || (it.kind === 'exam' ? 'Exam' : 'Test'),
+          it.kind === 'exam' ? 'Exam' : 'Test',
+          it.date ? formatDate(it.date) : '—',
+          String(it.total ?? ''),
+          it.absent ? 'Absent' : String(it.obtained),
+          `${cellPct}%`,
+          it.absent ? '—' : letterGrade(cellPct),
+          it.absent ? 'Absent' : gradeRemarks(cellPct),
+        ];
+        const zebra = idx % 2 === 1 ? '#F4F4F4' : null;
+        x = margin;
+        vals.forEach((text, i) => {
+          const isRemarksCol = i === 8;
+          drawCell(doc, text, x, y, fixed[i], rowH, {
+            bold: i === 1 || isRemarksCol,
+            fontSize: isRemarksCol ? 7.5 : 9,
+            fill: isRemarksCol && cellLow ? GRAY : zebra,
+            textColor: isRemarksCol && cellLow ? '#B91C1C' : '#000',
+            align: i === 1 ? 'left' : 'center',
+          });
+          x += fixed[i];
+        });
+        y += rowH;
+      });
+
+      // —— Overall summary bar ——
+      y += 10;
+      const sumH = 28;
+      doc.save(); doc.rect(margin, y, contentW, sumH).fill(lowOverall ? GRAY : '#E8EEF5'); doc.restore();
+      doc.rect(margin, y, contentW, sumH).strokeColor(LINE).lineWidth(0.8).stroke();
+      const summaryCols = [
+        { label: 'Obtained', value: `${obtainedSum} / ${totalSum}` },
+        { label: 'Percentage', value: `${pct}%` },
+        { label: 'Grade', value: grade || '—' },
+        { label: 'Remarks', value: overallRemarks },
+      ];
+      const sw = contentW / summaryCols.length;
+      summaryCols.forEach((c, i) => {
+        const sx = margin + i * sw;
+        doc.font('Helvetica').fontSize(7).fillColor('#555555');
+        doc.text(c.label, sx + 6, y + 4, { width: sw - 12, align: 'center', lineBreak: false });
+        doc.font('Helvetica-Bold').fontSize(c.label === 'Remarks' ? 8.5 : 10)
+          .fillColor(c.label === 'Remarks' && lowOverall ? '#B91C1C' : '#000');
+        doc.text(c.value, sx + 6, y + 14, { width: sw - 12, align: 'center', lineBreak: false });
+      });
+    },
+    { layout: 'portrait', margin: 36 }
+  );
+}
+
 module.exports = {
   renderExamMarksReportPdf,
   renderClassTestMarksReportPdf,
+  renderSubjectProgressClassPdf,
+  renderSubjectProgressStudentPdf,
 };

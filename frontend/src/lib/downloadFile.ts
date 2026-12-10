@@ -66,3 +66,38 @@ export async function downloadBlobFile(blob: Blob, fileName: string): Promise<vo
   link.remove();
   window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
 }
+
+
+/** Desktop web (not the phone app, not a phone-sized screen): PDFs open in a preview tab. */
+export function prefersPdfPreview(): boolean {
+  if (Capacitor.isNativePlatform()) return false;
+  return typeof window !== "undefined" && window.matchMedia("(min-width: 768px)").matches;
+}
+
+/**
+ * Desktop: open the PDF in a new tab to view / print (like the other report buttons).
+ * Phone / app: download it. The tab is opened before loading so pop-up blockers allow it.
+ * @returns "preview" or "download" — what actually happened
+ */
+export async function previewOrDownloadPdf(load: () => Promise<Blob>, fileName: string): Promise<"preview" | "download"> {
+  if (!prefersPdfPreview()) {
+    await downloadBlobFile(await load(), fileName);
+    return "download";
+  }
+  const tab = window.open("about:blank", "_blank");
+  try {
+    const blob = await load();
+    const url = URL.createObjectURL(blob);
+    window.setTimeout(() => URL.revokeObjectURL(url), 120_000);
+    if (tab && !tab.closed) {
+      tab.location.replace(url);
+      tab.focus();
+      return "preview";
+    }
+    await downloadBlobFile(blob, fileName);
+    return "download";
+  } catch (err) {
+    tab?.close();
+    throw err;
+  }
+}
