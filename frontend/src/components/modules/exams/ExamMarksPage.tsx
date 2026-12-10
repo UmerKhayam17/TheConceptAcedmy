@@ -36,7 +36,7 @@ import {
   type Exam,
 } from "@/lib/examApi";
 import { getAccessToken } from "@/lib/auth";
-import { downloadBlobFile } from "@/lib/downloadFile";
+import { viewPdf } from "@/lib/pdfViewer";
 import AwardListButton from "@/components/modules/exams/AwardListButton";
 import TestPaperCapture from "@/components/modules/exams/TestPaperCapture";
 import { createdByLabel } from "@/lib/createdBy";
@@ -382,12 +382,10 @@ export default function ExamMarksPage({
   const downloadExamReport = async () => {
     setDownloadingReport(true);
     try {
-      const blob = await fetchExamMarksReportPdf(examId, { view: "exam" });
       const name = `Exam report - ${selectedExam?.title || "Exam"} - ${classNameOf(selectedExam)}.pdf`.replace(/[/:*?"<>|\\]+/g, " ");
-      await downloadBlobFile(blob, name);
-      toast({ title: "Downloaded", description: name });
+      await viewPdf(() => fetchExamMarksReportPdf(examId, { view: "exam" }), name);
     } catch (e) {
-      toast({ title: "Download failed", description: e instanceof Error ? e.message : "Try again.", variant: "destructive" });
+      toast({ title: "Report not available", description: e instanceof Error ? e.message : "Try again.", variant: "destructive" });
     } finally {
       setDownloadingReport(false);
     }

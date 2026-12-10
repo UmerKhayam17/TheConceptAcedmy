@@ -11,7 +11,8 @@ import {
 } from "@/lib/studentManagementApi";
 import { fetchTeacherAssignments } from "@/lib/timetableApi";
 import { usePanelSession } from "@/components/panel-header/PanelSessionContext";
-import { previewOrDownloadPdf, prefersPdfPreview } from "@/lib/downloadFile";
+import { prefersPdfPreview } from "@/lib/downloadFile";
+import { viewPdf } from "@/lib/pdfViewer";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/useAuth";
 import { cn } from "@/lib/utils";
@@ -30,8 +31,7 @@ export function useClassSubjectReportDownload() {
     setBusy(key);
     try {
       const name = `${p.label} report.pdf`.replace(/\s+/g, " ").replace(/[/:*?"<>|\\]+/g, " ");
-      const how = await previewOrDownloadPdf(() => fetchClassSubjectReportPdf(p), name);
-      if (how === "download") toast({ title: "Downloaded", description: name });
+      await viewPdf(() => fetchClassSubjectReportPdf(p), name);
     } catch (e) {
       toast({ title: "Report not available", description: e instanceof Error ? e.message : "Try again.", variant: "destructive" });
     } finally {
@@ -65,7 +65,7 @@ export function ClassReportButton({
       onClick={() => void download({ classId, sectionId, subjectId, label })}
       title="Download this subject's class report (all tests and exams)"
     >
-      {working ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : prefersPdfPreview() ? <Eye className="h-3.5 w-3.5" /> : <Download className="h-3.5 w-3.5" />}
+      {working ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Eye className="h-3.5 w-3.5" />}
       Class report
     </Button>
   );
@@ -197,8 +197,8 @@ export default function ClassSubjectReportBox() {
           disabled={!ready || working}
           onClick={() => void download({ classId, sectionId: sectionId || undefined, subjectId, label })}
         >
-          {working ? <Loader2 className="h-4 w-4 animate-spin" /> : prefersPdfPreview() ? <Eye className="h-4 w-4" /> : <Download className="h-4 w-4" />}
-          {working ? "Opening…" : prefersPdfPreview() ? "View Class Report PDF" : "Download Class Report PDF"}
+          {working ? <Loader2 className="h-4 w-4 animate-spin" /> : <Eye className="h-4 w-4" />}
+          {working ? "Opening…" : "View Class Report PDF"}
         </Button>
       </div>
       {!ready ? (

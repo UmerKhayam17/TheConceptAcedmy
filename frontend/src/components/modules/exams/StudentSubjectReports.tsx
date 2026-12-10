@@ -6,7 +6,8 @@ import {
   fetchStudentSubjectReportPdf,
   type StudentSubjectReport,
 } from "@/lib/studentManagementApi";
-import { previewOrDownloadPdf, prefersPdfPreview } from "@/lib/downloadFile";
+import { prefersPdfPreview } from "@/lib/downloadFile";
+import { viewPdf } from "@/lib/pdfViewer";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/useAuth";
 import { cn } from "@/lib/utils";
@@ -36,8 +37,7 @@ export default function StudentSubjectReports({ studentId, studentName }: { stud
     setDownloading(sub.subjectId);
     try {
       const name = `${student.studentName} - ${sub.subjectName} report.pdf`.replace(/[/:*?"<>|\\]+/g, " ");
-      const how = await previewOrDownloadPdf(() => fetchStudentSubjectReportPdf(student._id, sub.subjectId), name);
-      if (how === "download") toast({ title: "Downloaded", description: name });
+      await viewPdf(() => fetchStudentSubjectReportPdf(student._id, sub.subjectId), name);
     } catch (e) {
       toast({ title: "Report not available", description: e instanceof Error ? e.message : "Try again.", variant: "destructive" });
     } finally {
@@ -151,10 +151,8 @@ export default function StudentSubjectReports({ studentId, studentName }: { stud
                       disabled={!has || downloading === sub.subjectId}
                       className="mt-2 flex h-11 w-full items-center justify-center gap-2 rounded-2xl bg-[#0867cc] text-[13.5px] font-bold text-white disabled:opacity-50"
                     >
-                      {downloading === sub.subjectId ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
-                      {downloading === sub.subjectId
-                        ? preview ? "Opening…" : "Downloading…"
-                        : `${preview ? "View" : "Download"} ${sub.subjectName} report (PDF)`}
+                      {downloading === sub.subjectId ? <Loader2 className="h-4 w-4 animate-spin" /> : <Eye className="h-4 w-4" />}
+                      {downloading === sub.subjectId ? "Opening…" : `View ${sub.subjectName} report (PDF)`}
                     </button>
                   </div>
                 ) : null}

@@ -128,8 +128,8 @@ export default function PhoneMarksEntry({
             disabled={downloadingReport}
             className="relative mt-3 flex h-11 w-full items-center justify-center gap-2 rounded-2xl bg-white text-[14px] font-bold text-[#0739ac] shadow-sm disabled:opacity-60"
           >
-            <Download className="h-4 w-4" />
-            {downloadingReport ? "Downloading…" : "Download Full Test Report PDF"}
+            <Eye className="h-4 w-4" />
+            {downloadingReport ? "Opening…" : "View Full Test Report PDF"}
           </button>
         ) : null}
       </section>

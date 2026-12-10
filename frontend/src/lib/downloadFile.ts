@@ -68,6 +68,52 @@ export async function downloadBlobFile(blob: Blob, fileName: string): Promise<vo
 }
 
 
+/**
+ * Save straight to the phone — no share screen.
+ * - Android/iOS app: writes to Documents/TCA Reports (a numbered copy if the name exists).
+ * - Browser: normal direct download.
+ * @returns where the file went, for a short "Saved to …" message
+ */
+export async function saveBlobToDevice(blob: Blob, fileName: string): Promise<string> {
+  const name = safeFileName(fileName);
+  if (!Capacitor.isNativePlatform()) {
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = name;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
+    return "Downloads";
+  }
+  const { Directory, Filesystem } = await import("@capacitor/filesystem");
+  const folder = "TCA Reports";
+  const data = await blobToBase64(blob);
+  const exists = async (path: string) => {
+    try {
+      await Filesystem.stat({ path, directory: Directory.Documents });
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  const dot = name.lastIndexOf(".");
+  const base = dot > 0 ? name.slice(0, dot) : name;
+  const ext = dot > 0 ? name.slice(dot) : "";
+  let path = `${folder}/${name}`;
+  for (let n = 1; (await exists(path)) && n < 100; n++) path = `${folder}/${base} (${n})${ext}`;
+  const write = () => Filesystem.writeFile({ path, data, directory: Directory.Documents, recursive: true });
+  try {
+    await write();
+  } catch {
+    // Older Android needs storage permission for the public Documents folder.
+    await Filesystem.requestPermissions().catch(() => undefined);
+    await write();
+  }
+  return `Documents › ${folder}`;
+}
+
 /** Desktop web (not the phone app, not a phone-sized screen): PDFs open in a preview tab. */
 export function prefersPdfPreview(): boolean {
   if (Capacitor.isNativePlatform()) return false;

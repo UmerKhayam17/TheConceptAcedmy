@@ -1,10 +1,10 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { BookOpen, CalendarDays, ChevronDown, Download, FileText, Sparkles } from "lucide-react";
+import { BookOpen, CalendarDays, ChevronDown, Eye, FileText, Sparkles } from "lucide-react";
 import { usePanelSession } from "@/components/panel-header/PanelSessionContext";
 import { useToast } from "@/hooks/use-toast";
 import { fetchAssessmentDateSheet, fetchAssessmentDateSheetPdf, type DateSheetRow } from "@/lib/configApi";
-import { downloadBlobFile } from "@/lib/downloadFile";
+import { viewPdf } from "@/lib/pdfViewer";
 import { fetchTeacherAssignments } from "@/lib/timetableApi";
 import { localTodayYmd } from "@/lib/localDate";
 import { buildDateSheetBatches, dateSheetPrintParams, type DateSheetBatch } from "@/components/modules/exams/dateSheetBatch";
@@ -143,12 +143,10 @@ export default function TeacherMobileDateSheet() {
     setPrinting(b.key);
     try {
       const { params } = dateSheetPrintParams(apiSessionId, b);
-      const blob = await fetchAssessmentDateSheetPdf(apiSessionId, params);
       const name = `Date sheet - ${b.title} - ${[b.className, b.sectionName].filter(Boolean).join(" ")}.pdf`;
-      await downloadBlobFile(blob, name);
-      toast({ title: "Downloaded", description: name });
+      await viewPdf(() => fetchAssessmentDateSheetPdf(apiSessionId, params), name);
     } catch (err) {
-      toast({ title: "Download failed", description: err instanceof Error ? err.message : "Try again.", variant: "destructive" });
+      toast({ title: "Date sheet not available", description: err instanceof Error ? err.message : "Try again.", variant: "destructive" });
     } finally {
       setPrinting(null);
     }
@@ -331,8 +329,8 @@ export default function TeacherMobileDateSheet() {
                       disabled={printing === b.key}
                       className="mt-1 flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-[#F04444] text-sm font-semibold text-white disabled:opacity-60"
                     >
-                      <Download className="h-4 w-4" />
-                      {printing === b.key ? "Downloading…" : "Download PDF"}
+                      <Eye className="h-4 w-4" />
+                      {printing === b.key ? "Opening…" : "View PDF"}
                     </button>
                   </div>
                 ) : null}

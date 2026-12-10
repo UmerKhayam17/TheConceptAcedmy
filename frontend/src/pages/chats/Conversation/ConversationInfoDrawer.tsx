@@ -208,23 +208,6 @@ function AddMembersPanel({ conv, onClose, onAdded }) {
         )}
       </div>
 
-      {selected.length > 0 && (
-        <div className="flex flex-wrap gap-1.5 px-4 py-2.5 flex-shrink-0" style={{ borderBottom: "1px solid #f0f2f5" }}>
-          {selected.map((u) => (
-            <span
-              key={u._id}
-              className="flex items-center gap-1 rounded-full px-2.5 py-1 text-[12.5px]"
-              style={{ background: "#0867cc", color: "#fff" }}
-            >
-              {u.name}
-              <button onClick={() => toggle(u)} className="ml-0.5 opacity-80 hover:opacity-100">
-                <X size={11} />
-              </button>
-            </span>
-          ))}
-        </div>
-      )}
-
       <div className="px-4 py-2.5 flex-shrink-0" style={{ borderBottom: "1px solid #f0f2f5" }}>
         <div className="flex items-center gap-2 rounded-lg px-3" style={{ background: "#f0f2f5", height: 36 }}>
           <Search size={15} style={{ color: "#8696a0" }} />

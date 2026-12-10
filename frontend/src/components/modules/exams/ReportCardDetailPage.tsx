@@ -45,8 +45,8 @@ import { recordIsAbsent } from "@/lib/marksValidation";
 import { gradeRemarks, isUngraded, letterGrade } from "@/lib/examGrading";
 import { cn } from "@/lib/utils";
 import { usePhoneLayout } from "@/components/modules/teacher/usePhoneLayout";
-import { downloadBlobFile } from "@/lib/downloadFile";
-import { Download, Search } from "lucide-react";
+import { viewPdf } from "@/lib/pdfViewer";
+import { Search } from "lucide-react";
 import { AbsentBadge } from "@/components/modules/exams/MarksAbsentToggle";
 
 function idOf(ref: string | { _id: string } | undefined | null): string {
@@ -411,13 +411,11 @@ export default function ReportCardDetailPage({
   const downloadPdf = async (key: string, fileName: string, load: () => Promise<Blob>) => {
     setPrintingId(`dl:${key}`);
     try {
-      const blob = await load();
-      await downloadBlobFile(blob, fileName);
-      toast({ title: "Download ready", description: fileName });
+      await viewPdf(load, fileName);
     } catch (err) {
       toast({
-        title: "Download failed",
-        description: err instanceof Error ? err.message : "Could not download the PDF",
+        title: "Report card not available",
+        description: err instanceof Error ? err.message : "Could not open the PDF",
         variant: "destructive",
       });
     } finally {
@@ -497,8 +495,8 @@ export default function ReportCardDetailPage({
             disabled={printingId === "dl:all" || listCount === 0}
             className="flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-[#F04444] text-sm font-semibold text-white disabled:opacity-60"
           >
-            <Download className="h-4 w-4" />
-            {printingId === "dl:all" ? "Downloading…" : `Download PDF · all ${listCount} report cards`}
+            <Eye className="h-4 w-4" />
+            {printingId === "dl:all" ? "Opening…" : `View PDF · all ${listCount} report cards`}
           </button>
 
           <label className="flex h-12 items-center gap-2 rounded-2xl border border-[#d7e6f5] bg-white px-4 shadow-[0_5px_12px_#194a8112]">
@@ -1095,10 +1093,10 @@ function PhoneStudentRow({
         type="button"
         onClick={onDownload}
         disabled={downloading}
-        aria-label={`Download ${name}'s report card`}
+        aria-label={`View ${name}'s report card`}
         className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[#0867cc] text-white shadow-sm disabled:opacity-40"
       >
-        {downloading ? <Loader2 className="h-[18px] w-[18px] animate-spin" /> : <Download className="h-[18px] w-[18px]" strokeWidth={2.25} />}
+        {downloading ? <Loader2 className="h-[18px] w-[18px] animate-spin" /> : <Eye className="h-[18px] w-[18px]" strokeWidth={2.25} />}
       </button>
     </li>
   );

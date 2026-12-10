@@ -5,7 +5,7 @@
 
 import React, { useState, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Search, Check, ArrowLeft, ArrowRight, X, School, Camera } from "lucide-react";
+import { Search, Check, ArrowLeft, ArrowRight, School, Camera } from "lucide-react";
 import api, { useCreateGroup } from "@/services/socket/chat.api";
 import { fetchAcademyClasses, fetchSectionsByClass } from "@/lib/studentManagementApi";
 import { useAuth } from "@/hooks/useAuth";
@@ -245,24 +245,6 @@ export default function NewGroupModal({ onClose }) {
 
         {step === 1 && (
           <>
-            {/* Selected chips */}
-            {selected.length > 0 && (
-              <div className="flex flex-wrap gap-1.5 px-4 py-2.5" style={{ borderBottom: "1px solid #f0f2f5", background: "#fff" }}>
-                {selected.map((u) => (
-                  <span
-                    key={u._id}
-                    className="flex items-center gap-1 rounded-full px-2.5 py-1 text-[12.5px]"
-                    style={{ background: "#0867cc", color: "#fff" }}
-                  >
-                    {u.name}
-                    <button onClick={() => toggleSelect(u)} className="ml-0.5 opacity-80 hover:opacity-100">
-                      <X size={11} />
-                    </button>
-                  </span>
-                ))}
-              </div>
-            )}
-
             {staff ? (
               <div className="grid grid-cols-2 gap-1 px-4 pt-2.5" role="tablist" aria-label="Add people">
                 {[["search", "Search people"], ["class", "By class"]].map(([k, label]) => (

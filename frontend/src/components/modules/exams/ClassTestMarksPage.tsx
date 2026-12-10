@@ -55,7 +55,7 @@ import {
   validateObtainedVsTotal,
 } from "@/lib/marksValidation";
 import { cn, formatWallClock } from "@/lib/utils";
-import { downloadBlobFile } from "@/lib/downloadFile";
+import { viewPdf } from "@/lib/pdfViewer";
 import { usePhoneLayout } from "@/components/modules/teacher/usePhoneLayout";
 import PhoneMarksEntry from "@/components/modules/exams/PhoneMarksEntry";
 import MarksAbsentToggle, {
@@ -379,13 +379,11 @@ export default function ClassTestMarksPage({
     if (!test) return;
     setDownloadingReport(true);
     try {
-      const blob = await fetchClassTestMarksReportPdf(testId, { view: "test" });
       const cls = [classNameOf(test), sectionLabel ? `Section ${sectionLabel}` : ""].filter(Boolean).join(" ");
       const name = `Test report - ${test.seriesLabel || test.title} - ${subjectNameOf(test)} - ${cls}.pdf`.replace(/[/:*?"<>|\\]+/g, " ");
-      await downloadBlobFile(blob, name);
-      toast({ title: "Downloaded", description: name });
+      await viewPdf(() => fetchClassTestMarksReportPdf(testId, { view: "test" }), name);
     } catch (e) {
-      toast({ title: "Download failed", description: e instanceof Error ? e.message : "Try again.", variant: "destructive" });
+      toast({ title: "Report not available", description: e instanceof Error ? e.message : "Try again.", variant: "destructive" });
     } finally {
       setDownloadingReport(false);
     }

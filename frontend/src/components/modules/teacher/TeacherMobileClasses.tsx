@@ -6,6 +6,7 @@ import {
   ChevronDown,
   ChevronRight,
   Download,
+  Eye,
   GraduationCap,
   Loader2,
   Hash,
@@ -25,7 +26,7 @@ import {
   type AcademyStudent,
   type StudentSubjectReport,
 } from "@/lib/studentManagementApi";
-import { downloadBlobFile } from "@/lib/downloadFile";
+import { viewPdf } from "@/lib/pdfViewer";
 import StudentSubjectReports from "@/components/modules/exams/StudentSubjectReports";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
@@ -230,12 +231,10 @@ function ClassStudents({ row, index }: { row: MobileClassRow; index: number }) {
   const downloadClassReport = async (subjectId: string, subjectName: string) => {
     setReportBusy(subjectId);
     try {
-      const blob = await fetchClassSubjectReportPdf({ classId: row.classId, sectionId: row.sectionId || undefined, subjectId });
       const name = `${subjectName} - ${classTitle(row.className)} ${row.sectionName || ""} report.pdf`.replace(/\s+/g, " ").replace(/[/:*?"<>|\\]+/g, " ");
-      await downloadBlobFile(blob, name);
-      toast({ title: "Downloaded", description: name });
+      await viewPdf(() => fetchClassSubjectReportPdf({ classId: row.classId, sectionId: row.sectionId || undefined, subjectId }), name);
     } catch (e) {
-      toast({ title: "Download failed", description: e instanceof Error ? e.message : "Try again.", variant: "destructive" });
+      toast({ title: "Report not available", description: e instanceof Error ? e.message : "Try again.", variant: "destructive" });
     } finally {
       setReportBusy(null);
     }
@@ -282,8 +281,8 @@ function ClassStudents({ row, index }: { row: MobileClassRow; index: number }) {
             disabled={reportBusy === s.subjectId}
             className="flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-[#0867cc] text-[14px] font-bold text-white shadow-[0_6px_14px_#0867cc40] disabled:opacity-60"
           >
-            {reportBusy === s.subjectId ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
-            {reportBusy === s.subjectId ? "Downloading…" : `Download ${s.subjectName} Class Report PDF`}
+            {reportBusy === s.subjectId ? <Loader2 className="h-4 w-4 animate-spin" /> : <Eye className="h-4 w-4" />}
+            {reportBusy === s.subjectId ? "Opening…" : `View ${s.subjectName} Class Report PDF`}
           </button>
         ))}
       </div>
