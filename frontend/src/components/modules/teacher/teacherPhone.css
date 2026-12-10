@@ -15,6 +15,16 @@
     padding: 18px 16px !important;
   }
 
+  /* Bottom sheets (e.g. the student details in My Classes): centred with equal side margins,
+     lifted a little off the bottom edge — not stuck to the left. */
+  body[data-teacher-phone] [role="dialog"].inset-x-0:not(.inset-y-0):not([data-fullscreen]) {
+    left: 0 !important;
+    right: 0 !important;
+    margin-left: auto !important;
+    margin-right: auto !important;
+    bottom: calc(12px + var(--safe-bottom, 0px)) !important;
+  }
+
   /* Big title card repeats the phone header title → hide it. */
   body[data-teacher-phone] div.rounded-xl:has(> div > div:first-child > span.bg-primary):has(p.italic) {
     display: none !important;
