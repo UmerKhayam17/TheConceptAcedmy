@@ -7,6 +7,7 @@ import { fetchAssessmentAssignments, fetchAssessmentDateSheet, fetchTeacherTestS
 import { fetchClassTests } from "@/lib/studentManagementApi";
 import { fetchStaffPeriodDay, fetchStaffPeriodMonth } from "@/lib/aiAttendanceApi";
 import { localTodayYmd } from "@/lib/localDate";
+import { preloadPdfViewer } from "@/lib/pdfViewer";
 
 /**
  * Teacher phone app: in the background, load every main teacher screen's data into the
@@ -51,6 +52,11 @@ async function syncTeacherData(qc: QueryClient, sid: string) {
 export default function TeacherOfflineSync({ userId, sessionId }: { userId: string; sessionId: string | null | undefined }) {
   const qc = useQueryClient();
   const running = useRef(false);
+
+  // Reports open in an in-app viewer: fetch its code in the background once the app is idle.
+  useEffect(() => {
+    preloadPdfViewer();
+  }, []);
 
   useEffect(() => {
     if (!sessionId || running.current) return;
