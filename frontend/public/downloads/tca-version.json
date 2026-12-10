@@ -1,9 +1,9 @@
 {
-  "versionCode": 3651087,
+  "versionCode": 3651118,
   "versionName": "2026.12.10",
   "apk": "/downloads/tca.apk",
-  "size": 13686139,
-  "sha256": "890dd074906208dbb6cd5e1ca416f1084f73a42a2f2d4379b5707da73e7165a0",
-  "notes": "Teacher app updates: subject reports, Mark Exams, faster camera and chat.",
+  "size": 13686179,
+  "sha256": "219a0f891eda8e795aec5d05146f4d580e89f88c83018e21534881c4dff0faaf",
+  "notes": "Student details now open in the centre of the screen, plus the latest teacher app updates.",
   "force": false
 }
