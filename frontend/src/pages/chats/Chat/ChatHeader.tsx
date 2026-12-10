@@ -217,12 +217,14 @@ export default function ChatHeader({ conversation: conv, onJumpToMessage, onSmar
         className={
           onBack
             ? // Parent mobile: sit below status bar (same safe-top as other parent headers)
-              "flex flex-shrink-0 items-center px-3 pb-[10px] pt-[calc(var(--safe-top)+0.5rem)]"
+              // Status-bar space only in the parent/teacher phone apps (full-screen thread); the
+              // admin/staff page already has its own header above the chat.
+              "flex flex-shrink-0 items-center px-3 pb-[10px] pt-2 [body[data-parent-chat-thread]_&]:pt-[calc(var(--safe-top)+0.5rem)]"
             : "flex h-[59px] flex-shrink-0 items-center px-3 py-[10px]"
         }
         style={{
-          background: "#f0f2f5",
-          borderBottom: "1px solid #e9edef",
+          background: "#ffffff",
+          borderBottom: "1px solid #E3EAF3",
         }}
       >
         {showSearch ? (
@@ -272,7 +274,7 @@ export default function ChatHeader({ conversation: conv, onJumpToMessage, onSmar
                 </p>
                 <p
                   className={`text-[12.5px] truncate leading-tight ${
-                    typingArr.length ? "text-[#00a884]" : "text-[#8696a0]"
+                    typingArr.length ? "text-[#0867cc]" : "text-[#8696a0]"
                   }`}
                 >
                   {subtitle}

@@ -31,7 +31,10 @@ exports.searchUsers = async (req, res) => {
   try {
     const myId = req.user._id;
     const q = String(req.query.q || "").trim().slice(0, 60);
-    const limit = clampLimit(req.query.limit, 20, 30);
+    // Staff building chats/groups need the whole directory, not just the first 20 names.
+    const limit = roleNameOfUser(req.user) === "parent"
+      ? clampLimit(req.query.limit, 20, 30)
+      : clampLimit(req.query.limit, q ? 100 : 500, 1000);
     const isParentViewer = roleNameOfUser(req.user) === "parent";
     const pattern = { $regex: escapeRegex(q), $options: "i" };
 

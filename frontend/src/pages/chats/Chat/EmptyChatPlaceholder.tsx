@@ -1,49 +1,43 @@
 /**
- * components/Chat/EmptyChatPlaceholder.jsx
- * WhatsApp-exact empty state
+ * Staff chat: shown on the right when no conversation is open.
  */
-
 import React from "react";
-import { LockKeyhole } from "lucide-react";
+import { MessagesSquare, ShieldCheck, Users, UserRound } from "lucide-react";
 
 export default function EmptyChatPlaceholder() {
   return (
-    <div
-      className="flex-1 flex flex-col items-center justify-center"
-      style={{ background: "#f0f2f5" }}
-    >
-      {/* Large illustration area */}
-      <div className="flex flex-col items-center text-center px-8 max-w-md">
-        {/* WA-style laptop/phone illustration placeholder */}
-        <div
-          className="w-64 h-64 rounded-full flex items-center justify-center mb-8"
-          style={{ background: "rgba(0,0,0,0.04)" }}
-        >
-          <svg viewBox="0 0 200 200" width="180" height="180" fill="none" xmlns="http://www.w3.org/2000/svg">
-            <circle cx="100" cy="100" r="90" fill="#dfe5e7" opacity="0.5" />
-            <rect x="45" y="65" width="110" height="80" rx="8" fill="#fff" stroke="#c4cdd3" strokeWidth="2" />
-            <rect x="55" y="75" width="90" height="55" rx="4" fill="#eae6df" />
-            <rect x="65" y="82" width="50" height="8" rx="4" fill="#d9fdd3" />
-            <rect x="85" y="96" width="55" height="8" rx="4" fill="#fff" />
-            <rect x="65" y="110" width="40" height="8" rx="4" fill="#d9fdd3" />
-            <circle cx="100" cy="155" r="6" fill="#c4cdd3" />
-            <rect x="75" y="159" width="50" height="4" rx="2" fill="#c4cdd3" />
-          </svg>
+    <div className="flex flex-1 flex-col items-center justify-center bg-[#F4F7FB] px-6">
+      <div className="flex max-w-md flex-col items-center text-center">
+        <span className="grid h-20 w-20 place-items-center rounded-[26px] bg-[linear-gradient(135deg,#0739ac,#0867cc_60%,#2F8CF0)] text-white shadow-[0_12px_28px_#0867cc40]">
+          <MessagesSquare className="h-9 w-9" />
+        </span>
+        <h3 className="mt-5 text-[24px] font-extrabold tracking-tight text-[#0F2A4A]">Academy Messages</h3>
+        <p className="mt-1.5 text-[14px] leading-6 text-[#5B6B7F]">
+          Choose a conversation on the left, or start a new chat with a teacher, staff member or parent.
+        </p>
+        <div className="mt-6 grid w-full grid-cols-2 gap-3 text-left">
+          <button
+            type="button"
+            onClick={() => window.dispatchEvent(new Event("chat:new-chat"))}
+            className="rounded-2xl border border-[#E3EAF3] bg-white p-3.5 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-[#BFD6F5] hover:shadow-md"
+          >
+            <UserRound className="h-5 w-5 text-[#0867cc]" />
+            <p className="mt-2 text-[13.5px] font-bold text-[#0F2A4A]">New chat</p>
+            <p className="text-[12px] leading-5 text-[#6B7A8D]">Message one person directly.</p>
+          </button>
+          <button
+            type="button"
+            onClick={() => window.dispatchEvent(new Event("chat:new-group"))}
+            className="rounded-2xl border border-[#E3EAF3] bg-white p-3.5 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-[#BFD6F5] hover:shadow-md"
+          >
+            <Users className="h-5 w-5 text-[#0867cc]" />
+            <p className="mt-2 text-[13.5px] font-bold text-[#0F2A4A]">New group</p>
+            <p className="text-[12px] leading-5 text-[#6B7A8D]">Add a whole class, its teachers and parents.</p>
+          </button>
         </div>
-
-        <h3
-          className="text-[32px] font-[300] mb-3"
-          style={{ color: "#41525d", fontWeight: 300 }}
-        >
-          Academy Chat
-        </h3>
-        {/* End-to-end encryption notice — exactly like WA */}
-        <div className="flex items-center gap-1.5">
-          <LockKeyhole size={12} style={{ color: "#8696a0" }} />
-          <span className="text-[12.5px]" style={{ color: "#8696a0" }}>
-            Your personal messages are end-to-end encrypted
-          </span>
-        </div>
+        <p className="mt-5 flex items-center gap-1.5 text-[12px] text-[#7A8899]">
+          <ShieldCheck className="h-3.5 w-3.5" /> Only the members of a conversation can see its messages.
+        </p>
       </div>
     </div>
   );

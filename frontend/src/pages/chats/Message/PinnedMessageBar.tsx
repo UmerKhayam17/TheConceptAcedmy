@@ -21,7 +21,7 @@ function AllPinnedPanel({ pinnedMessages, onClose, onJump }) {
           style={{ background: "#075e54" }}
         >
           <div className="flex items-center gap-2">
-            <Pin size={15} style={{ color: "#06cf9c" }} />
+            <Pin size={15} style={{ color: "#0867cc" }} />
             <h3 className="font-semibold text-[14.5px]">
               {pinnedMessages.length} Pinned Message{pinnedMessages.length !== 1 ? "s" : ""}
             </h3>

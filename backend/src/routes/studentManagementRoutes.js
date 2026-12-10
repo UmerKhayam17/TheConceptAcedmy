@@ -371,6 +371,9 @@ router.get(
   studentCtrl.discountReport
 );
 router.get('/students/:id/record', requirePermission('view_academy_students'), studentCtrl.getRecord);
+router.get('/class-subject-report.pdf', requirePermission('view_academy_students'), studentCtrl.classSubjectReportPdf);
+router.get('/students/:id/subject-report', requirePermission('view_academy_students'), studentCtrl.subjectReport);
+router.get('/students/:id/subject-report.pdf', requirePermission('view_academy_students'), studentCtrl.subjectReportPdf);
 router.get(
   '/class-tests',
   requireAnyPermission('view_academy_students', 'enter_exam_marks', 'view_results'),

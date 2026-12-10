@@ -28,9 +28,9 @@ function FloatingDateHeader({ label }) {
       <span
         className="text-[12px] font-[500] rounded-lg px-3 py-[5px] shadow-sm select-none"
         style={{
-          background: "rgba(255,255,255,0.90)",
+          background: "#ffffff",
           color: "#54656f",
-          letterSpacing: "0.01em",
+          letterSpacing: "0.04em",
         }}
       >
         {label}
@@ -48,6 +48,8 @@ function getDateLabel(dateStr) {
 
 type MessageListProps = {
   conversationId: string;
+  /** Sender names/avatars only make sense in groups (a direct chat has one other person). */
+  isGroup?: boolean;
   messages: ChatMessage[];
   loading?: boolean;
   hasMore?: boolean;
@@ -73,6 +75,7 @@ const MessageList = forwardRef<any, MessageListProps>(function MessageList(
     conversationSetting,
     onMentionClick,   // ← NEW: (userId) => void — passed from ChatWindow
     pinnedMessages,
+    isGroup = true,
   },
   ref
 ) {
@@ -252,7 +255,7 @@ const MessageList = forwardRef<any, MessageListProps>(function MessageList(
                 <MessageBubble
                   message={item}
                   isOwn={item.senderId?._id === myId || item.senderId === myId}
-                  showAvatar={item.showAvatar}
+                  showAvatar={isGroup && item.showAvatar}
                   conversationSetting={conversationSetting}
                   conversationId={conversationId}
                   onReply={onReply}

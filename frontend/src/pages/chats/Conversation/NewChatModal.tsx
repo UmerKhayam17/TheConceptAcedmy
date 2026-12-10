@@ -19,7 +19,7 @@ export default function NewChatModal({ onClose }) {
 
   useEffect(() => {
     const timer = setTimeout(async () => {
-      if (!query.trim()) { setUsers([]); return; }
+      // Empty search lists everyone (A–Z); typing narrows it down.
       setLoading(true);
       try {
         const res = await api.searchUsers(query);
@@ -41,7 +41,7 @@ export default function NewChatModal({ onClose }) {
         {/* Header */}
         <div
           className="flex items-center gap-3 px-5 py-4"
-          style={{ background: "#008069", minHeight: 58 }}
+          style={{ background: "#0867cc", minHeight: 58 }}
         >
           <button onClick={onClose} className="text-white/90 hover:text-white transition-colors">
             <ArrowLeft size={20} />

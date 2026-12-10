@@ -102,6 +102,70 @@ const getById = catchAsync(async (req, res) => {
   res.json({ success: true, data });
 });
 
+/**
+ * Access for the subject report: parent → own child; teacher → students of their classes, and
+ * only the subjects that teacher is assigned to teach in that class/section.
+ * @returns {Promise<string[] | null>} subject ids the viewer may see (null = all)
+ */
+async function assertCanViewStudentReport(req) {
+  await assertParentOwnsStudent(req, req.params.id);
+  if (!isTeacherRole(req)) return null;
+  const AcademyStudent = require('../../models/academy/AcademyStudent');
+  const TeacherAssignment = require('../../models/timetable/TeacherAssignment');
+  const Session = require('../../models/Session');
+  const st = await AcademyStudent.findById(req.params.id).select('classId sectionId').lean();
+  if (!st) throw new ApiError(404, 'Student not found');
+  await assertTeacherCanAccessStudent(req.user._id, st, req.query.sessionId);
+  const session = req.query.sessionId ? { _id: req.query.sessionId } : await Session.findOne({ isActive: true }).select('_id').lean();
+  const q = { teacher: req.user._id, class: st.classId, isActive: { $ne: false } };
+  if (st.sectionId) q.section = st.sectionId;
+  if (session) q.session = session._id;
+  return (await TeacherAssignment.distinct('subject', q)).map(String);
+}
+
+/** A student's tests and exams grouped by subject (teacher phone: My Classes → student). */
+const subjectReport = catchAsync(async (req, res) => {
+  const onlySubjectIds = await assertCanViewStudentReport(req);
+  const svc = require('../../services/academy/academyStudentSubjectReportService');
+  const data = await svc.getStudentSubjectReport(req.params.id, { parentView: isParentRole(req), onlySubjectIds });
+  res.json({ success: true, data });
+});
+
+/** PDF: one subject's tests and exams for one student. */
+const subjectReportPdf = catchAsync(async (req, res) => {
+  const onlySubjectIds = await assertCanViewStudentReport(req);
+  if (!req.query.subjectId) throw new ApiError(400, 'subjectId is required');
+  if (onlySubjectIds && !onlySubjectIds.includes(String(req.query.subjectId))) {
+    throw new ApiError(403, 'You can only download reports for subjects you teach');
+  }
+  const svc = require('../../services/academy/academyStudentSubjectReportService');
+  const { buffer, filename } = await svc.renderStudentSubjectReportPdf(req.params.id, String(req.query.subjectId), { parentView: isParentRole(req), onlySubjectIds });
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Disposition', `inline; filename="${filename.replace(/[^\w .()-]+/g, '_')}"`);
+  res.send(buffer);
+});
+
+/** PDF: a whole class/section's marks in one subject (all tests and exams). Teachers: own subjects only. */
+const classSubjectReportPdf = catchAsync(async (req, res) => {
+  assertNotParent(req, 'Parents cannot download class reports');
+  const { classId, sectionId, subjectId } = req.query;
+  if (!classId || !subjectId) throw new ApiError(400, 'classId and subjectId are required');
+  if (isTeacherRole(req)) {
+    const TeacherAssignment = require('../../models/timetable/TeacherAssignment');
+    const Session = require('../../models/Session');
+    const session = req.query.sessionId ? { _id: req.query.sessionId } : await Session.findOne({ isActive: true }).select('_id').lean();
+    const q = { teacher: req.user._id, class: classId, subject: subjectId, isActive: { $ne: false } };
+    if (sectionId) q.section = sectionId;
+    if (session) q.session = session._id;
+    if (!(await TeacherAssignment.exists(q))) throw new ApiError(403, 'You can only download reports for subjects you teach in this class');
+  }
+  const svc = require('../../services/academy/academyStudentSubjectReportService');
+  const { buffer, filename } = await svc.renderClassSubjectReportPdf({ classId, sectionId, subjectId });
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Disposition', `inline; filename="${filename.replace(/[^\w .()-]+/g, '_')}"`);
+  res.send(buffer);
+});
+
 const getRecord = catchAsync(async (req, res) => {
   await assertParentOwnsStudent(req, req.params.id);
   const data = await recordService.getStudentRecord(req.params.id, { parentView: isParentRole(req) });
@@ -288,6 +352,9 @@ const provisionParentPortals = catchAsync(async (req, res) => {
 });
 
 module.exports = {
+  classSubjectReportPdf,
+  subjectReport,
+  subjectReportPdf,
   register,
   registerProvisional,
   registerDirect,

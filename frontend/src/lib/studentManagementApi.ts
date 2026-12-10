@@ -3281,6 +3281,60 @@ export async function fetchClassTestMarksReportPdf(
   return res.blob();
 }
 
+export type StudentSubjectReportItem = {
+  kind: "test" | "exam";
+  title: string;
+  date: string | null;
+  obtained: number;
+  total: number;
+  absent: boolean;
+  pct: number | null;
+  published: boolean;
+};
+export type StudentSubjectReport = {
+  student: { _id: string; studentName: string; fatherName: string; rollNumber: string; className: string; sectionName: string };
+  subjects: {
+    subjectId: string;
+    subjectName: string;
+    subjectCode: string;
+    items: StudentSubjectReportItem[];
+    tests: number;
+    exams: number;
+    obtained: number;
+    total: number;
+    pct: number | null;
+    grade: string;
+  }[];
+};
+
+/** One student's tests and exams grouped by subject. */
+export const fetchStudentSubjectReport = (studentId: string) =>
+  api<StudentSubjectReport>(`/students/${studentId}/subject-report`);
+
+/** PDF: a whole class/section's marks in one subject (every test and exam). */
+export async function fetchClassSubjectReportPdf(params: { classId: string; sectionId?: string; subjectId: string }) {
+  const q = new URLSearchParams({ classId: params.classId, subjectId: params.subjectId });
+  if (params.sectionId) q.set("sectionId", params.sectionId);
+  const res = await authedFetch(`/student-management/class-subject-report.pdf?${q.toString()}`);
+  if (!res.ok) {
+    const body = await parseJson<{ message?: string }>(res);
+    throw new Error(body.message || "Failed to load the class report");
+  }
+  return res.blob();
+}
+
+/** PDF of one subject's tests and exams for one student. */
+export async function fetchStudentSubjectReportPdf(studentId: string, subjectId: string) {
+  const res = await authedFetch(
+    `/student-management/students/${studentId}/subject-report.pdf?subjectId=${encodeURIComponent(subjectId)}`
+  );
+  if (!res.ok) {
+    const body = await parseJson<{ message?: string }>(res);
+    throw new Error(body.message || "Failed to load the report");
+  }
+  return res.blob();
+}
+
 /** Opens filled class-test marks report PDF (test / subject / student wise). */
 export async function previewClassTestMarksReportPdf(
   testId: string,

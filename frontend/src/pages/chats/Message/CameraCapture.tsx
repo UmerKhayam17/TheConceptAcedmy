@@ -242,7 +242,7 @@ export default function CameraCapture({
             <button
               type="button"
               onClick={send}
-              className="flex h-12 items-center gap-2 rounded-full bg-[#00a884] px-6 text-[15px] font-bold"
+              className="flex h-12 items-center gap-2 rounded-full bg-[#0867cc] px-6 text-[15px] font-bold"
             >
               <Send className="h-5 w-5" /> {confirmLabel}
             </button>

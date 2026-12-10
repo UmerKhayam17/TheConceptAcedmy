@@ -99,7 +99,7 @@ function MentionPicker({ isGroup, participants, myId, query, onSelect, onClose }
           </p>
         )}
       </div>
-      <span className="text-[11px] font-semibold flex-shrink-0" style={{ color: "#00a884" }}>@</span>
+      <span className="text-[11px] font-semibold flex-shrink-0" style={{ color: "#0867cc" }}>@</span>
     </button>
   );
 
@@ -114,8 +114,8 @@ function MentionPicker({ isGroup, participants, myId, query, onSelect, onClose }
         style={{ background: "#f0faf7", borderBottom: "1px solid #e4f5ef", zIndex: 1 }}
       >
         <div className="flex items-center gap-1.5">
-          <AtSign size={13} style={{ color: "#00a884" }} />
-          <span className="text-[11.5px] font-semibold" style={{ color: "#00a884" }}>Mention someone</span>
+          <AtSign size={13} style={{ color: "#0867cc" }} />
+          <span className="text-[11.5px] font-semibold" style={{ color: "#0867cc" }}>Mention someone</span>
           {query && <span className="text-[11px]" style={{ color: "#8696a0" }}>· "{query}"</span>}
         </div>
         <button
@@ -475,7 +475,7 @@ export default function MessageInput({
     return (
       <div
         className="flex items-center justify-center px-4 py-3.5 text-[13px] text-[#8696a0]"
-        style={{ background: "#f0f2f5", borderTop: "1px solid #e9edef" }}
+        style={{ background: "#ffffff", borderTop: "1px solid #E3EAF3" }}
       >
         View-only — you cannot send messages
       </div>
@@ -486,7 +486,7 @@ export default function MessageInput({
     return (
       <div
         className="flex items-center justify-center px-4 py-3.5 text-[13px] text-[#8696a0]"
-        style={{ background: "#f0f2f5", borderTop: "1px solid #e9edef" }}
+        style={{ background: "#ffffff", borderTop: "1px solid #E3EAF3" }}
       >
         Only admins can send messages in this group
       </div>
@@ -504,7 +504,7 @@ export default function MessageInput({
         <div className="mb-2 px-1">
           <div className="h-[3px] bg-gray-200 rounded-full overflow-hidden">
             <div
-              className="h-full bg-[#00a884] transition-all duration-300 rounded-full"
+              className="h-full bg-[#0867cc] transition-all duration-300 rounded-full"
               style={{ width: `${uploadPct}%` }}
             />
           </div>
@@ -515,10 +515,10 @@ export default function MessageInput({
       {replyTo && (
         <div
           className="flex items-start justify-between rounded-[7px] px-3 py-2 mb-1.5"
-          style={{ background: "#fff", borderLeft: "4px solid #00a884" }}
+          style={{ background: "#fff", borderLeft: "4px solid #0867cc" }}
         >
           <div className="min-w-0 flex-1">
-            <p className="text-[12.5px] font-semibold text-[#06cf9c] truncate leading-snug">
+            <p className="text-[12.5px] font-semibold text-[#0867cc] truncate leading-snug">
               {replyTo.senderId?.name || "You"}
             </p>
             <p className="text-[12.5px] text-[#8696a0] truncate leading-snug max-w-xs">
@@ -627,8 +627,8 @@ export default function MessageInput({
           disabled={!hasText}
           className={`flex items-center justify-center rounded-full flex-shrink-0 transition-all duration-200 ease-out
             ${hasText
-              ? "bg-[#00a884] hover:bg-[#029e7a] active:scale-95 shadow-md cursor-pointer"
-              : "bg-[#00a884]/40 cursor-not-allowed"
+              ? "bg-[#0867cc] hover:bg-[#029e7a] active:scale-95 shadow-md cursor-pointer"
+              : "bg-[#0867cc]/40 cursor-not-allowed"
             }`}
           style={{ width: 42, height: 42 }}
         >

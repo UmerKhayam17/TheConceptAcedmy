@@ -3,8 +3,11 @@ import { useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
   BookOpen,
+  ChevronDown,
   ChevronRight,
+  Download,
   GraduationCap,
+  Loader2,
   Hash,
   Phone,
   Search,
@@ -13,7 +16,17 @@ import {
 } from "lucide-react";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { usePanelSession } from "@/components/panel-header/PanelSessionContext";
-import { fetchAcademyStudents, resolveUploadUrl, type AcademyStudent } from "@/lib/studentManagementApi";
+import {
+  fetchAcademyStudents,
+  fetchClassSubjectReportPdf,
+  fetchStudentSubjectReport,
+  fetchStudentSubjectReportPdf,
+  resolveUploadUrl,
+  type AcademyStudent,
+  type StudentSubjectReport,
+} from "@/lib/studentManagementApi";
+import { downloadBlobFile } from "@/lib/downloadFile";
+import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 
 export type MobileClassRow = {
@@ -144,6 +157,136 @@ function StudentAvatar({ student, size = "h-12 w-12" }: { student: AcademyStuden
   );
 }
 
+const fmtDay = (d: string | null) =>
+  d ? new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "—";
+
+/** Student sheet: every subject the student takes, with its tests and exams and a PDF per subject. */
+function StudentSubjects({ student }: { student: AcademyStudent }) {
+  const { toast } = useToast();
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [downloading, setDownloading] = useState<string | null>(null);
+  const q = useQuery({
+    queryKey: ["student-subject-report", student._id],
+    queryFn: () => fetchStudentSubjectReport(student._id),
+  });
+  const download = async (sub: StudentSubjectReport["subjects"][number]) => {
+    setDownloading(sub.subjectId);
+    try {
+      const blob = await fetchStudentSubjectReportPdf(student._id, sub.subjectId);
+      const name = `${student.studentName} - ${sub.subjectName} report.pdf`.replace(/[/:*?"<>|\\]+/g, " ");
+      await downloadBlobFile(blob, name);
+      toast({ title: "Downloaded", description: name });
+    } catch (e) {
+      toast({ title: "Download failed", description: e instanceof Error ? e.message : "Try again.", variant: "destructive" });
+    } finally {
+      setDownloading(null);
+    }
+  };
+
+  return (
+    <section className="mt-4" aria-label="Subjects">
+      <p className="mb-2 px-1 text-[12px] font-bold uppercase tracking-wide text-[#94A3B8]">Your subjects — tests & exams</p>
+      {q.isLoading ? (
+        <div className="space-y-2">
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="h-[68px] animate-pulse rounded-[18px] bg-[#F1F5F9]" />
+          ))}
+        </div>
+      ) : q.isError ? (
+        <p className="rounded-2xl bg-red-50 px-4 py-4 text-center text-[13px] font-semibold text-red-700">
+          {(q.error as Error)?.message || "Could not load subjects."}
+        </p>
+      ) : !q.data?.subjects.length ? (
+        <p className="rounded-2xl bg-[#F8FAFC] px-4 py-5 text-center text-[13px] font-semibold text-[#64748B]">None of your subjects are taken by this student.</p>
+      ) : (
+        <ul className="space-y-2">
+          {q.data.subjects.map((sub) => {
+            const open = openId === sub.subjectId;
+            const has = sub.items.length > 0;
+            const pct = sub.pct ?? 0;
+            return (
+              <li key={sub.subjectId} className="overflow-hidden rounded-[18px] border border-[#E2E8F0] bg-white">
+                <button
+                  type="button"
+                  onClick={() => setOpenId(open ? null : sub.subjectId)}
+                  aria-expanded={open}
+                  className="flex w-full items-center gap-3 px-3.5 py-3 text-left"
+                >
+                  <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#EAF2FD] text-[#0867cc]">
+                    <BookOpen className="h-5 w-5" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[14.5px] font-extrabold text-[#0F172A]">{sub.subjectName}</span>
+                    <span className="block text-[12px] font-semibold text-[#64748B]">
+                      {has ? `${sub.tests} test${sub.tests === 1 ? "" : "s"} · ${sub.exams} exam${sub.exams === 1 ? "" : "s"}` : "No marks yet"}
+                    </span>
+                    {has ? (
+                      <span className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-[#EEF2F7]">
+                        <span
+                          className={cn("block h-full rounded-full", pct >= 60 ? "bg-[#16A34A]" : pct >= 40 ? "bg-[#F59E0B]" : "bg-[#EF4444]")}
+                          style={{ width: `${Math.min(100, pct)}%` }}
+                        />
+                      </span>
+                    ) : null}
+                  </span>
+                  {has ? (
+                    <span className="shrink-0 text-right">
+                      <span className="block text-[15px] font-extrabold text-[#0F172A]">{sub.pct}%</span>
+                      <span className="block text-[11.5px] font-bold text-[#0867cc]">Grade {sub.grade}</span>
+                    </span>
+                  ) : null}
+                  <ChevronDown className={cn("h-4 w-4 shrink-0 text-[#94A3B8] transition-transform", open && "rotate-180")} />
+                </button>
+                {open ? (
+                  <div className="border-t border-[#EEF2F6] px-3.5 pb-3.5 pt-2">
+                    {has ? (
+                      <ul className="divide-y divide-[#F1F5F9]" aria-label={`${sub.subjectName} marks`}>
+                        {sub.items.map((it, i) => (
+                          <li key={i} className="flex items-center gap-2 py-2">
+                            <span
+                              className={cn(
+                                "shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-extrabold uppercase",
+                                it.kind === "exam" ? "bg-[#EDE9FE] text-[#6D28D9]" : "bg-[#E0F2FE] text-[#0369A1]",
+                              )}
+                            >
+                              {it.kind}
+                            </span>
+                            <span className="min-w-0 flex-1">
+                              <span className="block truncate text-[13px] font-bold text-[#0F172A]">{it.title}</span>
+                              <span className="block text-[11.5px] text-[#64748B]">{fmtDay(it.date)}</span>
+                            </span>
+                            <span className="shrink-0 text-right">
+                              <span className={cn("block text-[13px] font-extrabold", it.absent ? "text-[#DC2626]" : "text-[#0F172A]")}>
+                                {it.absent ? "Absent" : `${it.obtained}/${it.total}`}
+                              </span>
+                              {!it.absent && it.pct != null ? <span className="block text-[11.5px] font-semibold text-[#64748B]">{it.pct}%</span> : null}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="py-2 text-[12.5px] text-[#64748B]">No tests or exams recorded yet.</p>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => void download(sub)}
+                      disabled={!has || downloading === sub.subjectId}
+                      className="mt-2 flex h-11 w-full items-center justify-center gap-2 rounded-2xl bg-[#0867cc] text-[13.5px] font-bold text-white disabled:opacity-50"
+                    >
+                      {downloading === sub.subjectId ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+                      {downloading === sub.subjectId ? "Downloading…" : `Download ${sub.subjectName} report (PDF)`}
+                    </button>
+                  </div>
+                ) : null}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 function StudentSheet({ student, row, onClose }: { student: AcademyStudent | null; row: MobileClassRow; onClose: () => void }) {
   const phone = student?.phone || student?.contactPhoneRes || "";
   const details: [string, string][] = student
@@ -179,6 +322,7 @@ function StudentSheet({ student, row, onClose }: { student: AcademyStudent | nul
                 </div>
               ))}
             </dl>
+            <StudentSubjects student={student} />
             {phone ? (
               <a
                 href={`tel:${phone.replace(/[^\d+]/g, "")}`}
@@ -210,6 +354,21 @@ function ClassStudents({ row, index }: { row: MobileClassRow; index: number }) {
       [s.studentName, s.rollNumber, s.fatherName, s.studentId].some((v) => String(v || "").toLowerCase().includes(q)),
     );
   }, [studentsQ.data, search]);
+  const { toast } = useToast();
+  const [reportBusy, setReportBusy] = useState<string | null>(null);
+  const downloadClassReport = async (subjectId: string, subjectName: string) => {
+    setReportBusy(subjectId);
+    try {
+      const blob = await fetchClassSubjectReportPdf({ classId: row.classId, sectionId: row.sectionId || undefined, subjectId });
+      const name = `${subjectName} - ${classTitle(row.className)} ${row.sectionName || ""} report.pdf`.replace(/\s+/g, " ").replace(/[/:*?"<>|\\]+/g, " ");
+      await downloadBlobFile(blob, name);
+      toast({ title: "Downloaded", description: name });
+    } catch (e) {
+      toast({ title: "Download failed", description: e instanceof Error ? e.message : "Try again.", variant: "destructive" });
+    } finally {
+      setReportBusy(null);
+    }
+  };
   const total = studentsQ.data?.length ?? 0;
   const boys = (studentsQ.data || []).filter((s) => s.gender === "male").length;
   const girls = (studentsQ.data || []).filter((s) => s.gender === "female").length;
@@ -241,6 +400,22 @@ function ClassStudents({ row, index }: { row: MobileClassRow; index: number }) {
           ))}
         </div>
       </section>
+
+      {/* Whole-class report per subject the teacher teaches here */}
+      <div className="space-y-2">
+        {row.subjects.map((s) => (
+          <button
+            key={s.subjectId}
+            type="button"
+            onClick={() => void downloadClassReport(s.subjectId, s.subjectName)}
+            disabled={reportBusy === s.subjectId}
+            className="flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-[#0867cc] text-[14px] font-bold text-white shadow-[0_6px_14px_#0867cc40] disabled:opacity-60"
+          >
+            {reportBusy === s.subjectId ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+            {reportBusy === s.subjectId ? "Downloading…" : `Download ${s.subjectName} Class Report PDF`}
+          </button>
+        ))}
+      </div>
 
       <label className="flex h-12 items-center gap-2 rounded-2xl border border-[#d7e6f5] bg-white px-4 shadow-[0_5px_12px_#194a8112]">
         <Search className="h-5 w-5 text-[#94A3B8]" />

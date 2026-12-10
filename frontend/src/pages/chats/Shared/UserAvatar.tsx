@@ -29,13 +29,15 @@ function getInitials(name = "") {
     .toUpperCase();
 }
 
+import { chatMediaUrl } from "../chatMediaUrl";
+
 export default function UserAvatar({ name, avatarUrl, size = 40, isGroup = false }) {
   const style = { width: size, height: size, minWidth: size, minHeight: size };
 
   if (avatarUrl) {
     return (
       <img
-        src={avatarUrl}
+        src={chatMediaUrl(avatarUrl)}
         alt={name}
         style={style}
         className="rounded-full object-cover"

@@ -5,7 +5,7 @@
 
 import React, { useState, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Search, Check, ArrowLeft, ArrowRight, X, School } from "lucide-react";
+import { Search, Check, ArrowLeft, ArrowRight, X, School, Camera } from "lucide-react";
 import api, { useCreateGroup } from "@/services/socket/chat.api";
 import { fetchAcademyClasses, fetchSectionsByClass } from "@/lib/studentManagementApi";
 import { useAuth } from "@/hooks/useAuth";
@@ -40,7 +40,7 @@ function ByClassPicker({ selected, onToggle, onAddMany }) {
   );
   const allTeachersOn = teachers.length > 0 && teachers.every((t) => isSel(t._id));
   const allParentsOn = parentUsers.length > 0 && parentUsers.every((p) => isSel(p._id));
-  const selectCls = "h-10 w-full min-w-0 rounded-lg border border-[#d1d7db] bg-white px-2.5 text-[14px] outline-none focus:border-[#00a884]";
+  const selectCls = "h-10 w-full min-w-0 rounded-lg border border-[#d1d7db] bg-white px-2.5 text-[14px] outline-none focus:border-[#0867cc]";
 
   const Row = ({ user, sub }) => {
     const on = isSel(user._id);
@@ -58,7 +58,7 @@ function ByClassPicker({ selected, onToggle, onAddMany }) {
         </div>
         <span
           className="flex h-[22px] w-[22px] flex-shrink-0 items-center justify-center rounded-full border-2"
-          style={{ background: on ? "#00a884" : "transparent", borderColor: on ? "#00a884" : "#c4cdd3" }}
+          style={{ background: on ? "#0867cc" : "transparent", borderColor: on ? "#0867cc" : "#c4cdd3" }}
         >
           {on && <Check size={13} className="text-white" />}
         </span>
@@ -67,9 +67,9 @@ function ByClassPicker({ selected, onToggle, onAddMany }) {
   };
   const Head = ({ label, count, allOn, onAll }) => (
     <div className="sticky top-0 z-10 flex items-center justify-between bg-[#f7f8fa] px-5 py-2" style={{ borderBottom: "1px solid #e9edef" }}>
-      <span className="text-[12.5px] font-semibold uppercase tracking-wide" style={{ color: "#008069" }}>{label} ({count})</span>
+      <span className="text-[12.5px] font-semibold uppercase tracking-wide" style={{ color: "#0867cc" }}>{label} ({count})</span>
       {count > 0 ? (
-        <button type="button" onClick={onAll} className="text-[12.5px] font-semibold" style={{ color: "#008069" }}>
+        <button type="button" onClick={onAll} className="text-[12.5px] font-semibold" style={{ color: "#0867cc" }}>
           {allOn ? "Unselect all" : "Select all"}
         </button>
       ) : null}
@@ -147,6 +147,22 @@ export default function NewGroupModal({ onClose }) {
   const [users,    setUsers]    = useState([]);
   const [selected, setSelected] = useState([]);
   const [title,    setTitle]    = useState("");
+  const [photo, setPhoto] = useState({ url: "", uploading: false });
+  const photoInput = React.useRef(null);
+
+  const pickPhoto = async (file) => {
+    if (!file) return;
+    if (!file.type.startsWith("image/")) { setError("Choose an image for the group photo."); return; }
+    setError("");
+    setPhoto({ url: "", uploading: true });
+    try {
+      const res = await api.uploadFile(file, "", undefined);
+      setPhoto({ url: res.file.url, uploading: false });
+    } catch (e) {
+      setPhoto({ url: "", uploading: false });
+      setError(e?.message || "Could not upload the photo.");
+    }
+  };
   const [loading,  setLoading]  = useState(false);
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState("");
@@ -193,6 +209,7 @@ export default function NewGroupModal({ onClose }) {
       await createGroup.mutateAsync({
         title: title.trim(),
         participantIds: selected.map((u) => u._id),
+        ...(photo.url ? { avatar: photo.url } : {}),
       });
       onClose();
     } catch (e) {
@@ -209,7 +226,7 @@ export default function NewGroupModal({ onClose }) {
         {/* Header */}
         <div
           className="flex items-center gap-3 px-5 py-4"
-          style={{ background: "#008069", minHeight: 58 }}
+          style={{ background: "#0867cc", minHeight: 58 }}
         >
           <button onClick={step === 1 ? onClose : () => setStep(1)} className="text-white/90 hover:text-white">
             <ArrowLeft size={20} />
@@ -235,7 +252,7 @@ export default function NewGroupModal({ onClose }) {
                   <span
                     key={u._id}
                     className="flex items-center gap-1 rounded-full px-2.5 py-1 text-[12.5px]"
-                    style={{ background: "#00a884", color: "#fff" }}
+                    style={{ background: "#0867cc", color: "#fff" }}
                   >
                     {u.name}
                     <button onClick={() => toggleSelect(u)} className="ml-0.5 opacity-80 hover:opacity-100">
@@ -256,7 +273,7 @@ export default function NewGroupModal({ onClose }) {
                     aria-selected={mode === k}
                     onClick={() => setMode(k)}
                     className="flex h-9 items-center justify-center gap-1.5 rounded-lg text-[13.5px] font-semibold"
-                    style={mode === k ? { background: "#d9fdd3", color: "#008069" } : { background: "#f0f2f5", color: "#54656f" }}
+                    style={mode === k ? { background: "#E3EEFC", color: "#0867cc" } : { background: "#f0f2f5", color: "#54656f" }}
                   >
                     {k === "class" ? <School size={15} /> : <Search size={15} />} {label}
                   </button>
@@ -303,8 +320,8 @@ export default function NewGroupModal({ onClose }) {
                     <div
                       className="w-[22px] h-[22px] rounded-full flex items-center justify-center flex-shrink-0 border-2 transition-all"
                       style={{
-                        background: isSel ? "#00a884" : "transparent",
-                        borderColor: isSel ? "#00a884" : "#c4cdd3",
+                        background: isSel ? "#0867cc" : "transparent",
+                        borderColor: isSel ? "#0867cc" : "#c4cdd3",
                       }}
                     >
                       {isSel && <Check size={13} className="text-white" />}
@@ -323,7 +340,7 @@ export default function NewGroupModal({ onClose }) {
                 <button
                   onClick={() => setStep(2)}
                   className="w-12 h-12 rounded-full flex items-center justify-center text-white shadow-lg"
-                  style={{ background: "#00a884" }}
+                  style={{ background: "#0867cc" }}
                 >
                   <ArrowRight size={22} />
                 </button>
@@ -339,14 +356,31 @@ export default function NewGroupModal({ onClose }) {
               className="flex items-center gap-4 px-5 py-6"
               style={{ borderBottom: "1px solid #f0f2f5" }}
             >
-              <div
-                className="w-14 h-14 rounded-full flex items-center justify-center flex-shrink-0 text-2xl cursor-pointer"
-                style={{ background: "#f0f2f5" }}
-                title="Add group icon"
+              <button
+                type="button"
+                onClick={() => photoInput.current?.click()}
+                disabled={photo.uploading}
+                className="relative grid h-16 w-16 flex-shrink-0 place-items-center overflow-hidden rounded-full border-2 border-dashed border-[#BFD6F5] bg-[#F1F6FD] text-[#0867cc] transition hover:border-[#0867cc]"
+                title={photo.url ? "Change group photo" : "Add group photo"}
+                aria-label={photo.url ? "Change group photo" : "Add group photo"}
               >
-                📷
-              </div>
-              <div className="flex-1 border-b-2 border-[#00a884] pb-1">
+                {photo.url ? (
+                  <UserAvatar name={title || "Group"} avatarUrl={photo.url} size={64} isGroup />
+                ) : (
+                  <span className="flex flex-col items-center text-[10px] font-semibold leading-tight">
+                    <Camera size={20} />
+                    {photo.uploading ? "Uploading…" : "Add photo"}
+                  </span>
+                )}
+              </button>
+              <input
+                ref={photoInput}
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={(e) => { void pickPhoto(e.target.files?.[0]); e.target.value = ""; }}
+              />
+              <div className="flex-1 border-b-2 border-[#0867cc] pb-1">
                 <input
                   autoFocus
                   type="text"
@@ -379,10 +413,10 @@ export default function NewGroupModal({ onClose }) {
 
             <div className="flex justify-end px-5 py-4 mt-auto">
               <button
-                disabled={!title.trim() || creating || !selected.length}
+                disabled={!title.trim() || creating || !selected.length || photo.uploading}
                 onClick={handleCreate}
                 className="w-12 h-12 rounded-full flex items-center justify-center text-white shadow-lg disabled:opacity-40 transition-opacity"
-                style={{ background: "#00a884" }}
+                style={{ background: "#0867cc" }}
               >
                 <Check size={22} />
               </button>

@@ -356,7 +356,13 @@ export default function MessageBubble({
       <div
         className={`relative max-w-[65%] min-w-[80px] rounded-[8px] px-[9px] pt-[6px] pb-[20px] shadow-[0_1px_0.5px_rgba(11,20,26,0.13)] ${isOwn ? "rounded-tr-[3px]" : "rounded-tl-[3px]"
           }`}
-        style={{ background: isOwn ? "#d9fdd3" : "#ffffff" }}
+        style={{ background: isOwn ? "#E3EEFC" : "#ffffff", WebkitTouchCallout: "none" }}
+        // Phones: press and hold a message to open its menu (the hover arrow would cover the text).
+        onContextMenu={(e) => {
+          if (!window.matchMedia("(hover: none)").matches) return;
+          e.preventDefault();
+          setShowMenu(true);
+        }}
       >
         {/* Sender name */}
         {!isOwn && showAvatar && msg.senderId?.name && (
@@ -371,10 +377,11 @@ export default function MessageBubble({
           onClick={(e) => { e.stopPropagation(); setShowMenu((p) => !p); }}
           className={`
             absolute top-1 opacity-0 group-hover:opacity-100 transition-opacity
+            [@media(hover:none)]:pointer-events-none [@media(hover:none)]:!opacity-0
             w-5 h-5 flex items-center justify-center rounded-full
             ${isOwn ? "left-1" : "right-1"} text-[#8696a0]
           `}
-          style={{ background: isOwn ? "rgba(217,253,211,0.92)" : "rgba(255,255,255,0.92)", zIndex: 10 }}
+          style={{ background: isOwn ? "rgba(227,238,252,0.92)" : "rgba(255,255,255,0.92)", zIndex: 10 }}
         >
           <ChevronDown size={14} />
         </button>
@@ -425,13 +432,13 @@ export default function MessageBubble({
             onClick={handleReplyPreviewClick}
             className={`
               w-full text-left rounded-[5px] px-2.5 py-1.5 mb-1.5
-              border-l-[3px] border-[#06cf9c]
+              border-l-[3px] border-[#0867cc]
               bg-black/[0.05] hover:bg-black/[0.09]
               transition-colors cursor-pointer block overflow-hidden
               ${hasFile ? "mx-1 mt-1 w-[calc(100%-8px)]" : ""}
             `}
           >
-            <p className="text-[12px] font-semibold text-[#06cf9c] truncate leading-snug">
+            <p className="text-[12px] font-semibold text-[#0867cc] truncate leading-snug">
               {msg.replyToPreview.senderId?.name || "Someone"}
             </p>
             <p
@@ -453,7 +460,7 @@ export default function MessageBubble({
                 onClick={() => setShowPicker(true)}
                 className={`
                   absolute top-1/2 -translate-y-1/2
-                  opacity-0 group-hover:opacity-100 transition-opacity
+                  opacity-0 group-hover:opacity-100 transition-opacity [@media(hover:none)]:hidden
                   w-7 h-7 flex items-center justify-center rounded-full hover:bg-black/10
                   ${isOwn ? "-left-8" : "-right-8"}
                 `}

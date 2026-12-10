@@ -72,7 +72,7 @@ export default function ForwardMessageModal({ isOpen, message, onClose }) {
         {/* Header */}
         <div
           className="flex items-center gap-3 px-5 py-4"
-          style={{ background: "#008069", minHeight: 58 }}
+          style={{ background: "#0867cc", minHeight: 58 }}
         >
           <button onClick={onClose} className="text-white/90 hover:text-white">
             <ArrowLeft size={20} />

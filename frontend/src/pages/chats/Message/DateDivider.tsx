@@ -19,9 +19,9 @@ export function DateDivider({ date }) {
       <span
         className="text-[12px] font-[500] rounded-lg px-3 py-[5px] shadow-sm"
         style={{
-          background: "rgba(255,255,255,0.90)",
+          background: "#ffffff",
           color: "#54656f",
-          letterSpacing: "0.01em",
+          letterSpacing: "0.04em",
         }}
       >
         {label}

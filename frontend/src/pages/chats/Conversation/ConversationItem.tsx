@@ -8,7 +8,6 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useChatUi, clearUnread, userIdStr } from "@/services/socket/chat.api";
 import socketService from "@/services/socket/socket.service";
 import UserAvatar    from "../Shared/UserAvatar";
-import { formatDistanceToNowStrict } from "date-fns";
 import { CheckCheck, Check } from "lucide-react";
 
 export default function ConversationItem({ conversation: conv }) {
@@ -36,10 +35,8 @@ export default function ConversationItem({ conversation: conv }) {
   );
   const unreadCount   = myParticipant?.unreadCount || 0;
 
-  // Format time like WA: just time if today, else day/date
-  const lastTime = conv.lastMessageAt
-    ? formatDistanceToNowStrict(new Date(conv.lastMessageAt), { addSuffix: false })
-    : "";
+  // Today → "3:45 PM", yesterday → "Yesterday", this week → "Mon", older → "8 Dec".
+  const lastTime = chatTime(conv.lastMessageAt);
 
   // Determine last message status for tick display
   const lastMsg   = conv.lastMessage || conv.lastMessageId;
@@ -53,22 +50,18 @@ export default function ConversationItem({ conversation: conv }) {
     socketService.markRead(conv._id);
   };
 
+  const rawPreview = conv.lastMessagePreview || "";
   const previewText = typingArr.length > 0
     ? null
-    : conv.lastMessagePreview || "";
+    : stripNamePrefix(rawPreview, isDirect ? (conv.participants || []).map((p) => p?.userId?.name) : []);
 
   return (
     <button
       onClick={handleClick}
-      className="w-full flex items-center text-left transition-colors"
-      style={{
-        padding: "10px 16px 10px 13px",
-        background: isActive ? "#f0f2f5" : "transparent",
-        borderBottom: "1px solid #f0f2f5",
-      }}
-      onMouseEnter={e => { if (!isActive) e.currentTarget.style.background = "#f5f6f6"; }}
-      onMouseLeave={e => { e.currentTarget.style.background = isActive ? "#f0f2f5" : "transparent"; }}
+      className={`relative flex w-full items-center text-left transition-colors ${isActive ? "bg-[#EAF2FD]" : "hover:bg-[#F6F8FB]"}`}
+      style={{ padding: "11px 16px 11px 16px", borderBottom: "1px solid #F1F4F8" }}
     >
+      {isActive ? <span className="absolute inset-y-2 left-0 w-[3px] rounded-r-full bg-[#0867cc]" aria-hidden /> : null}
       {/* Avatar */}
       <div className="relative flex-shrink-0 mr-3">
         <UserAvatar
@@ -97,7 +90,7 @@ export default function ConversationItem({ conversation: conv }) {
           </span>
           <span
             className="text-[11.5px] flex-shrink-0 tabular-nums"
-            style={{ color: unreadCount ? "#00a884" : "#8696a0" }}
+            style={{ color: unreadCount ? "#0867cc" : "#8696a0" }}
           >
             {lastTime}
           </span>
@@ -116,7 +109,7 @@ export default function ConversationItem({ conversation: conv }) {
             )}
 
             {typingArr.length > 0 ? (
-              <span className="text-[13px] truncate" style={{ color: "#00a884" }}>
+              <span className="text-[13px] truncate" style={{ color: "#0867cc" }}>
                 {typingArr.map((t) => t.name).join(", ")} typing…
               </span>
             ) : (
@@ -132,7 +125,7 @@ export default function ConversationItem({ conversation: conv }) {
           {unreadCount > 0 && (
             <span
               className="flex-shrink-0 min-w-[20px] h-5 text-white text-[11.5px] font-semibold rounded-full flex items-center justify-center px-1.5"
-              style={{ background: "#00a884" }}
+              style={{ background: "#0867cc" }}
             >
               {unreadCount > 99 ? "99+" : unreadCount}
             </span>
@@ -141,4 +134,25 @@ export default function ConversationItem({ conversation: conv }) {
       </div>
     </button>
   );
+}
+
+function chatTime(value) {
+  if (!value) return "";
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return "";
+  const now = new Date();
+  const day = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const diff = Math.round((day(now) - day(d)) / 86400000);
+  if (diff === 0) return d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+  if (diff === 1) return "Yesterday";
+  if (diff < 7) return d.toLocaleDateString("en-GB", { weekday: "short" });
+  return d.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+}
+
+/** In a direct chat the "Name: " prefix on the preview is noise (there are only two people). */
+function stripNamePrefix(text, names) {
+  for (const n of names) {
+    if (n && text.startsWith(`${n}: `)) return text.slice(n.length + 2);
+  }
+  return text;
 }

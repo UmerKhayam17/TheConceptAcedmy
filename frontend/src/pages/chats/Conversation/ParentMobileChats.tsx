@@ -297,7 +297,7 @@ function NewChatSheet({ onClose, teacher = false }: { onClose: () => void; teach
     let cancelled = false;
     const timer = setTimeout(() => {
       setLoading(true);
-      api.searchUsers(query, 80)
+      api.searchUsers(query, teacher ? 500 : 80)
         .then((res) => {
           if (!cancelled) setStaff(res.users || []);
         })
@@ -312,7 +312,7 @@ function NewChatSheet({ onClose, teacher = false }: { onClose: () => void; teach
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [query]);
+  }, [query, teacher]);
 
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();

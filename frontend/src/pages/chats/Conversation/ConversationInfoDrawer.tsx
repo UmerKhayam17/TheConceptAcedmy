@@ -53,7 +53,7 @@ function SettingToggle({ label, description, value, onChange, disabled }) {
         className={`flex-shrink-0 transition-colors ${disabled ? "opacity-40 cursor-not-allowed" : "cursor-pointer"}`}
       >
         {value
-          ? <ToggleRight size={28} style={{ color: "#00a884" }} />
+          ? <ToggleRight size={28} style={{ color: "#0867cc" }} />
           : <ToggleLeft  size={28} style={{ color: "#c4cdd3" }} />
         }
       </button>
@@ -99,7 +99,7 @@ function EditTimeLimitInput({ value, onChange, disabled }) {
       className="flex items-start gap-3 px-5 py-3.5"
       style={{ borderBottom: "1px solid #f0f2f5" }}
     >
-      <Clock size={18} style={{ color: "#00a884", marginTop: 2, flexShrink: 0 }} />
+      <Clock size={18} style={{ color: "#0867cc", marginTop: 2, flexShrink: 0 }} />
       <div className="flex-1 min-w-0">
         <p className="text-[14px] font-medium mb-0.5" style={{ color: "#111b21" }}>
           Edit time limit
@@ -191,7 +191,7 @@ function AddMembersPanel({ conv, onClose, onAdded }) {
     >
       <div
         className="flex items-center gap-3 px-5 py-4 flex-shrink-0"
-        style={{ background: "#008069", minHeight: 59 }}
+        style={{ background: "#0867cc", minHeight: 59 }}
       >
         <button onClick={onClose} className="text-white/90 hover:text-white transition-colors">
           <X size={20} />
@@ -214,7 +214,7 @@ function AddMembersPanel({ conv, onClose, onAdded }) {
             <span
               key={u._id}
               className="flex items-center gap-1 rounded-full px-2.5 py-1 text-[12.5px]"
-              style={{ background: "#00a884", color: "#fff" }}
+              style={{ background: "#0867cc", color: "#fff" }}
             >
               {u.name}
               <button onClick={() => toggle(u)} className="ml-0.5 opacity-80 hover:opacity-100">
@@ -264,8 +264,8 @@ function AddMembersPanel({ conv, onClose, onAdded }) {
               <div
                 className="w-[22px] h-[22px] rounded-full flex items-center justify-center flex-shrink-0 border-2 transition-all"
                 style={{
-                  background:  isSel ? "#00a884" : "transparent",
-                  borderColor: isSel ? "#00a884" : "#c4cdd3",
+                  background:  isSel ? "#0867cc" : "transparent",
+                  borderColor: isSel ? "#0867cc" : "#c4cdd3",
                 }}
               >
                 {isSel && <Check size={13} className="text-white" />}
@@ -325,8 +325,8 @@ function AssignAdminModal({ conv, myId, onConfirm, onCancel }) {
                 <div
                   className="w-[22px] h-[22px] rounded-full flex items-center justify-center flex-shrink-0 border-2 transition-all"
                   style={{
-                    background:  isSel ? "#00a884" : "transparent",
-                    borderColor: isSel ? "#00a884" : "#c4cdd3",
+                    background:  isSel ? "#0867cc" : "transparent",
+                    borderColor: isSel ? "#0867cc" : "#c4cdd3",
                   }}
                 >
                   {isSel && <Check size={13} className="text-white" />}
@@ -348,7 +348,7 @@ function AssignAdminModal({ conv, myId, onConfirm, onCancel }) {
             disabled={!selected}
             onClick={() => onConfirm(selected)}
             className="flex-1 py-2.5 rounded-lg text-[14px] font-semibold text-white transition-colors disabled:opacity-40"
-            style={{ background: "#00a884" }}
+            style={{ background: "#0867cc" }}
           >
             Make admin & Leave
           </button>
@@ -408,7 +408,7 @@ function MemberMenu({ participant, conv, myId, isMyAdmin, isCreator, onClose }) 
           className="w-full flex items-center gap-2.5 px-4 py-2.5 text-[13.5px] hover:bg-[#f5f6f6] transition-colors text-left disabled:opacity-50"
           style={{ color: "#111b21" }}
         >
-          <Shield size={15} style={{ color: "#00a884" }} />
+          <Shield size={15} style={{ color: "#0867cc" }} />
           Make group admin
         </button>
       )}
@@ -571,7 +571,7 @@ export default function ConversationInfoDrawer({ conversation: convProp, onClose
         {/* Header */}
         <div
           className="flex items-center gap-4 px-5 py-4 flex-shrink-0"
-          style={{ background: "#008069", minHeight: 59 }}
+          style={{ background: "#0867cc", minHeight: 59 }}
         >
           <button onClick={onClose} className="text-white/90 hover:text-white transition-colors">
             <X size={20} />
@@ -641,8 +641,8 @@ export default function ConversationInfoDrawer({ conversation: convProp, onClose
                   }}
                   className="flex-1 flex flex-col items-center gap-1 py-2.5 transition-colors"
                   style={{
-                    borderBottom: isActive ? "2px solid #00a884" : "2px solid transparent",
-                    color: isActive ? "#00a884" : "#8696a0",
+                    borderBottom: isActive ? "2px solid #0867cc" : "2px solid transparent",
+                    color: isActive ? "#0867cc" : "#8696a0",
                   }}
                 >
                   <Icon size={18} />
@@ -663,11 +663,11 @@ export default function ConversationInfoDrawer({ conversation: convProp, onClose
                 >
                   <div
                     className="w-11 h-11 rounded-full flex items-center justify-center flex-shrink-0"
-                    style={{ background: "#00a884" }}
+                    style={{ background: "#0867cc" }}
                   >
                     <UserPlus size={20} className="text-white" />
                   </div>
-                  <span className="text-[15px] font-medium" style={{ color: "#00a884" }}>
+                  <span className="text-[15px] font-medium" style={{ color: "#0867cc" }}>
                     Add members
                   </span>
                 </button>
@@ -704,7 +704,7 @@ export default function ConversationInfoDrawer({ conversation: convProp, onClose
                         {p.role === "admin" && (
                           <span
                             className="text-[10px] px-1.5 py-0.5 rounded font-semibold flex-shrink-0"
-                            style={{ background: "#e7f8f3", color: "#00a884" }}
+                            style={{ background: "#e7f8f3", color: "#0867cc" }}
                           >
                             Admin
                           </span>
@@ -842,9 +842,9 @@ export default function ConversationInfoDrawer({ conversation: convProp, onClose
                         onClick={() => handleSettingChange("disappearingMessages", value)}
                         className="px-3 py-1.5 rounded-full text-[12.5px] font-medium transition-colors"
                         style={{
-                          background: isActive ? "#00a884" : "#f0f2f5",
+                          background: isActive ? "#0867cc" : "#f0f2f5",
                           color:      isActive ? "#fff"    : "#3b4a54",
-                          border:     `1px solid ${isActive ? "#00a884" : "#e9edef"}`,
+                          border:     `1px solid ${isActive ? "#0867cc" : "#e9edef"}`,
                         }}
                       >
                         {label}
@@ -895,7 +895,7 @@ export default function ConversationInfoDrawer({ conversation: convProp, onClose
                     >
                       <div
                         className="w-9 h-9 rounded-full flex items-center justify-center flex-shrink-0"
-                        style={{ background: "#00a884" }}
+                        style={{ background: "#0867cc" }}
                       >
                         <File size={16} className="text-white" />
                       </div>

@@ -27,8 +27,8 @@ export default function ReactionBar({ reactions, myId, onToggle }) {
           className="flex items-center gap-[3px] text-[12px] rounded-full px-[7px] py-[2px] transition-colors"
           style={{
             background: g.isMine ? "rgba(0,168,132,0.15)" : "rgba(255,255,255,0.85)",
-            border: `1px solid ${g.isMine ? "#00a884" : "#d1d7db"}`,
-            color: g.isMine ? "#00a884" : "#3b4a54",
+            border: `1px solid ${g.isMine ? "#0867cc" : "#d1d7db"}`,
+            color: g.isMine ? "#0867cc" : "#3b4a54",
             boxShadow: "0 1px 2px rgba(0,0,0,0.08)",
           }}
         >

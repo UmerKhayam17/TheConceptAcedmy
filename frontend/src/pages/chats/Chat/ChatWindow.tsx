@@ -63,7 +63,7 @@ function OpeningDMToast() {
     >
       <div
         className="flex items-center gap-2 text-white text-[13px] px-4 py-2 rounded-lg shadow-xl whitespace-nowrap"
-        style={{ background: "rgba(0,168,132,0.92)" }}
+        style={{ background: "rgba(8,103,204,0.92)" }}
       >
         💬 Opening conversation…
       </div>
@@ -77,7 +77,6 @@ function OpeningDMToast() {
   );
 }
 
-const WA_BG = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='412' height='412'%3E%3Cdefs%3E%3Cpattern id='p' width='412' height='412' patternUnits='userSpaceOnUse'%3E%3Crect width='412' height='412' fill='%23eae6df'/%3E%3Cg fill='none' stroke='%23d4cfc8' stroke-width='1.1' opacity='0.55'%3E%3Ccircle cx='34' cy='34' r='16'/%3E%3Ccircle cx='100' cy='100' r='10'/%3E%3Crect x='150' y='20' width='28' height='28' rx='4'/%3E%3Cpath d='M220 60 l20-20 20 20 -20 20z'/%3E%3Ccircle cx='300' cy='50' r='14'/%3E%3Crect x='360' y='10' width='24' height='24' rx='3'/%3E%3Ccircle cx='34' cy='150' r='12'/%3E%3Cpath d='M80 180 l14-14 14 14 -14 14z'/%3E%3Crect x='120' y='140' width='22' height='22' rx='3'/%3E%3Ccircle cx='200' cy='160' r='16'/%3E%3Cpath d='M260 180 l18-18 18 18 -18 18z'/%3E%3Ccircle cx='340' cy='140' r='10'/%3E%3Crect x='370' y='130' width='26' height='26' rx='4'/%3E%3Ccircle cx='60' cy='260' r='14'/%3E%3Crect x='110' y='250' width='20' height='20' rx='3'/%3E%3Cpath d='M170 270 l16-16 16 16 -16 16z'/%3E%3Ccircle cx='240' cy='280' r='12'/%3E%3Crect x='290' y='255' width='24' height='24' rx='4'/%3E%3Ccircle cx='370' cy='260' r='16'/%3E%3Ccircle cx='30' cy='370' r='10'/%3E%3Cpath d='M80 380 l14-14 14 14 -14 14z'/%3E%3Ccircle cx='150' cy='380' r='14'/%3E%3Crect x='200' y='360' width='22' height='22' rx='3'/%3E%3Ccircle cx='280' cy='390' r='12'/%3E%3Cpath d='M330 370 l18-18 18 18 -18 18z'/%3E%3C/g%3E%3C/pattern%3E%3C/defs%3E%3Crect width='412' height='412' fill='url(%23p)'/%3E%3C/svg%3E")`;
 
 type ChatWindowProps = {
   conversationId: string;
@@ -237,12 +236,12 @@ export default function ChatWindow({ conversationId, canParticipate = true, onBa
   return (
     <div
       className="flex flex-col h-full relative overflow-hidden"
-      style={{ background: "#eae6df" }}
+      style={{ background: "#F4F7FB" }}
     >
       {/* Wallpaper */}
       <div
         className="absolute inset-0 pointer-events-none"
-        style={{ backgroundImage: WA_BG, backgroundSize: "412px 412px", opacity: 1 }}
+        style={{ backgroundImage: "radial-gradient(#dfe6ef 1px, transparent 1px)", backgroundSize: "22px 22px", opacity: 0.7 }}
       />
       {/* Content */}
       <div className="relative flex flex-col h-full z-10">
@@ -263,6 +262,7 @@ export default function ChatWindow({ conversationId, canParticipate = true, onBa
         <MessageList
           ref={messageListRef}
           conversationId={conversationId}
+          isGroup={conv?.type === "group"}
           messages={bucket?.messages || []}
           conversationSetting={conv?.settings}
           loading={messagesLoading}

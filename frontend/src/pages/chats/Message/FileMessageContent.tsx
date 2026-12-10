@@ -65,7 +65,7 @@ export default function FileMessageContent({ message }) {
       <div className="flex items-center gap-2" style={{ minWidth: 220 }}>
         <div
           className="w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0"
-          style={{ background: "#00a884" }}
+          style={{ background: "#0867cc" }}
         >
           <Music size={18} className="text-white" />
         </div>
@@ -91,7 +91,7 @@ export default function FileMessageContent({ message }) {
     >
       <div
         className="w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0"
-        style={{ background: "#00a884" }}
+        style={{ background: "#0867cc" }}
       >
         <FileText size={20} className="text-white" />
       </div>
