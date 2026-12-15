@@ -198,3 +198,9 @@
             mask-image: linear-gradient(to right, transparent, #000 8%, #000 92%, transparent);
   }
 }
+
+/* Modals: focus outline uses the navy theme colour instead of gold. */
+[role="dialog"],
+[role="alertdialog"] {
+  --ring: 220 70% 18%;
+}

@@ -62,8 +62,9 @@ export function reportCardTestHref(role: Role, testId: string) {
 }
 
 /** Report card student list for one published term exam. */
-export function reportCardExamHref(role: Role, examId: string) {
-  return `/panel/${role}/exams/report-card/exam/${examId}`;
+export function reportCardExamHref(role: Role, examId: string, sectionId?: string) {
+  const base = `/panel/${role}/exams/report-card/exam/${examId}`;
+  return sectionId ? `${base}?section=${encodeURIComponent(sectionId)}` : base;
 }
 
 /** Date sheet subject schedule for one assessment batch (paper id). */

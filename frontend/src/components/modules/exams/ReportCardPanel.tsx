@@ -339,7 +339,16 @@ export default function ReportCardPanel({ caps: _caps }: { caps: ModuleActionCap
   }, [publishedTestBatches, search]);
 
   const filteredExams = useMemo(() => {
-    const list = publishedExamsQ.data || [];
+    let list = publishedExamsQ.data || [];
+    // Section filter: an exam covers the whole class, so keep only that section's students.
+    if (sectionId) {
+      list = list
+        .map((row) => {
+          const results = row.results.filter((r) => idOf(r.academyStudent?.sectionId) === sectionId);
+          return { ...row, results, studentCount: results.length };
+        })
+        .filter((row) => row.studentCount > 0);
+    }
     if (!search.trim()) return list;
     return list.filter(({ exam }) =>
       matchesPanelSearch(search, [
@@ -349,15 +358,97 @@ export default function ReportCardPanel({ caps: _caps }: { caps: ModuleActionCap
         exam.sessionLabel,
       ])
     );
-  }, [publishedExamsQ.data, search]);
+  }, [publishedExamsQ.data, search, sectionId]);
 
   const listLoading =
     (showTests && publishedTestsQ.isLoading) || (showExams && publishedExamsQ.isLoading);
 
-  const publishedTestCount = publishedTestBatches.length;
-  const publishedExamCount = (publishedExamsQ.data || []).length;
+  /** One list for tests and exams. Exams are split per section (like tests), newest first. */
+  const combinedRows = useMemo(() => {
+    type Row = {
+      key: string;
+      kind: "test" | "exam";
+      title: string;
+      subtitle: string;
+      className: string;
+      sectionName: string;
+      typeLabel: string;
+      subjects: string;
+      dateFrom?: string;
+      dateTo?: string;
+      students: number;
+      href: string;
+    };
+    const rows: Row[] = [];
+    if (showTests) {
+      filteredTestBatches.forEach((batch) => {
+        const test = batch.primaryTest;
+        rows.push({
+          key: `t:${batch.key}`,
+          kind: "test",
+          title: test.occurrenceIndex != null ? `Test ${test.occurrenceIndex}` : test.title,
+          subtitle: test.occurrenceIndex != null ? test.title || "" : "",
+          className: testClassName(test),
+          sectionName: testSectionName(test),
+          typeLabel: assessmentTypeLabel(test.assessmentType) || test.assessmentType || "—",
+          subjects: batch.subjectNames.join(", ") || testSubjectName(test),
+          dateFrom: batch.dateFrom,
+          dateTo: batch.dateTo,
+          students: batch.studentCount,
+          href: role ? reportCardTestHref(role, test._id) : "#",
+        });
+      });
+    }
+    if (showExams) {
+      filteredExams.forEach(({ exam, results }) => {
+        const subjects = new Set<string>();
+        const bySection = new Map<string, { name: string; count: number }>();
+        results.forEach((r) => {
+          (r.subjectMarks || []).forEach((m) => {
+            const sub = m.subject as unknown as { subjectName?: string } | string | undefined;
+            if (sub && typeof sub === "object" && sub.subjectName) subjects.add(sub.subjectName);
+          });
+          const sec = r.academyStudent?.sectionId;
+          const secId = sec ? idOf(sec as string | { _id: string }) : "";
+          const secName = sec && typeof sec === "object" ? sec.sectionName || "—" : "—";
+          const cur = bySection.get(secId) || { name: secName, count: 0 };
+          cur.count += 1;
+          bySection.set(secId, cur);
+        });
+        const subjectList = [...subjects].sort((x, y) => x.localeCompare(y)).join(", ");
+        [...bySection.entries()]
+          .sort((x, y) => x[1].name.localeCompare(y[1].name))
+          .forEach(([secId, sec]) => {
+            rows.push({
+              key: `e:${exam._id}:${secId || "none"}`,
+              kind: "exam",
+              title: exam.title,
+              subtitle: exam.sessionLabel || "",
+              className: classNameOfExam(exam),
+              sectionName: sec.name,
+              typeLabel: exam.type || "—",
+              subjects: subjectList,
+              dateFrom: exam.startDate,
+              dateTo: exam.endDate,
+              students: sec.count,
+              href: role ? reportCardExamHref(role, exam._id, secId || undefined) : "#",
+            });
+          });
+      });
+    }
+    return rows.sort(
+      (x, y) => new Date(y.dateFrom || 0).getTime() - new Date(x.dateFrom || 0).getTime(),
+    );
+  }, [showTests, showExams, filteredTestBatches, filteredExams, role]);
+
   const visibleTestCount = filteredTestBatches.length;
   const visibleExamCount = filteredExams.length;
+  // The summary line follows every filter (class, section, type and search).
+  const publishedTestCount = visibleTestCount;
+  const publishedExamCount = visibleExamCount;
+  const listRefreshing =
+    !listLoading &&
+    ((showTests && publishedTestsQ.isFetching) || (showExams && publishedExamsQ.isFetching));
   const reportStudentsReady = useMemo(() => {
     const testStudentsCount = publishedTestBatches.reduce((sum, b) => sum + b.studentCount, 0);
     const examStudentsCount = (publishedExamsQ.data || []).reduce(
@@ -458,6 +549,22 @@ export default function ReportCardPanel({ caps: _caps }: { caps: ModuleActionCap
 
           <div className="rounded-xl border border-slate-200 bg-white p-3 sm:p-4 shadow-sm">
             <FilterToolbar>
+              <PanelSearchBar
+                value={search}
+                onChange={setSearch}
+                placeholder="Search test, exam, class…"
+                className="min-w-[12rem] flex-1 max-w-md"
+              />
+              <select
+                className={filterSelectClass}
+                value={kind}
+                onChange={(e) => setKind(e.target.value as ReportKind)}
+                aria-label="Type filter"
+              >
+                <option value="all">All Types</option>
+                <option value="test">Class Tests</option>
+                <option value="exam">Term Exams</option>
+              </select>
               <ClassProgramSelect
                 className="w-[16.5rem] shrink-0"
                 label={false}
@@ -481,22 +588,6 @@ export default function ReportCardPanel({ caps: _caps }: { caps: ModuleActionCap
                   </option>
                 ))}
               </select>
-              <select
-                className={filterSelectClass}
-                value={kind}
-                onChange={(e) => setKind(e.target.value as ReportKind)}
-                aria-label="Type filter"
-              >
-                <option value="all">All Types</option>
-                <option value="test">Class Tests</option>
-                <option value="exam">Term Exams</option>
-              </select>
-              <PanelSearchBar
-                value={search}
-                onChange={setSearch}
-                placeholder="Search test, exam, class…"
-                className="min-w-[12rem] flex-1 max-w-md"
-              />
             </FilterToolbar>
           </div>
 
@@ -513,8 +604,10 @@ export default function ReportCardPanel({ caps: _caps }: { caps: ModuleActionCap
                 <p className="text-xs text-slate-500">
                   {listLoading
                     ? "Loading published assessments…"
+                    : listRefreshing
+                      ? "Updating for the selected filters…"
                     : `${showTests ? `${publishedTestCount} test${publishedTestCount === 1 ? "" : "s"}` : ""}${showTests && showExams ? " · " : ""
-                    }${showExams ? `${publishedExamCount} exam${publishedExamCount === 1 ? "" : "s"}` : ""}${classId ? " for selected class" : " across all classes"
+                    }${showExams ? `${publishedExamCount} exam${publishedExamCount === 1 ? "" : "s"}` : ""}${classId ? (sectionId ? " for selected section" : " for selected class") : " across all classes"
                     }. Open one to view and print report cards.`}
                 </p>
               </div>
@@ -550,211 +643,92 @@ export default function ReportCardPanel({ caps: _caps }: { caps: ModuleActionCap
                 </p>
               )}
 
-            {showTests && visibleTestCount > 0 && (
-              <div>
-                {kind === "all" && (
-                  <p className="px-4 py-2 text-[11px] font-semibold uppercase tracking-wide text-slate-500 bg-slate-50 border-b border-slate-200">
-                    Class tests
-                  </p>
-                )}
-                <div className="overflow-x-auto max-h-[22rem]">
-                  <table className="w-full text-sm min-w-[780px]">
-                    <thead>
-                      <tr className="bg-slate-50 border-b border-slate-200">
-                        <th className={tableHeadClass}>Test</th>
-                        <th className={tableHeadClass}>Class</th>
-                        <th className={tableHeadClass}>Section</th>
-                        <th className={tableHeadClass}>Type</th>
-                        <th className={tableHeadClass}>Subjects</th>
-                        <th className={tableHeadClass}>Date</th>
-                        <th className={tableHeadClass}>Students</th>
-                        <th className={cn(tableHeadClass, "text-right")}>Action</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {filteredTestBatches.map((batch) => {
-                        const test = batch.primaryTest;
-                        const href = role ? reportCardTestHref(role, test._id) : "#";
-                        return (
-                          <tr
-                            key={batch.key}
-                            className="hover:bg-slate-50/80 cursor-pointer"
-                            onClick={() => {
-                              if (href !== "#") navigate(href);
-                            }}
+            {combinedRows.length > 0 && (
+              <div className="overflow-x-auto max-h-[30rem]">
+                <table className="w-full text-sm min-w-[960px]">
+                  <thead className="sticky top-0 z-[1]">
+                    <tr className="bg-slate-50 border-b border-slate-200">
+                      <th className={tableHeadClass}>Test / Exam</th>
+                      <th className={tableHeadClass}>Category</th>
+                      <th className={tableHeadClass}>Class</th>
+                      <th className={tableHeadClass}>Section</th>
+                      <th className={tableHeadClass}>Type</th>
+                      <th className={tableHeadClass}>Subjects</th>
+                      <th className={tableHeadClass}>Date</th>
+                      <th className={tableHeadClass}>Students</th>
+                      <th className={cn(tableHeadClass, "text-right")}>Action</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {combinedRows.map((row) => (
+                      <tr
+                        key={row.key}
+                        className="hover:bg-slate-50/80 cursor-pointer"
+                        onClick={() => {
+                          if (row.href !== "#") navigate(row.href);
+                        }}
+                      >
+                        <td className={tableCellClass}>
+                          <p className="font-semibold text-[#1a2b4b] whitespace-nowrap">{row.title}</p>
+                          {row.subtitle ? (
+                            <p className="text-xs text-slate-500 truncate max-w-[16rem]">{row.subtitle}</p>
+                          ) : null}
+                        </td>
+                        <td className={cn(tableCellClass, "whitespace-nowrap")}>
+                          <span
+                            className={cn(
+                              "inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-bold whitespace-nowrap",
+                              row.kind === "test"
+                                ? "border-sky-300 bg-sky-100 text-sky-800"
+                                : "border-violet-300 bg-violet-100 text-violet-800",
+                            )}
                           >
-                            <td className={tableCellClass}>
-                              <p className="font-semibold text-[#1a2b4b] whitespace-nowrap">
-                                {test.occurrenceIndex != null
-                                  ? `Test ${test.occurrenceIndex}`
-                                  : test.title}
-                              </p>
-                              {test.title && test.occurrenceIndex != null ? (
-                                <p className="text-xs text-slate-500 truncate max-w-[14rem]">
-                                  {test.title}
-                                </p>
-                              ) : null}
-                            </td>
-                            <td className={cn(tableCellClass, "whitespace-nowrap font-medium")}>
-                              {testClassName(test)}
-                            </td>
-                            <td
+                            <span
                               className={cn(
-                                tableCellClass,
-                                "whitespace-nowrap text-muted-foreground"
+                                "h-2 w-2 rounded-full",
+                                row.kind === "test" ? "bg-sky-500" : "bg-violet-500",
                               )}
-                            >
-                              {testSectionName(test)}
-                            </td>
-                            <td
-                              className={cn(
-                                tableCellClass,
-                                "whitespace-nowrap text-muted-foreground"
-                              )}
-                            >
-                              {assessmentTypeLabel(test.assessmentType) ||
-                                test.assessmentType ||
-                                "—"}
-                            </td>
-                            <td className={cn(tableCellClass, "max-w-[14rem]")}>
-                              <span className="line-clamp-2">
-                                {batch.subjectNames.join(", ") || testSubjectName(test)}
-                              </span>
-                            </td>
-                            <td
-                              className={cn(
-                                tableCellClass,
-                                "whitespace-nowrap text-muted-foreground"
-                              )}
-                            >
-                              <BatchDateRangeCell
-                                dateFrom={batch.dateFrom}
-                                dateTo={batch.dateTo}
-                              />
-                            </td>
-                            <td className={tableCellClass}>
-                              <Badge variant="secondary" className="text-[10px]">
-                                {batch.studentCount} student
-                                {batch.studentCount === 1 ? "" : "s"}
-                              </Badge>
-                            </td>
-                            <td
-                              className={cn(tableCellClass, "text-right")}
-                              onClick={(e) => e.stopPropagation()}
-                            >
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                className="h-8 w-8 text-muted-foreground hover:text-primary"
-                                aria-label="View report cards"
-                                title="View"
-                                asChild
-                              >
-                                <Link to={href}>
-                                  <Eye className="h-4 w-4" />
-                                </Link>
-                              </Button>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            )}
-
-            {showExams && visibleExamCount > 0 && (
-              <div>
-                {kind === "all" && (
-                  <p className="px-4 py-2 text-[11px] font-semibold uppercase tracking-wide text-slate-500 bg-slate-50 border-b border-slate-200">
-                    Term exams
-                  </p>
-                )}
-                <div className="overflow-x-auto max-h-[22rem]">
-                  <table className="w-full text-sm min-w-[720px]">
-                    <thead>
-                      <tr className="bg-slate-50 border-b border-slate-200">
-                        <th className={tableHeadClass}>Exam</th>
-                        <th className={tableHeadClass}>Class</th>
-                        <th className={tableHeadClass}>Type</th>
-                        <th className={tableHeadClass}>Session</th>
-                        <th className={tableHeadClass}>Date</th>
-                        <th className={tableHeadClass}>Published</th>
-                        <th className={cn(tableHeadClass, "text-right")}>Action</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {filteredExams.map(({ exam, studentCount }) => {
-                        const href = role ? reportCardExamHref(role, exam._id) : "#";
-                        return (
-                          <tr
-                            key={exam._id}
-                            className="hover:bg-slate-50/80 cursor-pointer"
-                            onClick={() => {
-                              if (href !== "#") navigate(href);
-                            }}
+                              aria-hidden
+                            />
+                            {row.kind === "test" ? "Class Test" : "Term Exam"}
+                          </span>
+                        </td>
+                        <td className={cn(tableCellClass, "whitespace-nowrap font-medium")}>{row.className}</td>
+                        <td className={cn(tableCellClass, "whitespace-nowrap text-muted-foreground")}>
+                          {row.sectionName}
+                        </td>
+                        <td className={cn(tableCellClass, "whitespace-nowrap text-muted-foreground")}>
+                          {row.typeLabel}
+                        </td>
+                        <td className={cn(tableCellClass, "max-w-[14rem]")}>
+                          <span className="line-clamp-2">{row.subjects || "—"}</span>
+                        </td>
+                        <td className={cn(tableCellClass, "whitespace-nowrap text-muted-foreground")}>
+                          <BatchDateRangeCell dateFrom={row.dateFrom} dateTo={row.dateTo} />
+                        </td>
+                        <td className={tableCellClass}>
+                          <Badge variant="secondary" className="text-[10px]">
+                            {row.students} student{row.students === 1 ? "" : "s"}
+                          </Badge>
+                        </td>
+                        <td className={cn(tableCellClass, "text-right")} onClick={(e) => e.stopPropagation()}>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-8 w-8 text-muted-foreground hover:text-primary"
+                            aria-label={`View report cards: ${row.title} ${row.className} ${row.sectionName}`}
+                            title="View"
+                            asChild
                           >
-                            <td className={tableCellClass}>
-                              <p className="font-semibold text-[#1a2b4b] truncate max-w-[16rem]">
-                                {exam.title}
-                              </p>
-                            </td>
-                            <td className={cn(tableCellClass, "whitespace-nowrap font-medium")}>
-                              {classNameOfExam(exam)}
-                            </td>
-                            <td
-                              className={cn(
-                                tableCellClass,
-                                "whitespace-nowrap text-muted-foreground"
-                              )}
-                            >
-                              {exam.type || "—"}
-                            </td>
-                            <td
-                              className={cn(
-                                tableCellClass,
-                                "whitespace-nowrap text-muted-foreground"
-                              )}
-                            >
-                              {exam.sessionLabel || "—"}
-                            </td>
-                            <td
-                              className={cn(
-                                tableCellClass,
-                                "whitespace-nowrap text-muted-foreground"
-                              )}
-                            >
-                              {exam.startDate ? formatDateSheetDate(exam.startDate) : "—"}
-                            </td>
-                            <td className={tableCellClass}>
-                              <Badge variant="secondary" className="text-[10px]">
-                                {studentCount} published
-                              </Badge>
-                            </td>
-                            <td
-                              className={cn(tableCellClass, "text-right")}
-                              onClick={(e) => e.stopPropagation()}
-                            >
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                className="h-8 w-8 text-muted-foreground hover:text-primary"
-                                aria-label="View report cards"
-                                title="View"
-                                asChild
-                              >
-                                <Link to={href}>
-                                  <Eye className="h-4 w-4" />
-                                </Link>
-                              </Button>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
+                            <Link to={row.href}>
+                              <Eye className="h-4 w-4" />
+                            </Link>
+                          </Button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
             )}
           </div>

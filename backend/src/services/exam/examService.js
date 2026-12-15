@@ -305,10 +305,11 @@ async function uploadStudentExamPaper(examId, studentId, subjectId, file, { teac
 
 async function getExamResults(examId) {
   const results = await Result.find({ exam: examId })
-    .populate(
-      'academyStudent',
-      'studentId studentName fatherName classId rollNumber phone contactPhoneRes'
-    )
+    .populate({
+      path: 'academyStudent',
+      select: 'studentId studentName fatherName classId sectionId rollNumber phone contactPhoneRes',
+      populate: { path: 'sectionId', select: 'sectionName' },
+    })
     .populate('subjectMarks.subject', 'subjectName subjectCode')
     .sort({ percentage: -1 })
     .lean();
@@ -318,10 +319,11 @@ async function getExamResults(examId) {
   );
 
   return Result.find({ exam: examId })
-    .populate(
-      'academyStudent',
-      'studentId studentName fatherName classId rollNumber phone contactPhoneRes'
-    )
+    .populate({
+      path: 'academyStudent',
+      select: 'studentId studentName fatherName classId sectionId rollNumber phone contactPhoneRes',
+      populate: { path: 'sectionId', select: 'sectionName' },
+    })
     .populate('subjectMarks.subject', 'subjectName subjectCode')
     .sort({ percentage: -1 })
     .lean();

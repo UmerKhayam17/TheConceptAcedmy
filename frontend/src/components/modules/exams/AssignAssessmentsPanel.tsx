@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Award,
   BookOpen,
+  CalendarRange,
   CheckCircle2,
   ClipboardList,
   Eye,
@@ -35,6 +36,7 @@ import {
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -79,6 +81,15 @@ import AwardListButton from "@/components/modules/exams/AwardListButton";
 import MarksReportButton from "@/components/modules/exams/MarksReportButton";
 import { MarksProgressCell, SubjectNamesByMarks, sumProgress } from "@/components/modules/exams/MarksProgress";
 import { matchesPanelSearch } from "@/lib/panelSearch";
+
+/** Modal frame — same as the Student Fee Details / Announcement modals (navy header, white ×). */
+function assessmentDialogShell(maxWidth: string) {
+  return cn(
+    "flex w-[calc(100vw-1.5rem)] max-w-[calc(100vw-1.5rem)] flex-col gap-0 overflow-hidden p-0 sm:w-full sm:p-0 max-h-[94dvh]",
+    maxWidth,
+    "[&>button]:right-5 [&>button]:top-5 [&>button]:text-primary-foreground [&>button]:opacity-100 [&>button]:hover:text-primary-foreground",
+  );
+}
 
 /** First published class-test id on an assignment (for marks report). */
 function firstClassTestIdOf(a: AssessmentAssignment): string | undefined {
@@ -978,14 +989,24 @@ function TestSubjectsDialog({
       : "";
   return (
     <Dialog open={Boolean(assignment)} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-5xl max-h-[90vh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle>
-            {assignment?.name}
-            {assignment ? ` — ${classNameOf(assignment)}` : ""}
-            {assignment && sectionNameOf(assignment) ? ` · ${sectionNameOf(assignment)}` : ""}
+      <DialogContent className={assessmentDialogShell("sm:max-w-5xl")}>
+        <DialogHeader className="shrink-0 space-y-1 bg-primary px-6 py-4 pr-12 text-left text-primary-foreground">
+          <DialogTitle className="flex items-center gap-3 text-xl font-semibold text-primary-foreground">
+            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-primary-foreground/15">
+              <FileStack className="h-5 w-5" />
+            </span>
+            <span className="min-w-0 truncate">
+              {assignment?.name}
+              {assignment ? ` — ${classNameOf(assignment)}` : ""}
+              {assignment && sectionNameOf(assignment) ? ` · ${sectionNameOf(assignment)}` : ""}
+            </span>
           </DialogTitle>
+          <DialogDescription className="pl-12 text-primary-foreground/80">
+            Subjects, dates and marks for this assessment.
+          </DialogDescription>
         </DialogHeader>
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-muted/30 px-5 py-4">
+        <div className="space-y-3 rounded-md border bg-background p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-sm text-muted-foreground">
             {assignment
@@ -1095,6 +1116,8 @@ function TestSubjectsDialog({
             </table>
           </div>
         )}
+        </div>
+        </div>
       </DialogContent>
     </Dialog>
   );
@@ -1182,11 +1205,20 @@ function AssignDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>Create {branch === "test" ? "test" : "exam"}</DialogTitle>
+      <DialogContent className={assessmentDialogShell("sm:max-w-[34rem]")}>
+        <DialogHeader className="shrink-0 space-y-1 bg-primary px-6 py-4 pr-12 text-left text-primary-foreground">
+          <DialogTitle className="flex items-center gap-3 text-xl font-semibold text-primary-foreground">
+            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-primary-foreground/15">
+              <ClipboardList className="h-5 w-5" />
+            </span>
+            Create {branch === "test" ? "test" : "exam"}
+          </DialogTitle>
+          <DialogDescription className="pl-12 text-primary-foreground/80">
+            Step 1 of 2 · pick it from the catalog and choose the class.
+          </DialogDescription>
         </DialogHeader>
-        <div className="grid gap-3 py-2">
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-muted/30 px-5 py-4">
+        <section className="grid gap-3 rounded-md border bg-background p-4">
           <div className="space-y-1">
             <Label>{branch === "test" ? "Test" : "Exam"} from catalog</Label>
             <Select value={planItemId || "_"} onValueChange={(v) => setPlanItemId(v === "_" ? "" : v)}>
@@ -1277,13 +1309,14 @@ function AssignDialog({
               ? `Choose a catalog test and one of your assigned class/sections. ${subjectHint}`
               : `Choose a catalog ${branch === "test" ? "test" : "exam"}. Date, marks, and syllabus come next. The same catalog item can be used for another class.`}
           </p>
+        </section>
         </div>
-        <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
+        <DialogFooter className="shrink-0 flex-col gap-2 border-t bg-background px-5 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:flex-row sm:justify-end sm:space-x-0">
+          <Button variant="outline" className="h-10 w-full gap-2 border-primary text-primary hover:bg-primary/5 hover:text-primary sm:w-auto" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button disabled={!canContinue || mut.isPending} onClick={() => mut.mutate()}>
-            {mut.isPending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+          <Button className="h-10 w-full gap-2 sm:w-auto" disabled={!canContinue || mut.isPending} onClick={() => mut.mutate()}>
+            {mut.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
             Continue
           </Button>
         </DialogFooter>
@@ -1425,19 +1458,25 @@ function ConfigureAssignmentDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-3xl max-h-[90vh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle>
-            {assignment.name} — {classNameOf(assignment)}
-            {published ? (
-              <span className="block text-sm font-normal text-muted-foreground mt-1">
-                Fill missed subjects or update dates and syllabus, then save.
-              </span>
-            ) : null}
+      <DialogContent className={assessmentDialogShell("sm:max-w-3xl")}>
+        <DialogHeader className="shrink-0 space-y-1 bg-primary px-6 py-4 pr-12 text-left text-primary-foreground">
+          <DialogTitle className="flex items-center gap-3 text-xl font-semibold text-primary-foreground">
+            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-primary-foreground/15">
+              <CalendarRange className="h-5 w-5" />
+            </span>
+            <span className="min-w-0 truncate">
+              {assignment.name} — {classNameOf(assignment)}
+            </span>
           </DialogTitle>
+          <DialogDescription className="pl-12 text-primary-foreground/80">
+            {published
+              ? "Fill missed subjects or update dates and syllabus, then save."
+              : "Step 2 of 2 · set the date, marks and syllabus for each subject."}
+          </DialogDescription>
         </DialogHeader>
 
-        <div className="grid gap-4 py-2">
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-muted/30 px-5 py-4">
+        <div className="grid gap-4 rounded-md border bg-background p-4">
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1">
               <Label>Section</Label>
@@ -1572,14 +1611,15 @@ function ConfigureAssignmentDialog({
                 : "Leave a subject blank to skip. Filled rows need both marks and date."}
           </p>
         </div>
+        </div>
 
-        <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
+        <DialogFooter className="shrink-0 flex-col gap-2 border-t bg-background px-5 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:flex-row sm:justify-end sm:space-x-0">
+          <Button variant="outline" className="h-10 w-full gap-2 border-primary text-primary hover:bg-primary/5 hover:text-primary sm:w-auto" onClick={() => onOpenChange(false)}>
             Close
           </Button>
           {canEditPapers && (
-            <Button onClick={() => saveMut.mutate()} disabled={saveMut.isPending}>
-              {saveMut.isPending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+            <Button className="h-10 w-full gap-2 sm:w-auto" onClick={() => saveMut.mutate()} disabled={saveMut.isPending}>
+              {saveMut.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
               {published ? "Save changes" : "Save syllabus"}
             </Button>
           )}

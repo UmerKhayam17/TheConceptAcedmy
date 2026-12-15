@@ -54,6 +54,8 @@ export interface ExamResult {
     rollNumber?: string;
     phone?: string;
     contactPhoneRes?: string;
+    /** Student's section — used by the report-card section filter / per-section rows. */
+    sectionId?: string | { _id: string; sectionName?: string };
   };
   exam?: Exam | string;
   subjectMarks: SubjectMark[];
@@ -281,10 +283,13 @@ export async function fetchExamMarksReportPdf(
     view?: ExamMarksReportView;
     subjectId?: string;
     studentId?: string;
+    /** Only this section's students (exam report cards opened per section). */
+    sectionId?: string;
   }
 ) {
   const params = new URLSearchParams();
   params.set("view", opts?.view || "exam");
+  if (opts?.sectionId) params.set("sectionId", opts.sectionId);
   if (opts?.subjectId) params.set("subjectId", opts.subjectId);
   if (opts?.studentId) params.set("studentId", opts.studentId);
   const res = await authedFetch(`/exams/${examId}/marks-report.pdf?${params.toString()}`);

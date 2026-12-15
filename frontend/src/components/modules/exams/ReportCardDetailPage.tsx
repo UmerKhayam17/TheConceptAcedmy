@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { useSearchParams } from "react-router-dom";
 import {
   CheckCircle2,
   Eye,
@@ -189,6 +190,23 @@ export default function ReportCardDetailPage({
       .sort((a, b) => a.localeCompare(b));
   }, [kind, peerTestsQ.data]);
 
+  // Opened from the Report Card list for one section (?section=<id>) → only that section's students.
+  const [searchParams] = useSearchParams();
+  const sectionFilter = kind === "exam" ? searchParams.get("section") || "" : "";
+  const allExamStudents = useMemo(() => {
+    if (kind !== "exam") return [] as ExamResult[];
+    const all = examResultsQ.data || [];
+    if (!sectionFilter) return all;
+    return all.filter((r) => {
+      const sec = r.academyStudent?.sectionId;
+      return String(typeof sec === "object" && sec ? sec._id : sec || "") === sectionFilter;
+    });
+  }, [kind, examResultsQ.data, sectionFilter]);
+  const sectionFilterName = useMemo(() => {
+    const sec = allExamStudents[0]?.academyStudent?.sectionId;
+    return sectionFilter && typeof sec === "object" && sec ? sec.sectionName || "" : "";
+  }, [allExamStudents, sectionFilter]);
+
   const headingTitle = useMemo(() => {
     if (kind === "test") {
       const test = primaryTestQ.data?.test;
@@ -196,8 +214,10 @@ export default function ReportCardDetailPage({
       if (test.occurrenceIndex != null) return `Test ${test.occurrenceIndex}`;
       return test.title || "Report Card";
     }
-    return examQ.data?.title || "Report Card";
-  }, [kind, primaryTestQ.data, examQ.data]);
+    return examQ.data?.title
+      ? `${examQ.data.title}${sectionFilterName ? ` · Section ${sectionFilterName}` : ""}`
+      : "Report Card";
+  }, [kind, primaryTestQ.data, examQ.data, sectionFilterName]);
 
   const headingMeta = useMemo(() => {
     if (kind === "test") {
@@ -277,10 +297,6 @@ export default function ReportCardDetailPage({
     );
   }, [allTestStudents, studentSearch]);
 
-  const allExamStudents = useMemo(
-    () => (kind === "exam" ? examResultsQ.data || [] : ([] as ExamResult[])),
-    [kind, examResultsQ.data]
-  );
 
   const examStudents = useMemo(() => {
     if (!studentSearch.trim()) return allExamStudents;
@@ -445,7 +461,7 @@ export default function ReportCardDetailPage({
           return fetchClassTestMarksReportPdf(id, { view: "test" });
         }
       }
-      return fetchExamMarksReportPdf(id, { view: "student" });
+      return fetchExamMarksReportPdf(id, { view: "student", sectionId: sectionFilter || undefined });
     });
 
   const scheduleLine =

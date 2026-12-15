@@ -702,9 +702,14 @@ function buildExamRows(students, subjects, resultByStudent, { subjectOnly = fals
 /**
  * @param {'exam'|'subject'|'student'} view
  */
-async function renderExamMarksReportPdf(examId, { view = 'exam', subjectId, studentId } = {}) {
+async function renderExamMarksReportPdf(examId, { view = 'exam', subjectId, studentId, sectionId } = {}) {
   const mode = String(view || 'exam').toLowerCase();
-  const { exam, students, resultByStudent } = await loadExamWithResults(examId);
+  const loaded = await loadExamWithResults(examId);
+  const { exam, resultByStudent } = loaded;
+  // Optional section filter (Report Card list opens an exam per section).
+  const students = sectionId
+    ? loaded.students.filter((st) => String(st.sectionId?._id || st.sectionId || '') === String(sectionId))
+    : loaded.students;
   const programLabel = examProgramLabel(exam);
   const examLabel = [exam.title, exam.type, exam.sessionLabel].filter(Boolean).join(' · ');
 

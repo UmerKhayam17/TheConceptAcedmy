@@ -105,7 +105,8 @@ const marksReportPdf = catchAsync(async (req, res) => {
   const view = String(req.query.view || 'exam').toLowerCase();
   const subjectId = req.query.subjectId ? String(req.query.subjectId) : undefined;
   const studentId = req.query.studentId ? String(req.query.studentId) : undefined;
-  const buffer = await renderExamMarksReportPdf(req.params.id, { view, subjectId, studentId });
+  const sectionId = req.query.sectionId ? String(req.query.sectionId) : undefined;
+  const buffer = await renderExamMarksReportPdf(req.params.id, { view, subjectId, studentId, sectionId });
   const filename = `marks-report-${view}-${req.params.id}.pdf`;
   res.setHeader('Content-Type', 'application/pdf');
   res.setHeader('Content-Disposition', `inline; filename="${filename}"`);
