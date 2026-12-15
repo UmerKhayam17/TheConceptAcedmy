@@ -41,7 +41,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/hooks/use-toast";
 import { resolveUploadUrl } from "@/lib/api";
 import type { ModuleActionCaps } from "@/lib/permissions";
-import { shareParentPortalOnWhatsApp } from "@/lib/whatsappShare";
+import { shareParentPortalOnWhatsApp, shareStaffLoginOnWhatsApp } from "@/lib/whatsappShare";
 import {
   assignParentStudents,
   bulkUsersAction,
@@ -1017,20 +1017,13 @@ export default function UserDetailPage({
         <div className="flex flex-wrap items-center justify-end gap-2">
           <Button
             type="button"
-            className={cn(
-              "h-10 gap-2",
-              account.credentialsWhatsAppSentAt
-                ? "cursor-not-allowed bg-muted text-muted-foreground hover:bg-muted"
-                : "bg-[#25D366] text-white hover:bg-[#1ebe57]",
-            )}
-            disabled={Boolean(account.credentialsWhatsAppSentAt)}
+            className="h-10 gap-2 bg-[#25D366] text-white hover:bg-[#1ebe57]"
             title={
               account.credentialsWhatsAppSentAt
-                ? "Already sent — locked until password reset"
+                ? `Last sent ${fmtDateTime(account.credentialsWhatsAppSentAt)} — click to send again`
                 : "Send login + app download on WhatsApp"
             }
             onClick={() => {
-              if (account.credentialsWhatsAppSentAt) return;
               shareParentPortalOnWhatsApp({
                 students:
                   students.length > 0
@@ -1048,26 +1041,18 @@ export default function UserDetailPage({
               void markParentCredentialsWhatsAppSent(account._id)
                 .then(() => {
                   void qc.invalidateQueries({ queryKey: ["users-module-list", scope] });
-                  toast({
-                    title: "Credentials sent",
-                    description: "WhatsApp share is locked for this parent.",
-                  });
                 })
                 .catch((e: Error) => {
                   toast({
-                    title: "Could not lock share",
+                    title: "Could not record the send",
                     description: e.message,
                     variant: "destructive",
                   });
                 });
             }}
           >
-            {account.credentialsWhatsAppSentAt ? (
-              <Lock className="h-4 w-4" />
-            ) : (
-              <MessageCircle className="h-4 w-4" />
-            )}
-            {account.credentialsWhatsAppSentAt ? "Already sent" : "Send on WhatsApp"}
+            <MessageCircle className="h-4 w-4" />
+            {account.credentialsWhatsAppSentAt ? "Send again on WhatsApp" : "Send on WhatsApp"}
           </Button>
           {caps.canEdit && (
             <>
@@ -1372,16 +1357,41 @@ export default function UserDetailPage({
         </div>
       </div>
 
-      {caps.canEdit && (
-        <div className="flex flex-wrap items-center justify-end gap-2">
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        <Button
+          type="button"
+          className="h-10 gap-2 bg-[#25D366] text-white hover:bg-[#1ebe57]"
+          title={
+            account.credentialsWhatsAppSentAt
+              ? `Last sent ${fmtDateTime(account.credentialsWhatsAppSentAt)} — click to send again`
+              : "Send login details + app download on WhatsApp"
+          }
+          onClick={() => {
+            shareStaffLoginOnWhatsApp({
+              name: account.name,
+              email: account.email,
+              roleLabel: scope === "admins" ? "admin" : account.designation || "staff",
+              phone: account.phone,
+            });
+            void markParentCredentialsWhatsAppSent(account._id)
+              .then(() => void qc.invalidateQueries({ queryKey: ["users-module-list", scope] }))
+              .catch((e: Error) =>
+                toast({ title: "Could not record the send", description: e.message, variant: "destructive" }),
+              );
+          }}
+        >
+          <MessageCircle className="h-4 w-4" />
+          {account.credentialsWhatsAppSentAt ? "Send again on WhatsApp" : "Send on WhatsApp"}
+        </Button>
+        {caps.canEdit && (
           <Button className="h-10 gap-2" asChild>
             <Link to={editHref}>
               <Pencil className="h-4 w-4" />
               Edit {meta.title}
             </Link>
           </Button>
-        </div>
-      )}
+        )}
+      </div>
 
       <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
         <TabsList className="w-full flex flex-wrap h-auto gap-0.5 p-0.5 bg-muted/40">

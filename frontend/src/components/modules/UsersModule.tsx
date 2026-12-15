@@ -33,7 +33,7 @@ import {
 import { ModuleActionCaps, PermLevel } from "@/lib/permissions";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/useAuth";
-import { shareParentPortalOnWhatsApp } from "@/lib/whatsappShare";
+import { shareParentPortalOnWhatsApp, shareStaffLoginOnWhatsApp } from "@/lib/whatsappShare";
 import PanelStatCard from "@/components/modules/PanelStatCard";
 import PanelSearchBar from "@/components/modules/PanelSearchBar";
 import FilterToolbar, { FilterToolbarActions } from "@/components/modules/FilterToolbar";
@@ -206,7 +206,6 @@ async function shareParentUserOnWhatsApp(
   user: StaffUser,
   onLocked?: () => void,
 ): Promise<void> {
-  if (user.credentialsWhatsAppSentAt) return;
   const linked = user.linkedStudents ?? [];
   shareParentPortalOnWhatsApp({
     students:
@@ -224,6 +223,48 @@ async function shareParentUserOnWhatsApp(
   });
   await markParentCredentialsWhatsAppSent(user._id);
   onLocked?.();
+}
+
+/** Staff / admin: send login link + email + app link (password can't be read back). */
+async function shareStaffUserOnWhatsApp(user: StaffUser, roleLabel: string, onSent?: () => void): Promise<void> {
+  shareStaffLoginOnWhatsApp({ name: user.name, email: user.email, roleLabel, phone: user.phone });
+  await markParentCredentialsWhatsAppSent(user._id);
+  onSent?.();
+}
+
+const fmtSent = (v?: string | null) =>
+  v ? new Date(v).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
+
+/** WhatsApp button — never locked; a small tick shows it was sent before (with the date). */
+function WhatsAppSendButton({
+  sentAt,
+  label,
+  onClick,
+  disabled,
+}: {
+  sentAt?: string | null;
+  label: string;
+  onClick: () => void;
+  disabled?: boolean;
+}) {
+  const sent = Boolean(sentAt);
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon"
+      className="relative h-8 w-8 text-[#25D366] hover:bg-[#25D366]/10 hover:text-[#1ebe57]"
+      disabled={disabled}
+      onClick={onClick}
+      title={sent ? `Sent on ${fmtSent(sentAt)} — click to send again` : label}
+      aria-label={sent ? `${label} (sent before)` : label}
+    >
+      <MessageCircle className="h-4 w-4" />
+      {sent ? (
+        <CheckCircle2 className="absolute -right-0.5 -top-0.5 h-3.5 w-3.5 rounded-full bg-white text-emerald-600" aria-hidden />
+      ) : null}
+    </Button>
+  );
 }
 
 function sectionBadgeClass(name: string) {
@@ -1386,48 +1427,32 @@ const UsersModule = ({
                             </Button>
                           )}
                           {isParentsScope && isParentUser(u) && (
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              className={cn(
-                                "h-8 w-8",
-                                u.credentialsWhatsAppSentAt
-                                  ? "cursor-not-allowed text-muted-foreground opacity-60"
-                                  : "text-[#25D366] hover:bg-[#25D366]/10 hover:text-[#1ebe57]",
-                              )}
-                              disabled={Boolean(u.credentialsWhatsAppSentAt)}
+                            <WhatsAppSendButton
+                              sentAt={u.credentialsWhatsAppSentAt}
+                              label="Send login + app download on WhatsApp"
                               onClick={() => {
                                 void shareParentUserOnWhatsApp(u, () => {
                                   void qc.invalidateQueries({ queryKey: STAFF_QUERY });
-                                  toast({
-                                    title: "Credentials sent",
-                                    description: "WhatsApp share is locked for this parent.",
-                                  });
+                                  toast({ title: "WhatsApp opened", description: `Login details for ${u.name} are ready to send.` });
                                 }).catch((e: Error) => {
-                                  toast({
-                                    title: "Could not lock share",
-                                    description: e.message,
-                                    variant: "destructive",
-                                  });
+                                  toast({ title: "Could not record the send", description: e.message, variant: "destructive" });
                                 });
                               }}
-                              aria-label={
-                                u.credentialsWhatsAppSentAt
-                                  ? "Credentials already sent on WhatsApp"
-                                  : "Send credentials on WhatsApp"
-                              }
-                              title={
-                                u.credentialsWhatsAppSentAt
-                                  ? "Already sent — locked until password reset"
-                                  : "Send login + app download on WhatsApp"
-                              }
-                            >
-                              {u.credentialsWhatsAppSentAt ? (
-                                <Lock className="h-4 w-4" />
-                              ) : (
-                                <MessageCircle className="h-4 w-4" />
-                              )}
-                            </Button>
+                            />
+                          )}
+                          {(isStaffScope || isAdminsScope) && (
+                            <WhatsAppSendButton
+                              sentAt={u.credentialsWhatsAppSentAt}
+                              label="Send login details + app download on WhatsApp"
+                              onClick={() => {
+                                void shareStaffUserOnWhatsApp(u, isAdminsScope ? "admin" : (u.designation || "staff"), () => {
+                                  void qc.invalidateQueries({ queryKey: STAFF_QUERY });
+                                  toast({ title: "WhatsApp opened", description: `Login details for ${u.name} are ready to send.` });
+                                }).catch((e: Error) => {
+                                  toast({ title: "Could not record the send", description: e.message, variant: "destructive" });
+                                });
+                              }}
+                            />
                           )}
                           {caps.canEdit && (
                             <Button
@@ -1583,29 +1608,12 @@ const UsersModule = ({
                           {row.created ? "Created" : "Updated"}
                         </td>
                         <td className="px-3 py-2 text-right">
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            className={cn(
-                              "h-8 w-8",
-                              row.credentialsWhatsAppSentAt
-                                ? "cursor-not-allowed text-muted-foreground opacity-60"
-                                : "text-[#25D366] hover:bg-[#25D366]/10 hover:text-[#1ebe57]",
-                            )}
-                            disabled={Boolean(row.credentialsWhatsAppSentAt) || !row.parentUserId}
-                            title={
-                              row.credentialsWhatsAppSentAt
-                                ? "Already sent — locked until password reset"
-                                : "Send login + app download on WhatsApp"
-                            }
-                            aria-label={
-                              row.credentialsWhatsAppSentAt
-                                ? `Credentials already sent for ${row.studentName}`
-                                : `Send WhatsApp to ${row.studentName}`
-                            }
+                          <WhatsAppSendButton
+                            sentAt={row.credentialsWhatsAppSentAt}
+                            label={`Send WhatsApp to ${row.studentName}'s parent`}
+                            disabled={!row.parentUserId}
                             onClick={() => {
-                              if (!row.parentUserId || row.credentialsWhatsAppSentAt) return;
+                              if (!row.parentUserId) return;
                               const siblings = (provisionResult?.rows || []).filter(
                                 (r) => r.parentUserId === row.parentUserId,
                               );
@@ -1621,44 +1629,25 @@ const UsersModule = ({
                               });
                               void markParentCredentialsWhatsAppSent(row.parentUserId)
                                 .then((res) => {
-                                  // Lock every provision row that shares this parent account
-                                  // (siblings under the same portal login).
+                                  // Mark every row that shares this parent login (siblings) as sent.
                                   setProvisionResult((prev) => {
                                     if (!prev) return prev;
                                     return {
                                       ...prev,
                                       rows: prev.rows.map((r) =>
                                         r.parentUserId === row.parentUserId
-                                          ? {
-                                              ...r,
-                                              credentialsWhatsAppSentAt:
-                                                res.credentialsWhatsAppSentAt,
-                                            }
+                                          ? { ...r, credentialsWhatsAppSentAt: res.credentialsWhatsAppSentAt }
                                           : r,
                                       ),
                                     };
                                   });
                                   void qc.invalidateQueries({ queryKey: STAFF_QUERY });
-                                  toast({
-                                    title: "Credentials sent",
-                                    description: "WhatsApp share is locked for this parent.",
-                                  });
                                 })
                                 .catch((e: Error) => {
-                                  toast({
-                                    title: "Could not lock share",
-                                    description: e.message,
-                                    variant: "destructive",
-                                  });
+                                  toast({ title: "Could not record the send", description: e.message, variant: "destructive" });
                                 });
                             }}
-                          >
-                            {row.credentialsWhatsAppSentAt ? (
-                              <Lock className="h-4 w-4" />
-                            ) : (
-                              <MessageCircle className="h-4 w-4" />
-                            )}
-                          </Button>
+                          />
                         </td>
                       </tr>
                     ))}

@@ -1207,27 +1207,15 @@ export default function UserFormPage({
                 </div>
               </div>
               <p className="text-xs text-muted-foreground">
-                Send login details and the Android app download link on WhatsApp once. The button
-                locks after the first send.
+                Send login details and the Android app download link on WhatsApp. You can send
+                them again any time.
               </p>
               <Button
                 type="button"
-                className={
-                  createdParentCredentials.whatsappSent
-                    ? "w-full cursor-not-allowed gap-1.5 bg-muted text-muted-foreground hover:bg-muted"
-                    : "w-full gap-1.5 bg-[#25D366] text-white hover:bg-[#1ebe57]"
-                }
-                disabled={
-                  Boolean(createdParentCredentials.whatsappSent) ||
-                  !createdParentCredentials.parentUserId
-                }
+                className="w-full gap-1.5 bg-[#25D366] text-white hover:bg-[#1ebe57]"
+                disabled={!createdParentCredentials.parentUserId}
                 onClick={() => {
-                  if (
-                    createdParentCredentials.whatsappSent ||
-                    !createdParentCredentials.parentUserId
-                  ) {
-                    return;
-                  }
+                  if (!createdParentCredentials.parentUserId) return;
                   shareParentPortalOnWhatsApp({
                     studentName:
                       createdParentCredentials.studentName || createdParentCredentials.name,
@@ -1241,26 +1229,18 @@ export default function UserFormPage({
                       setCreatedParentCredentials((prev) =>
                         prev ? { ...prev, whatsappSent: true } : prev,
                       );
-                      toast({
-                        title: "Credentials sent",
-                        description: "WhatsApp share is locked for this parent.",
-                      });
                     })
                     .catch((e: Error) => {
                       toast({
-                        title: "Could not lock share",
+                        title: "Could not record the send",
                         description: e.message,
                         variant: "destructive",
                       });
                     });
                 }}
               >
-                {createdParentCredentials.whatsappSent ? (
-                  <Lock className="h-4 w-4" />
-                ) : (
-                  <MessageCircle className="h-4 w-4" />
-                )}
-                {createdParentCredentials.whatsappSent ? "Already sent" : "Send on WhatsApp"}
+                <MessageCircle className="h-4 w-4" />
+                {createdParentCredentials.whatsappSent ? "Send again on WhatsApp" : "Send on WhatsApp"}
               </Button>
               <Button className="w-full" variant="secondary" onClick={() => navigate(listHref)}>
                 Done

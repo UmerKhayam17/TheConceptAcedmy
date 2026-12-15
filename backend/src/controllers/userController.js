@@ -846,15 +846,14 @@ const markCredentialsWhatsAppSent = catchAsync(async (req, res) => {
   const user = await User.findById(req.params.id).populate('role');
   if (!user) throw new ApiError(404, 'User not found');
   const roleName = String(user.role?.name || '').toLowerCase();
-  if (roleName !== 'parent') {
-    throw new ApiError(400, 'Only parent accounts support WhatsApp credential share');
-  }
-  assertAccountAction(req.user, 'parentUsers', 'view', 'mark WhatsApp credential share');
+  // Parents, staff and admins can all be sent their login details on WhatsApp.
+  const accountModule = accountModuleForRoleName(roleName);
+  if (!accountModule) throw new ApiError(400, 'This account does not support WhatsApp login share');
+  assertAccountAction(req.user, accountModule, 'view', 'mark WhatsApp credential share');
 
-  if (!user.credentialsWhatsAppSentAt) {
-    user.credentialsWhatsAppSentAt = new Date();
-    await user.save();
-  }
+  // Not a lock any more: remember the latest time the details were sent (the button stays usable).
+  user.credentialsWhatsAppSentAt = new Date();
+  await user.save();
 
   notifyStaff(req, 'updated');
   res.json({

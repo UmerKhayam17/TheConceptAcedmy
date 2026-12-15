@@ -141,3 +141,55 @@ export function shareParentPortalOnWhatsApp(input: {
     input.phone,
   );
 }
+
+
+/** Website login link (same host the admin is using). */
+export function portalLoginUrl(): string {
+  if (typeof window === "undefined") return "/login";
+  return `${window.location.origin}/login`;
+}
+
+/**
+ * Staff / admin login details. Passwords are stored encrypted and can't be read back, so the
+ * message only includes a password when one was just set (e.g. right after creating the account).
+ */
+export function buildStaffLoginWhatsAppMessage(input: {
+  name: string;
+  email: string;
+  roleLabel?: string;
+  password?: string;
+}): string {
+  const lines = [
+    "Assalam o Alaikum" + (input.name ? ` ${input.name.trim()}` : "") + ",",
+    "",
+    `Your${input.roleLabel ? ` ${input.roleLabel}` : ""} account for The Concept Academy is ready.`,
+    "",
+    "Login details:",
+    `Website: ${portalLoginUrl()}`,
+    `Email: ${input.email}`,
+  ];
+  lines.push(input.password ? `Password: ${input.password}` : "Password: the password given to you by the school office");
+  lines.push(
+    "",
+    "Mobile app (Android):",
+    parentAppDownloadUrl(),
+    "",
+    input.password
+      ? "Please change your password after your first login and keep it confidential."
+      : "If you have forgotten your password, ask the admin to reset it.",
+    "",
+    "Regards,",
+    "The Concept Academy",
+  );
+  return lines.join("\n");
+}
+
+export function shareStaffLoginOnWhatsApp(input: {
+  name: string;
+  email: string;
+  roleLabel?: string;
+  password?: string;
+  phone?: string | null;
+}): void {
+  openWhatsAppShare(buildStaffLoginWhatsAppMessage(input), input.phone);
+}
