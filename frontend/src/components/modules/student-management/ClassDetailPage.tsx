@@ -78,6 +78,8 @@ import {
   type GroupSubjectRow,
 } from "@/components/modules/student-management/groupSubjectFormUtils";
 import CreatedByLine from "@/components/modules/CreatedByLine";
+import { useIsAdminPanel } from "@/hooks/useOneStepBack";
+import AdminBackButton from "@/components/modules/AdminBackButton";
 
 const RECORD_KEY = (classId: string) => ["academy-class-record", classId] as const;
 
@@ -123,6 +125,7 @@ export default function ClassDetailPage({
   classId: string;
 }) {
   const { user } = useAuth();
+  const isAdminPanel = useIsAdminPanel();
   const navigate = useNavigate();
   const { toast } = useToast();
   const qc = useQueryClient();
@@ -381,11 +384,15 @@ export default function ClassDetailPage({
     <div className="px-4 sm:px-6 lg:px-8 py-6 space-y-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="space-y-2">
-          <Button variant="ghost" size="sm" className="-ml-2 gap-2" asChild>
-            <Link to={routes.list}>
-              <ArrowLeft className="h-4 w-4" /> Classes
-            </Link>
-          </Button>
+          {isAdminPanel ? (
+            <AdminBackButton fallback={routes.list} />
+          ) : (
+            <Button variant="ghost" size="sm" className="-ml-2 gap-2" asChild>
+              <Link to={routes.list}>
+                <ArrowLeft className="h-4 w-4" /> Classes
+              </Link>
+            </Button>
+          )}
           <div className="flex items-center gap-3 flex-wrap">
             <GraduationCap className="h-8 w-8 text-primary shrink-0" />
             <div>

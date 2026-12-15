@@ -36,6 +36,7 @@ import SessionEnrollmentImportFields, {
   type SessionImportFormState,
   validateSessionImportForm,
 } from "@/components/modules/timetable/SessionEnrollmentImportFields";
+import AdminBackButton from "@/components/modules/AdminBackButton";
 
 const STATUS_LABEL: Record<SessionStatus, string> = {
   active: "Active",
@@ -184,6 +185,7 @@ export default function SessionDetailPage({
 
   return (
     <div className="min-h-full bg-slate-50 px-4 sm:px-6 lg:px-8 py-6 space-y-4">
+      <AdminBackButton className="self-start" />
       {/* Top bar — same layout as the other System Config pages */}
       <div className="rounded-xl border-0 bg-white px-4 py-3 sm:px-5 sm:py-3.5 shadow-sm ring-1 ring-black/[0.04]">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">

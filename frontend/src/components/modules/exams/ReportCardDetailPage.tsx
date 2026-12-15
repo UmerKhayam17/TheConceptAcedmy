@@ -54,6 +54,7 @@ import { usePhoneLayout } from "@/components/modules/teacher/usePhoneLayout";
 import { viewPdf } from "@/lib/pdfViewer";
 import { Search } from "lucide-react";
 import { AbsentBadge } from "@/components/modules/exams/MarksAbsentToggle";
+import AdminBackButton from "@/components/modules/AdminBackButton";
 
 function idOf(ref: string | { _id: string } | undefined | null): string {
   if (!ref) return "";
@@ -509,6 +510,7 @@ export default function ReportCardDetailPage({
 
   return (
     <div className="space-y-4">
+      <AdminBackButton className="self-start" />
       <ToppersDialog
         open={toppersOpen}
         onOpenChange={setToppersOpen}

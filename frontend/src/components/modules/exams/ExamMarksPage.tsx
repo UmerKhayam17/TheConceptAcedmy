@@ -59,6 +59,7 @@ import { cn } from "@/lib/utils";
 import MarksAbsentToggle, {
   AbsentBadge,
 } from "@/components/modules/exams/MarksAbsentToggle";
+import AdminBackButton from "@/components/modules/AdminBackButton";
 
 type MarksCellDraft = {
   obtained: string;
@@ -575,6 +576,7 @@ export default function ExamMarksPage({
 
   return (
     <div className="space-y-5">
+      <AdminBackButton className="self-start" />
           <Card className="rounded-xl border-0 bg-white px-4 py-3 sm:px-5 sm:py-3.5 shadow-sm ring-1 ring-black/[0.04]">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex min-w-0 items-center gap-3">

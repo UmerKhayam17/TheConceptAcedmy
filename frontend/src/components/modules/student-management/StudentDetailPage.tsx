@@ -74,6 +74,8 @@ import {
 } from "./studentDisplayUtils";
 import { FreeStudentBadge, isFullFeeWaiver } from "./FeeModeSelector";
 import { feeReliefSummary } from "./registerStudentForm";
+import { useIsAdminPanel } from "@/hooks/useOneStepBack";
+import AdminBackButton from "@/components/modules/AdminBackButton";
 
 const FULL_MONTH_NAMES = [
   "January",
@@ -982,6 +984,7 @@ export default function StudentDetailPage({
   routes?: AcademyStudentRoutes;
 }) {
   const { user } = useAuth();
+  const isAdminPanel = useIsAdminPanel();
   const [searchParams, setSearchParams] = useSearchParams();
   const routes =
     routesProp ?? (user?.role ? academyStudentRoutes(user.role, "registration") : null);
@@ -1063,11 +1066,15 @@ export default function StudentDetailPage({
     <div className="w-full px-4 sm:px-6 lg:px-8 py-4 space-y-4">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b pb-3">
         <div className="min-w-0 space-y-1">
-          <Button variant="ghost" size="sm" className="gap-1.5 -ml-2 h-8 px-2" asChild>
-            <Link to={listHref}>
-              <ArrowLeft className="h-4 w-4" /> {listBackLabel}
-            </Link>
-          </Button>
+          {isAdminPanel ? (
+            <AdminBackButton fallback={listHref} />
+          ) : (
+            <Button variant="ghost" size="sm" className="gap-1.5 -ml-2 h-8 px-2" asChild>
+              <Link to={listHref}>
+                <ArrowLeft className="h-4 w-4" /> {listBackLabel}
+              </Link>
+            </Button>
+          )}
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <h2 className="font-display text-lg sm:text-xl font-semibold text-primary">
               {student.studentName}

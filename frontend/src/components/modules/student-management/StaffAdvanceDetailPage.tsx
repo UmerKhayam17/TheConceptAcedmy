@@ -51,6 +51,7 @@ import {
   staffOf,
   type AdvanceLike,
 } from "./staffAdvanceShared";
+import AdminBackButton from "@/components/modules/AdminBackButton";
 
 function InfoRow({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -187,6 +188,7 @@ export default function StaffAdvanceDetailPage({
 
   return (
     <div className="min-h-full bg-slate-50 px-4 py-6 sm:px-6 lg:px-8 space-y-4">
+      <AdminBackButton className="self-start" />
       {/* Top bar — same as Parent Account Details */}
       <TopBar
         icon={TypeIcon}

@@ -26,6 +26,7 @@ import {
   type AcademySalaryRecord,
 } from "@/lib/studentManagementApi";
 import { MONTH_NAMES } from "./studentDisplayUtils";
+import AdminBackButton from "@/components/modules/AdminBackButton";
 
 function formatRs(n?: number) {
   if (n == null || Number.isNaN(n)) return "Rs —";
@@ -440,6 +441,7 @@ export default function AcademySalaryDetailPage({ salaryId }: { salaryId: string
 
   return (
     <div className="min-h-full px-4 py-6 sm:px-6 lg:px-8">
+      <AdminBackButton className="self-start" />
       <div className="w-full space-y-5">
         {isLoading ? (
           <Card className="rounded-2xl border-0 p-10 text-center text-sm text-muted-foreground shadow-sm">

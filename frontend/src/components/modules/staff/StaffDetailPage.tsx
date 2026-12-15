@@ -67,6 +67,7 @@ import { usePermissions } from "@/hooks/usePermissions";
 import type { Role } from "@/lib/auth";
 import StaffAdvancesTab from "@/components/modules/student-management/StaffAdvancesTab";
 import { cn, formatClockTime } from "@/lib/utils";
+import AdminBackButton from "@/components/modules/AdminBackButton";
 
 function roleNameOf(user?: StaffUser | null) {
   const r = user?.role;
@@ -374,6 +375,7 @@ export default function StaffDetailPage({
 
   return (
     <div className="w-full px-4 sm:px-6 lg:px-8 py-6 space-y-4">
+      <AdminBackButton className="self-start" />
       <div className="rounded-xl border-0 bg-white px-4 py-3 sm:px-5 sm:py-3.5 shadow-sm ring-1 ring-black/[0.04]">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex min-w-0 items-center gap-3">

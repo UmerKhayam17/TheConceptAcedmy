@@ -28,6 +28,7 @@ import {
   findDateSheetBatchByPaperId,
   formatDateSheetDate,
 } from "./dateSheetBatch";
+import AdminBackButton from "@/components/modules/AdminBackButton";
 
 export default function DateSheetDetailPage({
   paperId,
@@ -131,6 +132,7 @@ export default function DateSheetDetailPage({
 
   return (
     <div className="space-y-4">
+      <AdminBackButton className="self-start" />
       <div className="rounded-xl border-0 bg-white px-4 py-3 sm:px-5 sm:py-3.5 shadow-sm ring-1 ring-black/[0.04]">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex min-w-0 items-center gap-3">

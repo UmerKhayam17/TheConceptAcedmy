@@ -77,6 +77,7 @@ import {
 import { studentFeeRelief } from "@/components/modules/student-management/registerStudentForm";
 import { cn } from "@/lib/utils";
 import StaffDetailPage from "@/components/modules/staff/StaffDetailPage";
+import AdminBackButton from "@/components/modules/AdminBackButton";
 
 /** Default parent portal password (same as list / provision). Hashed in DB — not recoverable. */
 const DEFAULT_PARENT_PASSWORD = "Concept@1234";
@@ -871,6 +872,7 @@ export default function UserDetailPage({
   if (isParentScope) {
   return (
     <div className="w-full px-4 sm:px-6 lg:px-8 py-6 space-y-4">
+      <AdminBackButton className="self-start" />
       <div className="rounded-xl border-0 bg-white px-4 py-3 sm:px-5 sm:py-3.5 shadow-sm ring-1 ring-black/[0.04]">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex min-w-0 items-center gap-3">
@@ -1214,6 +1216,7 @@ export default function UserDetailPage({
 
   return (
     <div className="w-full px-4 sm:px-6 lg:px-8 py-6 space-y-4">
+      <AdminBackButton className="self-start" />
       <div className="rounded-xl border-0 bg-white px-4 py-3 sm:px-5 sm:py-3.5 shadow-sm ring-1 ring-black/[0.04]">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex min-w-0 items-center gap-3">
