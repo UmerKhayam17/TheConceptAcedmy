@@ -13,8 +13,12 @@ import {
   FileText,
   Loader2,
   Search,
+  Trophy,
   Users,
 } from "lucide-react";
+import ToppersDialog from "@/components/modules/exams/ToppersDialog";
+import { printToppers, type ToppersTarget } from "@/lib/toppersPrint";
+import { useToast } from "@/hooks/use-toast";
 import { usePhoneLayout } from "@/components/modules/teacher/usePhoneLayout";
 import { fetchTeacherAssignments } from "@/lib/timetableApi";
 import { Card } from "@/components/ui/card";
@@ -25,7 +29,7 @@ import type { ModuleActionCaps } from "@/lib/permissions";
 import { fetchSessions } from "@/lib/configApi";
 import ClassProgramSelect from "@/components/modules/ClassProgramSelect";
 import PanelSearchBar from "@/components/modules/PanelSearchBar";
-import FilterToolbar from "@/components/modules/FilterToolbar";
+import FilterToolbar, { FilterToolbarActions } from "@/components/modules/FilterToolbar";
 import PanelStatCard from "@/components/modules/PanelStatCard";
 import {
   reportCardExamHref,
@@ -164,6 +168,7 @@ function classNameOfExam(exam: Exam) {
 export default function ReportCardPanel({ caps: _caps }: { caps: ModuleActionCaps }) {
   const { user } = useAuth();
   const navigate = useNavigate();
+  const { toast } = useToast();
   const role = user?.role;
   const isParent = user?.role === "parent";
   const phone = usePhoneLayout();
@@ -378,6 +383,9 @@ export default function ReportCardPanel({ caps: _caps }: { caps: ModuleActionCap
       dateTo?: string;
       students: number;
       href: string;
+      /** For the toppers list: class-test id / exam id, and the row's section. */
+      targetId: string;
+      sectionId: string;
     };
     const rows: Row[] = [];
     if (showTests) {
@@ -396,6 +404,8 @@ export default function ReportCardPanel({ caps: _caps }: { caps: ModuleActionCap
           dateTo: batch.dateTo,
           students: batch.studentCount,
           href: role ? reportCardTestHref(role, test._id) : "#",
+          targetId: test._id,
+          sectionId: testSectionId(test),
         });
       });
     }
@@ -432,6 +442,8 @@ export default function ReportCardPanel({ caps: _caps }: { caps: ModuleActionCap
               dateTo: exam.endDate,
               students: sec.count,
               href: role ? reportCardExamHref(role, exam._id, secId || undefined) : "#",
+              targetId: exam._id,
+              sectionId: secId,
             });
           });
       });
@@ -440,6 +452,58 @@ export default function ReportCardPanel({ caps: _caps }: { caps: ModuleActionCap
       (x, y) => new Date(y.dateFrom || 0).getTime() - new Date(x.dateFrom || 0).getTime(),
     );
   }, [showTests, showExams, filteredTestBatches, filteredExams, role]);
+
+  // ---- Toppers list: "Class toppers" button (pick a test/exam of the class) or a row's 🏆 ----
+  type ToppersRow = (typeof combinedRows)[number];
+  const [toppersFor, setToppersFor] = useState<null | { mode: "class" } | { mode: "row"; row: ToppersRow }>(null);
+  const [toppersBusy, setToppersBusy] = useState(false);
+  /** One entry per test round / exam of the chosen class (rows are per section). */
+  const classToppersChoices = useMemo(() => {
+    const seen = new Map<string, { value: string; label: string }>();
+    combinedRows.forEach((r) => {
+      const k = `${r.kind}|${r.title}|${r.subtitle}|${r.typeLabel}`;
+      if (seen.has(k)) return;
+      const label = [r.title, r.kind === "test" ? r.subtitle || r.typeLabel : r.typeLabel]
+        .filter(Boolean)
+        .join(" · ")
+        .replace(/\s*[—–]\s*/g, " · ");
+      seen.set(k, { value: `${r.kind}:${r.targetId}`, label: `${label} (${r.kind === "test" ? "Class test" : "Term exam"})` });
+    });
+    return [...seen.values()];
+  }, [combinedRows]);
+  const selectedClassName = classes.find((c) => String(c._id) === classId)?.className || "";
+  const printToppersFrom = async (
+    positions: string,
+    format: "pdf" | "excel",
+    opts: { sectionId?: string; choice?: string },
+  ) => {
+    let target: ToppersTarget | null = null;
+    let sectionName = "";
+    if (toppersFor?.mode === "row") {
+      const r = toppersFor.row;
+      target = { kind: r.kind, id: r.targetId, title: `${r.title} ${r.className}` };
+      sectionName = r.sectionName;
+    } else if (opts.choice) {
+      const [k, tid] = opts.choice.split(":");
+      const label = classToppersChoices.find((c) => c.value === opts.choice)?.label || "";
+      target = { kind: k === "exam" ? "exam" : "test", id: tid, title: `${label.split(" (")[0]} ${selectedClassName}` };
+    }
+    if (!target) return;
+    setToppersBusy(true);
+    try {
+      const where = await printToppers(target, { positions, format, sectionId: opts.sectionId, sectionName });
+      if (where) toast({ title: "Toppers list saved", description: `Saved to ${where}.` });
+      setToppersFor(null);
+    } catch (err) {
+      toast({
+        title: "Toppers list not available",
+        description: err instanceof Error ? err.message : "Could not make the toppers list",
+        variant: "destructive",
+      });
+    } finally {
+      setToppersBusy(false);
+    }
+  };
 
   const visibleTestCount = filteredTestBatches.length;
   const visibleExamCount = filteredExams.length;
@@ -588,8 +652,41 @@ export default function ReportCardPanel({ caps: _caps }: { caps: ModuleActionCap
                   </option>
                 ))}
               </select>
+              <FilterToolbarActions>
+                <Button
+                  className="h-10 gap-1.5 shrink-0"
+                  disabled={!classId || classToppersChoices.length === 0}
+                  title={classId ? "Toppers of the whole class (all sections)" : "Pick a class first"}
+                  onClick={() => setToppersFor({ mode: "class" })}
+                >
+                  <Trophy className="h-4 w-4" />
+                  Class toppers
+                </Button>
+              </FilterToolbarActions>
             </FilterToolbar>
           </div>
+
+          <ToppersDialog
+            open={Boolean(toppersFor)}
+            onOpenChange={(o) => {
+              if (!o) setToppersFor(null);
+            }}
+            title={
+              toppersFor?.mode === "row"
+                ? `${toppersFor.row.title} · ${toppersFor.row.className}`
+                : selectedClassName
+                  ? `${selectedClassName} · all sections`
+                  : undefined
+            }
+            busy={toppersBusy}
+            choices={toppersFor?.mode === "class" ? classToppersChoices : undefined}
+            section={
+              toppersFor?.mode === "row" && toppersFor.row.sectionId
+                ? { id: toppersFor.row.sectionId, name: toppersFor.row.sectionName }
+                : undefined
+            }
+            onPrint={(positions, format, opts) => void printToppersFrom(positions, format, opts)}
+          />
 
           <div className="rounded-xl border border-slate-200 bg-white shadow-sm overflow-hidden">
             <div className="px-4 py-3 border-b border-slate-200 bg-slate-50/80 flex items-center justify-between gap-2">
@@ -711,7 +808,17 @@ export default function ReportCardPanel({ caps: _caps }: { caps: ModuleActionCap
                             {row.students} student{row.students === 1 ? "" : "s"}
                           </Badge>
                         </td>
-                        <td className={cn(tableCellClass, "text-right")} onClick={(e) => e.stopPropagation()}>
+                        <td className={cn(tableCellClass, "text-right whitespace-nowrap")} onClick={(e) => e.stopPropagation()}>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-8 w-8 text-amber-500 hover:bg-amber-50 hover:text-amber-600"
+                            aria-label={`Toppers list: ${row.title} ${row.className} ${row.sectionName}`}
+                            title="Toppers list"
+                            onClick={() => setToppersFor({ mode: "row", row })}
+                          >
+                            <Trophy className="h-4 w-4" />
+                          </Button>
                           <Button
                             variant="ghost"
                             size="icon"

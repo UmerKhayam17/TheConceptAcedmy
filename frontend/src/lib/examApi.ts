@@ -337,9 +337,11 @@ export async function fetchExamToppersPdf(
   examId: string,
   format: "pdf" | "excel" = "pdf",
   positions: string = "3",
+  sectionId?: string,
 ) {
   const q = new URLSearchParams({ positions });
   if (format === "excel") q.set("format", "excel");
+  if (sectionId) q.set("sectionId", sectionId);
   const res = await authedFetch(`/exams/${examId}/toppers.pdf?${q.toString()}`);
   if (!res.ok) {
     const body = await parseJson<{ message?: string }>(res);

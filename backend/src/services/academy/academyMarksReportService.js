@@ -1720,7 +1720,9 @@ function renderToppersPdf(meta, entries, positions = TOPPER_POSITIONS) {
 
       const onlySection = sections.length === 1 && sections[0][0] !== '—' ? sections[0][0] : '';
       drawBlock(
-        `CLASS TOPPERS — ${meta.className || 'Class'}${
+        meta.sectionOnly
+          ? `SECTION ${meta.sectionOnly} TOPPERS — ${meta.className || 'Class'}`
+          : `CLASS TOPPERS — ${meta.className || 'Class'}${
           sections.length > 1 ? ' (all sections)' : onlySection ? ` · Section ${onlySection}` : ''
         }`,
         classToppers,
@@ -1929,7 +1931,7 @@ async function renderToppersExcel(meta, entries, positions = TOPPER_POSITIONS) {
   };
   const onlySection = sections.length === 1 && sections[0][0] !== '—' ? sections[0][0] : '';
   return renderBrandedExcel({
-    title: `Toppers List (${positions ? `top ${positions} position${positions === 1 ? '' : 's'}` : 'all positions'}) — ${meta.className || 'Class'}${sections.length > 1 ? ' (all sections)' : onlySection ? ` · Section ${onlySection}` : ''}`,
+    title: `${meta.sectionOnly ? `Section ${meta.sectionOnly} Toppers` : 'Toppers List'} (${positions ? `top ${positions} position${positions === 1 ? '' : 's'}` : 'all positions'}) — ${meta.className || 'Class'}${meta.sectionOnly ? '' : sections.length > 1 ? ' (all sections)' : onlySection ? ` · Section ${onlySection}` : ''}`,
     sheetName: 'Class Toppers',
     confidentialLabel: 'Toppers list',
     columns,
@@ -1951,12 +1953,23 @@ async function renderToppersExcel(meta, entries, positions = TOPPER_POSITIONS) {
 }
 
 /** Toppers report for a class-test round or a term exam, as PDF or Excel. */
-async function renderToppersReport(kind, id, { format = 'pdf', positions, actor, sessionId } = {}) {
+async function renderToppersReport(kind, id, { format = 'pdf', positions, sectionId, actor, sessionId } = {}) {
   // How many positions to list: 1–50, or 0 / "all" for every ranked student. Default top 3.
   const raw = String(positions ?? '').toLowerCase();
   const n = raw === 'all' || raw === '0' ? 0 : Math.min(50, Math.max(1, parseInt(raw, 10) || TOPPER_POSITIONS));
-  const { meta, entries } =
+  const loaded =
     kind === 'exam' ? await loadExamToppers(id) : await loadClassTestToppers(id, actor, sessionId);
+  const { meta } = loaded;
+  let { entries } = loaded;
+  // "This section only": keep that section's students (class-wide ranking is skipped).
+  if (sectionId) {
+    entries = entries.filter((e) => sectionIdOfStudent(e.student) === String(sectionId));
+    const name = entries[0]?.sectionName || '';
+    if (name) {
+      meta.programLabel = `${meta.className || '—'} · Section ${name}`;
+      meta.sectionOnly = name;
+    }
+  }
   return format === 'excel' ? renderToppersExcel(meta, entries, n) : renderToppersPdf(meta, entries, n);
 }
 

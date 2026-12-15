@@ -129,6 +129,7 @@ const toppersPdf = catchAsync(async (req, res) => {
   const buffer = await renderToppersReport('test', req.params.id, {
     format: req.query.format,
     positions: req.query.positions,
+    sectionId: req.query.sectionId ? String(req.query.sectionId) : undefined,
     actor: req.user,
     sessionId: req.query.sessionId,
   });

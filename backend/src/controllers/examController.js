@@ -116,7 +116,11 @@ const marksReportPdf = catchAsync(async (req, res) => {
 /** Toppers list (class + section-wise) for a term exam. Staff only — it names other students. */
 const toppersPdf = catchAsync(async (req, res) => {
   assertNotParent(req, 'Parents cannot open the toppers list');
-  const buffer = await renderToppersReport('exam', req.params.id, { format: req.query.format, positions: req.query.positions });
+  const buffer = await renderToppersReport('exam', req.params.id, {
+    format: req.query.format,
+    positions: req.query.positions,
+    sectionId: req.query.sectionId ? String(req.query.sectionId) : undefined,
+  });
   const excel = String(req.query.format || '').toLowerCase() === 'excel';
   res.setHeader('Content-Type', excel ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' : 'application/pdf');
   res.setHeader(

@@ -20,16 +20,15 @@ import type { ModuleActionCaps } from "@/lib/permissions";
 import { fetchSessions } from "@/lib/configApi";
 import PanelSearchBar from "@/components/modules/PanelSearchBar";
 import FilterToolbar, { FilterToolbarActions } from "@/components/modules/FilterToolbar";
-import { saveBlobToDevice } from "@/lib/downloadFile";
 import PanelStatCard from "@/components/modules/PanelStatCard";
 import ToppersDialog from "@/components/modules/exams/ToppersDialog";
+import { printToppers } from "@/lib/toppersPrint";
 import {
   assessmentTypeLabel,
   fetchClassTestEntry,
   fetchClassTests,
   formatClassTestSchedule,
   fetchClassTestMarksReportPdf,
-  fetchClassTestToppersPdf,
   previewClassTestMarksReportPdf,
   printClassTestMarksReportPdf,
   type AcademyClassTest,
@@ -38,7 +37,6 @@ import {
 import {
   fetchExam,
   fetchExamMarksReportPdf,
-  fetchExamToppersPdf,
   fetchExamResults,
   fetchResultCardPdf,
   previewExamMarksReportPdf,
@@ -445,28 +443,28 @@ export default function ReportCardDetailPage({
       setPrintingId(null);
     }
   };
-  const topLabel = (positions: string) => (positions === "all" ? "All positions" : `Top ${positions}`);
-  const openToppers = async (positions: string) => {
-    await downloadPdf("toppers", `Toppers (${topLabel(positions)}) - ${fileTitle()}.pdf`, () =>
-      kind === "test" ? fetchClassTestToppersPdf(id, "pdf", positions) : fetchExamToppersPdf(id, "pdf", positions),
-    );
-    setToppersOpen(false);
-  };
-  /** Excel: saved straight to the computer / phone (Documents › TCA Reports in the app). */
-  const saveToppersExcel = async (positions: string) => {
-    setPrintingId("dl:toppers-xlsx");
+  // Section this page was opened for (exam row per section, or a test held in one section).
+  const toppersSection = (() => {
+    if (kind === "exam") {
+      return sectionFilter ? { id: sectionFilter, name: sectionFilterName || "" } : undefined;
+    }
+    const sec = primaryTestQ.data?.test?.sectionId as unknown as { _id?: string; sectionName?: string } | string | undefined;
+    if (sec && typeof sec === "object" && sec._id) return { id: String(sec._id), name: sec.sectionName || "" };
+    return undefined;
+  })();
+  const printToppersList = async (positions: string, format: "pdf" | "excel", sectionId?: string) => {
+    setPrintingId(format === "excel" ? "dl:toppers-xlsx" : "dl:toppers");
     try {
-      const blob =
-        kind === "test"
-          ? await fetchClassTestToppersPdf(id, "excel", positions)
-          : await fetchExamToppersPdf(id, "excel", positions);
-      const where = await saveBlobToDevice(blob, `Toppers (${topLabel(positions)}) - ${fileTitle()}.xlsx`);
-      toast({ title: "Toppers list saved", description: `Saved to ${where}.` });
+      const where = await printToppers(
+        { kind, id, title: fileTitle() },
+        { positions, format, sectionId, sectionName: toppersSection?.name },
+      );
+      if (where) toast({ title: "Toppers list saved", description: `Saved to ${where}.` });
       setToppersOpen(false);
     } catch (err) {
       toast({
         title: "Toppers list not available",
-        description: err instanceof Error ? err.message : "Could not make the Excel file",
+        description: err instanceof Error ? err.message : "Could not make the toppers list",
         variant: "destructive",
       });
     } finally {
@@ -516,7 +514,8 @@ export default function ReportCardDetailPage({
         onOpenChange={setToppersOpen}
         title={fileTitle()}
         busy={printingId === "dl:toppers" || printingId === "dl:toppers-xlsx"}
-        onPrint={(positions, format) => void (format === "excel" ? saveToppersExcel(positions) : openToppers(positions))}
+        section={toppersSection}
+        onPrint={(positions, format, opts) => void printToppersList(positions, format, opts.sectionId)}
       />
       {phoneRows ? (
         <div className="-mt-2 space-y-3">

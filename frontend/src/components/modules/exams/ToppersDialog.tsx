@@ -34,26 +34,41 @@ export default function ToppersDialog({
   title,
   busy,
   onPrint,
+  choices,
+  section,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** e.g. "Test 1 · 9th" — shown under the heading. */
   title?: string;
   busy: boolean;
-  onPrint: (positions: string, format: ToppersFormat) => void;
+  onPrint: (
+    positions: string,
+    format: ToppersFormat,
+    opts: { sectionId?: string; choice?: string },
+  ) => void;
+  /** List page: pick which test / exam of the class (value is passed back as `choice`). */
+  choices?: { value: string; label: string }[];
+  /** Opened from one section: offer "All sections" or "This section only". */
+  section?: { id: string; name: string };
 }) {
   const [count, setCount] = useState("3");
   const [all, setAll] = useState(false);
   const [format, setFormat] = useState<ToppersFormat>("pdf");
+  const [scope, setScope] = useState<"all" | "section">("all");
+  const [choice, setChoice] = useState("");
 
   useEffect(() => {
     if (open) {
       setCount((c) => c || "3");
+      setScope("all");
+      setChoice((c) => (choices?.some((x) => x.value === c) ? c : choices?.[0]?.value || ""));
     }
-  }, [open]);
+  }, [open, choices]);
 
   const n = Number(count);
-  const valid = all || (Number.isInteger(n) && n >= 1 && n <= MAX_POSITIONS);
+  const valid =
+    (all || (Number.isInteger(n) && n >= 1 && n <= MAX_POSITIONS)) && (!choices || Boolean(choice));
   const positions = all ? "all" : String(n);
 
   const pickQuick = (q: (typeof QUICK)[number]) => {
@@ -67,7 +82,10 @@ export default function ToppersDialog({
 
   const submit = () => {
     if (!valid || busy) return;
-    onPrint(positions, format);
+    onPrint(positions, format, {
+      sectionId: section && scope === "section" ? section.id : undefined,
+      choice: choices ? choice : undefined,
+    });
   };
 
   return (
@@ -81,7 +99,8 @@ export default function ToppersDialog({
             Toppers list
           </DialogTitle>
           <DialogDescription className="pl-12 text-primary-foreground/80">
-            {title ? `${title.replace(/\s*[—–]\s*/g, " · ")} · ` : ""}class toppers and section-wise toppers.
+            {title ? `${title.replace(/\s*[—–]\s*/g, " · ")} · ` : ""}
+            {section && scope === "section" ? `Section ${section.name} toppers.` : "class toppers and section-wise toppers."}
           </DialogDescription>
         </DialogHeader>
 
@@ -93,6 +112,59 @@ export default function ToppersDialog({
           }}
         >
           <div className="space-y-4">
+            {choices ? (
+              <section className="space-y-2 rounded-md border bg-background p-4">
+                <Label htmlFor="toppers-target" className="text-sm font-semibold text-primary">
+                  Test or exam
+                </Label>
+                <select
+                  id="toppers-target"
+                  className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+                  value={choice}
+                  onChange={(e) => setChoice(e.target.value)}
+                >
+                  {choices.length === 0 ? <option value="">No tests or exams for this class</option> : null}
+                  {choices.map((c) => (
+                    <option key={c.value} value={c.value}>
+                      {c.label}
+                    </option>
+                  ))}
+                </select>
+              </section>
+            ) : null}
+
+            {section ? (
+              <section className="space-y-3 rounded-md border bg-background p-4">
+                <p className="text-sm font-semibold text-primary">Toppers of</p>
+                <div className="grid grid-cols-2 gap-3" role="radiogroup" aria-label="Toppers of">
+                  {(
+                    [
+                      ["all", "All sections", "Class toppers + each section"],
+                      ["section", `Section ${section.name} only`, "Just this section"],
+                    ] as const
+                  ).map(([value, label, hint]) => {
+                    const on = scope === value;
+                    return (
+                      <button
+                        key={value}
+                        type="button"
+                        role="radio"
+                        aria-checked={on}
+                        onClick={() => setScope(value)}
+                        className={cn(
+                          "rounded-lg border p-3 text-left transition-colors",
+                          on ? "border-primary bg-primary/5 ring-1 ring-primary" : "border-input hover:bg-muted/40",
+                        )}
+                      >
+                        <span className="block text-sm font-semibold text-foreground">{label}</span>
+                        <span className="block text-xs text-muted-foreground">{hint}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
+            ) : null}
+
             <section className="space-y-3 rounded-md border bg-background p-4">
               <Label htmlFor="toppers-count" className="text-sm font-semibold text-primary">
                 How many positions?
