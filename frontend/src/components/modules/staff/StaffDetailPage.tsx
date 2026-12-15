@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
   Calendar,
@@ -9,6 +9,7 @@ import {
   FileText,
   KeyRound,
   Mail,
+  MessageCircle,
   Phone,
   Receipt,
   User,
@@ -28,6 +29,8 @@ import {
 import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/hooks/use-toast";
 import { resolveUploadUrl } from "@/lib/api";
+import { shareStaffLoginOnWhatsApp } from "@/lib/whatsappShare";
+import { markParentCredentialsWhatsAppSent } from "@/lib/staffApi";
 import { fetchSessions } from "@/lib/configApi";
 import {
   exportStaffReport,
@@ -222,6 +225,7 @@ export default function StaffDetailPage({
 }) {
   const { user } = useAuth();
   const { toast } = useToast();
+  const qc = useQueryClient();
   const { perms } = usePermissions();
   const viewerRole = (user?.role ?? "admin") as Role;
   // Advances & Loans has its own permission — only show the block to people who can view it.
@@ -549,6 +553,31 @@ export default function StaffDetailPage({
       </div>
 
       <div className="flex flex-wrap items-center justify-end gap-2">
+        <Button
+          type="button"
+          className="h-10 gap-2 bg-[#25D366] text-white hover:bg-[#1ebe57]"
+          title={
+            staff.credentialsWhatsAppSentAt
+              ? `Last sent ${new Date(staff.credentialsWhatsAppSentAt).toLocaleString("en-GB")} — click to send again`
+              : "Send login details + app download on WhatsApp"
+          }
+          onClick={() => {
+            shareStaffLoginOnWhatsApp({
+              name: staff.name,
+              email: staff.email,
+              roleLabel: staff.designation || "staff",
+              phone: staff.phone,
+            });
+            void markParentCredentialsWhatsAppSent(staff._id)
+              .then(() => void qc.invalidateQueries({ queryKey: ["users-module-list", "staff"] }))
+              .catch((e: Error) =>
+                toast({ title: "Could not record the send", description: e.message, variant: "destructive" }),
+              );
+          }}
+        >
+          <MessageCircle className="h-4 w-4" />
+          {staff.credentialsWhatsAppSentAt ? "Send again on WhatsApp" : "Send on WhatsApp"}
+        </Button>
         <DefaulterListDownload
           size="default"
           label="Print / Export"
