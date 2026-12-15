@@ -4,7 +4,7 @@ const Result = require('../models/Result');
 const examService = require('../services/exam/examService');
 const { renderResultCardPdf } = require('../services/pdfService');
 const { renderExamAwardListPdf } = require('../services/academy/academyAwardListService');
-const { renderExamMarksReportPdf } = require('../services/academy/academyMarksReportService');
+const { renderExamMarksReportPdf, renderToppersReport } = require('../services/academy/academyMarksReportService');
 const {
   roleNameOf,
   assertParentOwnsStudent,
@@ -113,6 +113,19 @@ const marksReportPdf = catchAsync(async (req, res) => {
   res.send(buffer);
 });
 
+/** Toppers list (class + section-wise) for a term exam. Staff only — it names other students. */
+const toppersPdf = catchAsync(async (req, res) => {
+  assertNotParent(req, 'Parents cannot open the toppers list');
+  const buffer = await renderToppersReport('exam', req.params.id, { format: req.query.format, positions: req.query.positions });
+  const excel = String(req.query.format || '').toLowerCase() === 'excel';
+  res.setHeader('Content-Type', excel ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' : 'application/pdf');
+  res.setHeader(
+    'Content-Disposition',
+    `${excel ? 'attachment' : 'inline'}; filename="toppers-exam-${req.params.id}.${excel ? 'xlsx' : 'pdf'}"`
+  );
+  res.send(Buffer.from(buffer));
+});
+
 const resultPdf = catchAsync(async (req, res) => {
   const result = await Result.findById(req.params.id)
     .populate({
@@ -167,6 +180,7 @@ module.exports = {
   enterMarks,
   uploadExamPaper,
   getExamResults,
+  toppersPdf,
   studentResults,
   publishResult,
   publishAll,

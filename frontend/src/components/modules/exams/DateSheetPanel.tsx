@@ -215,6 +215,22 @@ export default function DateSheetPanel() {
 
       <div className="rounded-xl border border-slate-200 bg-white p-3 sm:p-4 shadow-sm">
         <FilterToolbar>
+          <PanelSearchBar
+            value={search}
+            onChange={setSearch}
+            placeholder="Search subject, test, syllabus…"
+            className="min-w-[12rem] flex-1 max-w-md"
+          />
+          <select
+            className={filterSelectClass}
+            value={categoryFilter}
+            onChange={(e) => setCategoryFilter(e.target.value as CategoryFilter)}
+            aria-label="Type filter"
+          >
+            <option value="">All Types</option>
+            <option value="test">Class Tests</option>
+            <option value="exam">Term Exams</option>
+          </select>
           <ClassProgramSelect
             className="w-[16.5rem] shrink-0"
             label={false}
@@ -238,22 +254,6 @@ export default function DateSheetPanel() {
               </option>
             ))}
           </select>
-          <select
-            className={filterSelectClass}
-            value={categoryFilter}
-            onChange={(e) => setCategoryFilter(e.target.value as CategoryFilter)}
-            aria-label="Type filter"
-          >
-            <option value="">All Types</option>
-            <option value="test">Class Tests</option>
-            <option value="exam">Term Exams</option>
-          </select>
-          <PanelSearchBar
-            value={search}
-            onChange={setSearch}
-            placeholder="Search subject, test, syllabus…"
-            className="min-w-[12rem] flex-1 max-w-md"
-          />
         </FilterToolbar>
       </div>
 

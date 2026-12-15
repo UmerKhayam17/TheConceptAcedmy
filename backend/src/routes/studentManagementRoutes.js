@@ -405,6 +405,11 @@ router.get(
   requireAnyPermission('view_academy_students', 'enter_exam_marks', 'view_results'),
   classTestCtrl.marksReportPdf
 );
+router.get(
+  '/class-tests/:id/toppers.pdf',
+  requireAnyPermission('view_academy_students', 'enter_exam_marks', 'view_results'),
+  classTestCtrl.toppersPdf
+);
 router.post(
   '/class-tests/:id/students/:studentId/test-paper',
   requireAnyPermission('enter_exam_marks', 'manage_academy_students'),

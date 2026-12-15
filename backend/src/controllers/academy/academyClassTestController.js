@@ -4,7 +4,10 @@ const AcademyClassTest = require('../../models/academy/AcademyClassTest');
 const { isTeacherRole } = require('../../services/academy/teacherTestScope');
 const classTestService = require('../../services/academy/academyClassTestService');
 const { renderAwardListPdf } = require('../../services/academy/academyAwardListService');
-const { renderClassTestMarksReportPdf } = require('../../services/academy/academyMarksReportService');
+const {
+  renderClassTestMarksReportPdf,
+  renderToppersReport,
+} = require('../../services/academy/academyMarksReportService');
 const {
   isParentRole,
   linkedStudentsForParent,
@@ -120,6 +123,24 @@ const marksReportPdf = catchAsync(async (req, res) => {
   res.send(buffer);
 });
 
+/** Toppers list (class + section-wise) for this test round. Staff only — it names other students. */
+const toppersPdf = catchAsync(async (req, res) => {
+  assertNotParent(req, 'Parents cannot open the toppers list');
+  const buffer = await renderToppersReport('test', req.params.id, {
+    format: req.query.format,
+    positions: req.query.positions,
+    actor: req.user,
+    sessionId: req.query.sessionId,
+  });
+  const excel = String(req.query.format || '').toLowerCase() === 'excel';
+  res.setHeader('Content-Type', excel ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' : 'application/pdf');
+  res.setHeader(
+    'Content-Disposition',
+    `${excel ? 'attachment' : 'inline'}; filename="toppers-test-${req.params.id}.${excel ? 'xlsx' : 'pdf'}"`
+  );
+  res.send(Buffer.from(buffer));
+});
+
 /** Admin only: make a class test's marks visible to parents and notify them. */
 const publishResults = catchAsync(async (req, res) => {
   assertNotParent(req, 'Parents cannot publish results');
@@ -138,4 +159,5 @@ module.exports = {
   remove,
   awardListPdf,
   marksReportPdf,
+  toppersPdf,
 };

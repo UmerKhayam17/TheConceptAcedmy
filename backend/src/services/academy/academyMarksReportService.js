@@ -1574,8 +1574,395 @@ function renderSubjectProgressStudentPdf(p) {
   );
 }
 
+
+/* ------------------------------------------------------------------ */
+/* Toppers list (test-wise / exam-wise): class toppers + section-wise  */
+/* ------------------------------------------------------------------ */
+
+const TOPPER_POSITIONS = 3;
+
+function sectionNameOfStudent(student) {
+  const s = student?.sectionId;
+  return s && typeof s === 'object' ? String(s.sectionName || '').trim() : '';
+}
+
+function sectionIdOfStudent(student) {
+  const s = student?.sectionId;
+  return String((s && typeof s === 'object' ? s._id : s) || '');
+}
+
+/**
+ * Rank by % (then marks). Ties share a position; no position is skipped (1, 1, 2, 3).
+ * Returns everyone holding position 1..positions (0 = every ranked student).
+ */
+function rankToppers(entries, positions = TOPPER_POSITIONS) {
+  const sorted = [...entries].sort(
+    (a, b) => b.pct - a.pct || b.obtained - a.obtained || nameOf(a.student).localeCompare(nameOf(b.student))
+  );
+  const out = [];
+  let prevPos = 0;
+  sorted.forEach((e, i) => {
+    // Dense ranking: equal % share a position and the next % is the next position (1, 1, 2, 3).
+    const pos = i > 0 && sorted[i - 1].pct === e.pct ? prevPos : prevPos + 1;
+    prevPos = pos;
+    if (!positions || pos <= positions) out.push({ ...e, position: pos });
+  });
+  return out;
+}
+
+function positionLabel(n) {
+  const teen = n % 100 >= 11 && n % 100 <= 13;
+  const suffix = teen ? 'th' : { 1: 'st', 2: 'nd', 3: 'rd' }[n % 10] || 'th';
+  return `${n}${suffix}`;
+}
+
+function round1(n) {
+  return Math.round((Number(n) || 0) * 10) / 10;
+}
+
+function renderToppersPdf(meta, entries, positions = TOPPER_POSITIONS) {
+  if (!entries.length) throw new ApiError(400, 'No marks entered yet — no toppers to show');
+  const classToppers = rankToppers(entries, positions);
+  const sectionMap = new Map();
+  entries.forEach((e) => {
+    const key = e.sectionName || '—';
+    if (!sectionMap.has(key)) sectionMap.set(key, []);
+    sectionMap.get(key).push(e);
+  });
+  const sections = [...sectionMap.entries()].sort((a, b) => a[0].localeCompare(b[0]));
+
+  return bufferFromDoc(
+    (doc) => {
+      const margin = 36;
+      const usableW = doc.page.width - margin * 2;
+      let y = drawReportHeader(
+        doc,
+        {
+          title: positions ? `TOPPERS LIST — TOP ${positions} POSITION${positions === 1 ? '' : 'S'}` : 'TOPPERS LIST — ALL POSITIONS',
+          sessionLabel: meta.sessionLabel || '',
+          examLabel: meta.examLabel,
+          programLabel: meta.programLabel,
+          subjectsLabel: meta.subjectsLabel,
+          totalMarks: meta.totalMarks,
+          passMarks: meta.passMarks,
+          testTypeLabel: meta.typeLabel,
+          testNumber: meta.numberLabel,
+          testDate: meta.dateLabel,
+        },
+        margin,
+        usableW
+      );
+
+      const cols = [
+        { label: 'Position', w: 0.11 },
+        { label: 'Student ID', w: 0.16 },
+        { label: 'Student Name', w: 0.33, align: 'left' },
+        { label: 'Section', w: 0.1 },
+        { label: 'Marks', w: 0.16 },
+        { label: '%age', w: 0.14 },
+      ].map((c) => ({ ...c, w: c.w * usableW }));
+      const rowH = 17;
+      const bottom = doc.page.height - margin - 20;
+
+      const ensure = (h) => {
+        if (y + h > bottom) {
+          doc.addPage();
+          y = margin;
+        }
+      };
+
+      const drawBlock = (heading, rows, note) => {
+        ensure(22 + rowH * Math.min(rows.length + 1, 4));
+        doc.font('Helvetica-Bold').fontSize(10).fillColor('#000').text(heading, margin, y, {
+          width: usableW,
+          lineBreak: false,
+        });
+        if (note) {
+          doc.font('Helvetica').fontSize(7.5).fillColor('#444').text(note, margin, y + 1.5, {
+            width: usableW,
+            align: 'right',
+            lineBreak: false,
+          });
+        }
+        y += 15;
+        let x = margin;
+        cols.forEach((c) => {
+          drawCell(doc, c.label, x, y, c.w, rowH, { bold: true, fill: GRAY, fontSize: 8 });
+          x += c.w;
+        });
+        y += rowH;
+        rows.forEach((r) => {
+          ensure(rowH);
+          const top = r.position === 1;
+          const fill = top ? '#EEF2F8' : null;
+          const values = [
+            positionLabel(r.position),
+            studentCodeOf(r.student) || '—',
+            nameOf(r.student),
+            r.sectionName || '—',
+            `${round1(r.obtained)} / ${round1(r.total)}`,
+            `${round1(r.pct)}%`,
+          ];
+          let cx = margin;
+          cols.forEach((c, i) => {
+            drawCell(doc, values[i], cx, y, c.w, rowH, {
+              align: c.align || 'center',
+              bold: top || i === 0,
+              fontSize: 8,
+              fill,
+            });
+            cx += c.w;
+          });
+          y += rowH;
+        });
+        y += 14;
+      };
+
+      const onlySection = sections.length === 1 && sections[0][0] !== '—' ? sections[0][0] : '';
+      drawBlock(
+        `CLASS TOPPERS — ${meta.className || 'Class'}${
+          sections.length > 1 ? ' (all sections)' : onlySection ? ` · Section ${onlySection}` : ''
+        }`,
+        classToppers,
+        `${entries.length} student${entries.length === 1 ? '' : 's'} ranked`
+      );
+      if (sections.length > 1) {
+        sections.forEach(([name, list]) => {
+          drawBlock(
+            `SECTION ${name} TOPPERS`,
+            rankToppers(list, positions),
+            `${list.length} student${list.length === 1 ? '' : 's'} ranked`
+          );
+        });
+      }
+
+      // The note only needs ~20pt — use the page's bottom margin area before adding a page.
+      if (y + 20 > doc.page.height - 24) {
+        doc.addPage();
+        y = margin;
+      }
+      doc.page.margins.bottom = 0; // stop pdfkit adding a page just for this note
+      doc
+        .font('Helvetica')
+        .fontSize(7.5)
+        .fillColor('#444')
+        .text(
+          'Ranked by percentage; equal percentages share a position and the next percentage gets the next position (1st, 1st, 2nd). Students absent in every subject are not ranked.',
+          margin,
+          y,
+          { width: usableW }
+        );
+    },
+    { layout: 'portrait', margin: 36 }
+  );
+}
+
+/** Test-wise toppers: same test round (all subjects) across every section of the class. */
+async function loadClassTestToppers(testId, actor, sessionId) {
+  const entry = await classTestService.getClassTestMarksEntry(testId, actor, sessionId);
+  const { test } = entry;
+  const classId = test.classId?._id || test.classId;
+  const disciplineId = test.disciplineId?._id || test.disciplineId || null;
+  const batch = testBatchKey(test);
+
+  const q = { classId };
+  if (disciplineId) q.disciplineId = disciplineId;
+  const all = await AcademyClassTest.find(q)
+    .populate('subjectId', 'subjectName subjectCode')
+    .populate('classId', 'className')
+    .populate('sectionId', 'sectionName')
+    .lean();
+  // Same session plan (keeps last year's "Test 1" out).
+  const sameSession = (t) => !test.planId || !t.planId || String(t.planId) === String(test.planId);
+  const tests = batch ? all.filter((t) => testBatchKey(t) === batch && sameSession(t)) : [];
+  if (!tests.length) tests.push(test);
+
+  const assessments = await AcademyAssessment.find({ classTestId: { $in: tests.map((t) => t._id) } }).lean();
+  const testById = new Map(tests.map((t) => [String(t._id), t]));
+  const studentIds = [...new Set(assessments.map((a) => String(a.studentId)))];
+  const students = await AcademyStudent.find({ _id: { $in: studentIds } })
+    .select('studentId studentName rollNumber sectionId')
+    .populate('sectionId', 'sectionName')
+    .lean();
+  const studentById = new Map(students.map((s) => [String(s._id), s]));
+
+  const agg = new Map();
+  assessments.forEach((a) => {
+    const t = testById.get(String(a.classTestId));
+    const st = studentById.get(String(a.studentId));
+    if (!t || !st) return;
+    const cur = agg.get(String(st._id)) || { student: st, obtained: 0, total: 0, papers: 0, absent: 0 };
+    const total = Number(a.totalMarks != null ? a.totalMarks : t.totalMarks) || 0;
+    const absent = Boolean(a.isAbsent) || isAbsent(a.remarks, a.isAbsent);
+    cur.total += total;
+    cur.obtained += absent ? 0 : Number(a.obtainedMarks) || 0;
+    cur.papers += 1;
+    if (absent) cur.absent += 1;
+    agg.set(String(st._id), cur);
+  });
+  const entries = [...agg.values()]
+    .filter((e) => e.papers > 0 && e.absent < e.papers && e.total > 0)
+    .map((e) => ({
+      ...e,
+      sectionName: sectionNameOfStudent(e.student),
+      pct: round1((e.obtained / e.total) * 100),
+    }));
+
+  const subjectNames = [
+    ...new Set(
+      tests
+        .map((t) => (typeof t.subjectId === 'object' && t.subjectId ? t.subjectId.subjectName : ''))
+        .filter(Boolean)
+    ),
+  ].sort();
+  const dates = tests.map((t) => t.examDate).filter(Boolean).sort((a, b) => new Date(a) - new Date(b));
+  const className = typeof test.classId === 'object' && test.classId ? test.classId.className : '';
+  const typeLabel = assessmentTypeLabel(test.assessmentType) || 'Test';
+  const numberLabel = test.occurrenceIndex != null ? `Test ${test.occurrenceIndex}` : test.title || '';
+  const dateLabel = dates.length
+    ? dates.length > 1 && formatDate(dates[0]) !== formatDate(dates[dates.length - 1])
+      ? `${formatDate(dates[0])} – ${formatDate(dates[dates.length - 1])}`
+      : formatDate(dates[0])
+    : '';
+
+  return {
+    meta: {
+      examLabel: [numberLabel, test.title && test.title !== numberLabel ? test.title : typeLabel]
+        .filter(Boolean)
+        .join(' · '),
+      className,
+      programLabel: `${className || '—'} · all sections`,
+      subjectsLabel: subjectNames.join(', '),
+      totalMarks: '',
+      typeLabel,
+      numberLabel,
+      dateLabel,
+    },
+    entries,
+  };
+}
+
+/** Exam-wise toppers: whole class + each section. */
+async function loadExamToppers(examId) {
+  const { exam, students, resultByStudent } = await loadExamWithResults(examId);
+  const AcademySection = require('../../models/academy/AcademySection');
+  const sectionIds = [...new Set(students.map((s) => String(s.sectionId || '')).filter(Boolean))];
+  const sections = await AcademySection.find({ _id: { $in: sectionIds } }).select('sectionName').lean();
+  const sectionName = new Map(sections.map((s) => [String(s._id), s.sectionName]));
+
+  const entries = students
+    .map((student) => {
+      const r = resultByStudent[String(student._id)];
+      if (!r) return null;
+      const marks = r.subjectMarks || [];
+      if (marks.length && marks.every((m) => isAbsent(m.remarks, m.isAbsent))) return null;
+      const total = Number(r.totalMarks) || 0;
+      if (!total) return null;
+      const obtained = Number(r.obtainedMarks) || 0;
+      return {
+        student,
+        sectionName: sectionName.get(sectionIdOfStudent(student)) || '',
+        obtained,
+        total,
+        pct: round1(r.percentage != null ? r.percentage : (obtained / total) * 100),
+      };
+    })
+    .filter(Boolean);
+
+  const subjects = dateSheetSubjects(exam).map((s) => s.name).filter(Boolean);
+  const className = exam.academyClass?.className || '';
+  const start = formatDate(exam.startDate);
+  const end = formatDate(exam.endDate);
+  return {
+    meta: {
+      sessionLabel: exam.sessionLabel || '',
+      examLabel: [exam.title, exam.type].filter(Boolean).join(' · '),
+      className,
+      programLabel: `${className || '—'}${exam.sectionId?.sectionName ? ` · ${exam.sectionId.sectionName}` : ' · all sections'}`,
+      subjectsLabel: subjects.join(', '),
+      totalMarks: '',
+      typeLabel: 'Exam',
+      numberLabel: exam.title || '',
+      dateLabel: start && end && start !== end ? `${start} – ${end}` : start || end,
+    },
+    entries,
+  };
+}
+
+/** Excel: one sheet for class toppers, then one sheet per section (same ranking as the PDF). */
+async function renderToppersExcel(meta, entries, positions = TOPPER_POSITIONS) {
+  if (!entries.length) throw new ApiError(400, 'No marks entered yet — no toppers to show');
+  const { renderBrandedExcel } = require('./academyReportDocument');
+  const columns = [
+    { key: 'position', header: 'Position', excelWidth: 10, align: 'center' },
+    { key: 'studentId', header: 'Student ID', excelWidth: 16, align: 'center' },
+    { key: 'name', header: 'Student Name', excelWidth: 26 },
+    { key: 'section', header: 'Section', excelWidth: 10, align: 'center' },
+    { key: 'marks', header: 'Marks', excelWidth: 14, align: 'center' },
+    { key: 'pct', header: '%age', excelWidth: 10, align: 'center' },
+  ];
+  const toRows = (list) =>
+    rankToppers(list, positions).map((r) => ({
+      position: positionLabel(r.position),
+      studentId: studentCodeOf(r.student) || '—',
+      name: nameOf(r.student),
+      section: r.sectionName || '—',
+      marks: `${round1(r.obtained)} / ${round1(r.total)}`,
+      pct: `${round1(r.pct)}%`,
+    }));
+  const sectionMap = new Map();
+  entries.forEach((e) => {
+    const key = e.sectionName || '—';
+    if (!sectionMap.has(key)) sectionMap.set(key, []);
+    sectionMap.get(key).push(e);
+  });
+  const sections = [...sectionMap.entries()].sort((a, b) => a[0].localeCompare(b[0]));
+  const baseMeta = {
+    generatedAt: new Date(),
+    sessionLabel: meta.sessionLabel || '',
+    leftFilter: `Class: ${meta.className || '—'}`,
+    centerFilter: meta.examLabel || '',
+    rightFilter: meta.dateLabel || '',
+    filterLine: [meta.examLabel, meta.programLabel, meta.subjectsLabel ? `Subjects: ${meta.subjectsLabel}` : '', meta.dateLabel]
+      .filter(Boolean)
+      .join(' · '),
+  };
+  const onlySection = sections.length === 1 && sections[0][0] !== '—' ? sections[0][0] : '';
+  return renderBrandedExcel({
+    title: `Toppers List (${positions ? `top ${positions} position${positions === 1 ? '' : 's'}` : 'all positions'}) — ${meta.className || 'Class'}${sections.length > 1 ? ' (all sections)' : onlySection ? ` · Section ${onlySection}` : ''}`,
+    sheetName: 'Class Toppers',
+    confidentialLabel: 'Toppers list',
+    columns,
+    rows: toRows(entries),
+    meta: { ...baseMeta, countLabel: `${entries.length} students ranked` },
+    plain: true,
+    layout: 'portrait',
+    additionalSheets:
+      sections.length > 1
+        ? sections.map(([name, list]) => ({
+            title: `Section ${name} Toppers — ${meta.className || ''}`,
+            sheetName: `Section ${name}`.slice(0, 31),
+            columns,
+            rows: toRows(list),
+            meta: { countLabel: `${list.length} students ranked`, centerFilter: `Section ${name}` },
+          }))
+        : [],
+  });
+}
+
+/** Toppers report for a class-test round or a term exam, as PDF or Excel. */
+async function renderToppersReport(kind, id, { format = 'pdf', positions, actor, sessionId } = {}) {
+  // How many positions to list: 1–50, or 0 / "all" for every ranked student. Default top 3.
+  const raw = String(positions ?? '').toLowerCase();
+  const n = raw === 'all' || raw === '0' ? 0 : Math.min(50, Math.max(1, parseInt(raw, 10) || TOPPER_POSITIONS));
+  const { meta, entries } =
+    kind === 'exam' ? await loadExamToppers(id) : await loadClassTestToppers(id, actor, sessionId);
+  return format === 'excel' ? renderToppersExcel(meta, entries, n) : renderToppersPdf(meta, entries, n);
+}
+
 module.exports = {
   renderExamMarksReportPdf,
+  renderToppersReport,
   renderClassTestMarksReportPdf,
   renderSubjectProgressClassPdf,
   renderSubjectProgressStudentPdf,

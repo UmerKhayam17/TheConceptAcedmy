@@ -24,6 +24,7 @@ router.get(
   requirePermission('view_results'),
   ctrl.marksReportPdf
 );
+router.get('/exams/:id/toppers.pdf', requirePermission('view_results'), ctrl.toppersPdf);
 router.post('/exams/:id/results', requirePermission('enter_exam_marks'), validate(schemas.examMarks), ctrl.enterMarks);
 router.post(
   '/exams/:id/students/:studentId/subjects/:subjectId/paper',

@@ -8,6 +8,7 @@ import {
   Loader2,
   Percent,
   Printer,
+  Trophy,
   Users,
   XCircle,
 } from "lucide-react";
@@ -19,13 +20,16 @@ import type { ModuleActionCaps } from "@/lib/permissions";
 import { fetchSessions } from "@/lib/configApi";
 import PanelSearchBar from "@/components/modules/PanelSearchBar";
 import FilterToolbar, { FilterToolbarActions } from "@/components/modules/FilterToolbar";
+import { saveBlobToDevice } from "@/lib/downloadFile";
 import PanelStatCard from "@/components/modules/PanelStatCard";
+import ToppersDialog from "@/components/modules/exams/ToppersDialog";
 import {
   assessmentTypeLabel,
   fetchClassTestEntry,
   fetchClassTests,
   formatClassTestSchedule,
   fetchClassTestMarksReportPdf,
+  fetchClassTestToppersPdf,
   previewClassTestMarksReportPdf,
   printClassTestMarksReportPdf,
   type AcademyClassTest,
@@ -34,6 +38,7 @@ import {
 import {
   fetchExam,
   fetchExamMarksReportPdf,
+  fetchExamToppersPdf,
   fetchExamResults,
   fetchResultCardPdf,
   previewExamMarksReportPdf,
@@ -424,6 +429,7 @@ export default function ReportCardDetailPage({
   };
 
   /** Phone app: save the PDF (share sheet in the app, normal download in a browser). */
+  const [toppersOpen, setToppersOpen] = useState(false);
   const downloadPdf = async (key: string, fileName: string, load: () => Promise<Blob>) => {
     setPrintingId(`dl:${key}`);
     try {
@@ -432,6 +438,34 @@ export default function ReportCardDetailPage({
       toast({
         title: "Report card not available",
         description: err instanceof Error ? err.message : "Could not open the PDF",
+        variant: "destructive",
+      });
+    } finally {
+      setPrintingId(null);
+    }
+  };
+  const topLabel = (positions: string) => (positions === "all" ? "All positions" : `Top ${positions}`);
+  const openToppers = async (positions: string) => {
+    await downloadPdf("toppers", `Toppers (${topLabel(positions)}) - ${fileTitle()}.pdf`, () =>
+      kind === "test" ? fetchClassTestToppersPdf(id, "pdf", positions) : fetchExamToppersPdf(id, "pdf", positions),
+    );
+    setToppersOpen(false);
+  };
+  /** Excel: saved straight to the computer / phone (Documents › TCA Reports in the app). */
+  const saveToppersExcel = async (positions: string) => {
+    setPrintingId("dl:toppers-xlsx");
+    try {
+      const blob =
+        kind === "test"
+          ? await fetchClassTestToppersPdf(id, "excel", positions)
+          : await fetchExamToppersPdf(id, "excel", positions);
+      const where = await saveBlobToDevice(blob, `Toppers (${topLabel(positions)}) - ${fileTitle()}.xlsx`);
+      toast({ title: "Toppers list saved", description: `Saved to ${where}.` });
+      setToppersOpen(false);
+    } catch (err) {
+      toast({
+        title: "Toppers list not available",
+        description: err instanceof Error ? err.message : "Could not make the Excel file",
         variant: "destructive",
       });
     } finally {
@@ -475,6 +509,13 @@ export default function ReportCardDetailPage({
 
   return (
     <div className="space-y-4">
+      <ToppersDialog
+        open={toppersOpen}
+        onOpenChange={setToppersOpen}
+        title={fileTitle()}
+        busy={printingId === "dl:toppers" || printingId === "dl:toppers-xlsx"}
+        onPrint={(positions, format) => void (format === "excel" ? saveToppersExcel(positions) : openToppers(positions))}
+      />
       {phoneRows ? (
         <div className="-mt-2 space-y-3">
           <section className="relative overflow-hidden rounded-[24px] bg-[linear-gradient(135deg,#071958,#0739ac_62%,#0873ed)] p-4 text-white shadow-[0_10px_24px_#123f8238]">
@@ -513,6 +554,15 @@ export default function ReportCardDetailPage({
           >
             <Eye className="h-4 w-4" />
             {printingId === "dl:all" ? "Opening…" : `View PDF · all ${listCount} report cards`}
+          </button>
+          <button
+            type="button"
+            onClick={() => setToppersOpen(true)}
+            disabled={listCount === 0}
+            className="flex h-12 w-full items-center justify-center gap-2 rounded-2xl border border-[#d7e6f5] bg-white text-sm font-semibold text-[#0E234E] shadow-[0_5px_12px_#194a8112] disabled:opacity-60"
+          >
+            <Trophy className="h-4 w-4 text-amber-500" />
+            Toppers list · class & sections
           </button>
 
           <label className="flex h-12 items-center gap-2 rounded-2xl border border-[#d7e6f5] bg-white px-4 shadow-[0_5px_12px_#194a8112]">
@@ -660,6 +710,10 @@ export default function ReportCardDetailPage({
             className="min-w-[12rem] flex-1 max-w-md"
           />
           <FilterToolbarActions>
+          <Button size="sm" className="h-10 gap-1.5" disabled={listCount === 0} onClick={() => setToppersOpen(true)}>
+            <Trophy className="h-3.5 w-3.5" />
+            Toppers list
+          </Button>
           <Button
             size="sm"
             variant="outline"

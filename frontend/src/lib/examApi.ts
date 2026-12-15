@@ -331,3 +331,19 @@ export async function previewExamMarksReportPdf(
     throw err;
   }
 }
+
+/** Toppers list PDF (class + section-wise) for a term exam. */
+export async function fetchExamToppersPdf(
+  examId: string,
+  format: "pdf" | "excel" = "pdf",
+  positions: string = "3",
+) {
+  const q = new URLSearchParams({ positions });
+  if (format === "excel") q.set("format", "excel");
+  const res = await authedFetch(`/exams/${examId}/toppers.pdf?${q.toString()}`);
+  if (!res.ok) {
+    const body = await parseJson<{ message?: string }>(res);
+    throw new Error(body.message || "Could not make the toppers list");
+  }
+  return res.blob();
+}

@@ -644,8 +644,8 @@ export default function ReportCardPanel({ caps: _caps }: { caps: ModuleActionCap
               )}
 
             {combinedRows.length > 0 && (
-              <div className="overflow-x-auto max-h-[30rem]">
-                <table className="w-full text-sm min-w-[960px]">
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm min-w-[960px] lg:min-w-0">
                   <thead className="sticky top-0 z-[1]">
                     <tr className="bg-slate-50 border-b border-slate-200">
                       <th className={tableHeadClass}>Test / Exam</th>
@@ -669,9 +669,9 @@ export default function ReportCardPanel({ caps: _caps }: { caps: ModuleActionCap
                         }}
                       >
                         <td className={tableCellClass}>
-                          <p className="font-semibold text-[#1a2b4b] whitespace-nowrap">{row.title}</p>
+                          <p className="font-semibold text-[#1a2b4b] lg:whitespace-normal whitespace-nowrap">{row.title}</p>
                           {row.subtitle ? (
-                            <p className="text-xs text-slate-500 truncate max-w-[16rem]">{row.subtitle}</p>
+                            <p className="text-xs text-slate-500 truncate max-w-[16rem] lg:max-w-[11rem]">{row.subtitle}</p>
                           ) : null}
                         </td>
                         <td className={cn(tableCellClass, "whitespace-nowrap")}>
@@ -693,11 +693,11 @@ export default function ReportCardPanel({ caps: _caps }: { caps: ModuleActionCap
                             {row.kind === "test" ? "Class Test" : "Term Exam"}
                           </span>
                         </td>
-                        <td className={cn(tableCellClass, "whitespace-nowrap font-medium")}>{row.className}</td>
+                        <td className={cn(tableCellClass, "whitespace-nowrap lg:whitespace-normal font-medium")}>{row.className}</td>
                         <td className={cn(tableCellClass, "whitespace-nowrap text-muted-foreground")}>
                           {row.sectionName}
                         </td>
-                        <td className={cn(tableCellClass, "whitespace-nowrap text-muted-foreground")}>
+                        <td className={cn(tableCellClass, "whitespace-nowrap lg:whitespace-normal text-muted-foreground")}>
                           {row.typeLabel}
                         </td>
                         <td className={cn(tableCellClass, "max-w-[14rem]")}>

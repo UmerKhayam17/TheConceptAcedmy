@@ -3281,6 +3281,22 @@ export async function fetchClassTestMarksReportPdf(
   return res.blob();
 }
 
+/** Toppers list PDF (class + section-wise) for a class-test round. */
+export async function fetchClassTestToppersPdf(
+  testId: string,
+  format: "pdf" | "excel" = "pdf",
+  positions: string = "3",
+) {
+  const q = new URLSearchParams({ positions });
+  if (format === "excel") q.set("format", "excel");
+  const res = await authedFetch(`/student-management/class-tests/${testId}/toppers.pdf?${q.toString()}`);
+  if (!res.ok) {
+    const body = await parseJson<{ message?: string }>(res);
+    throw new Error(body.message || "Could not make the toppers list");
+  }
+  return res.blob();
+}
+
 export type StudentSubjectReportItem = {
   kind: "test" | "exam";
   title: string;
