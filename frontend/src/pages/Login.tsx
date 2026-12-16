@@ -8,7 +8,6 @@ import {
   CalendarCheck,
   Eye,
   EyeOff,
-  GraduationCap,
   Headset,
   Lock,
   Mail,
@@ -28,6 +27,7 @@ import campus from "@/assets/login-campus.jpg";
 import AcademyLoader, { Spokes } from "@/components/AcademyLoader";
 import { hideBootSplash } from "@/lib/bootSplash";
 import { prefetchDashboardFor, prefetchPanelShell } from "@/lib/prefetchPanel";
+import academyIcon from "@/assets/concept-app-icon-round.webp";
 
 const schema = z.object({
   email: z.string().trim().email("Enter a valid email").max(255),
@@ -47,20 +47,27 @@ const fieldClass =
 function AcademyMark({ variant = "hero" }: { variant?: "hero" | "mobile" }) {
   const mobile = variant === "mobile";
   return (
-    <div className={`flex items-center text-white ${mobile ? "flex-col gap-3 text-center text-[#071426]" : "gap-4"}`}>
+    <div className={`flex items-center text-white ${mobile ? "mt-8 flex-col gap-3 text-center text-[#071426]" : "gap-4"}`}>
       <span
-        className={`grid place-items-center rounded-full border-2 border-[#D9A441] text-[#C99028] ${
-          mobile ? "h-24 w-24" : "h-16 w-16 text-[#F4B72A]"
+        className={`block shrink-0 overflow-hidden rounded-full shadow-[0_6px_18px_rgba(7,20,38,0.25)] ${
+          mobile ? "mt-8 h-24 w-24" : "h-16 w-16"
         }`}
       >
-        <GraduationCap className={mobile ? "h-12 w-12" : "h-9 w-9"} strokeWidth={1.75} />
+        <img
+          src={academyIcon}
+          alt="The Concept Educational System logo"
+          width={288}
+          height={288}
+          className="h-full w-full rounded-full object-cover"
+        />
       </span>
       <span>
-        <span className={`block font-semibold ${mobile ? "text-2xl tracking-[0.12em]" : "text-xl tracking-[0.16em] lg:text-2xl"}`}>
-          THE CONCEPT ACADEMY
-        </span>
+        {/* Phone: the round logo already shows the name, so only the motto sits under it. */}
+        {mobile ? null : (
+          <span className="block text-xl font-semibold tracking-[0.16em] lg:text-2xl">THE CONCEPT ACADEMY</span>
+        )}
         <span className={`block text-[#D9A441] ${mobile ? "mt-2 text-base tracking-[0.26em]" : "mt-1.5 text-sm tracking-[0.32em] lg:text-base"}`}>
-          LEARN • GROW • SUCCEED
+          READ • RISE • RADIATE
         </span>
       </span>
     </div>
@@ -102,10 +109,10 @@ const Login = () => {
               <span className="absolute inset-0">
                 <Spokes size={80} color="#F4B72A" />
               </span>
-              <GraduationCap className="h-8 w-8 text-[#F4B72A]" strokeWidth={1.75} />
+              <img src={academyIcon} alt="" width={288} height={288} className="h-12 w-12 rounded-full object-cover" />
             </div>
             <p className="mt-6 text-sm font-semibold tracking-[0.22em] text-white">THE CONCEPT ACADEMY</p>
-            <p className="mt-2 text-[11px] tracking-[0.28em] text-[#D9A441]">LEARN • GROW • SUCCEED</p>
+            <p className="mt-2 text-[11px] tracking-[0.28em] text-[#D9A441]">READ • RISE • RADIATE</p>
           </div>
         }
       />
