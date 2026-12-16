@@ -18,7 +18,7 @@ import {
   X, LogOut, Image, File, Users, Settings,
   ToggleLeft, ToggleRight, UserPlus, Search,
   Shield, ShieldOff, Trash2, Crown, ChevronDown,
-  Check, AlertTriangle, UserMinus, Clock,
+  Check, AlertTriangle, UserMinus, Clock, Ban, MessageCircle,
 } from "lucide-react";
 import UserAvatar   from "../Shared/UserAvatar";
 import api          from "@/services/socket/chat.api";
@@ -30,6 +30,9 @@ import {
   updateConversationMeta,
   userIdStr,
 } from "@/services/socket/chat.api";
+import { roleLabel } from "../Shared/roleLabel";
+import { isRestrictedNow } from "../Shared/sendRestriction";
+import GroupRestrictionsModal from "./GroupRestrictionsModal";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Tiny helpers
@@ -242,7 +245,7 @@ function AddMembersPanel({ conv, onClose, onAdded }) {
               <UserAvatar name={u.name} avatarUrl={u.profile_image} size={44} />
               <div className="flex-1 min-w-0">
                 <p className="text-[15px] truncate" style={{ color: "#111b21" }}>{u.name}</p>
-                <p className="text-[12.5px] truncate" style={{ color: "#8696a0" }}>{u.designation || u.email}</p>
+                <p className="text-[12.5px] truncate" style={{ color: "#8696a0" }}>{u.designation || roleLabel(u)}</p>
               </div>
               <div
                 className="w-[22px] h-[22px] rounded-full flex items-center justify-center flex-shrink-0 border-2 transition-all"
@@ -303,7 +306,7 @@ function AssignAdminModal({ conv, myId, onConfirm, onCancel }) {
                 <UserAvatar name={u?.name || "?"} avatarUrl={u?.profile_image} size={44} />
                 <div className="flex-1 min-w-0">
                   <p className="text-[15px] truncate" style={{ color: "#111b21" }}>{u?.name || "Unknown"}</p>
-                  <p className="text-[12.5px] truncate" style={{ color: "#8696a0" }}>{u?.designation || u?.email || ""}</p>
+                  <p className="text-[12.5px] truncate" style={{ color: "#8696a0" }}>{u?.designation || roleLabel(u)}</p>
                 </div>
                 <div
                   className="w-[22px] h-[22px] rounded-full flex items-center justify-center flex-shrink-0 border-2 transition-all"
@@ -355,6 +358,9 @@ function MemberMenu({ participant, conv, myId, isMyAdmin, isCreator, onClose }) 
   const isTarget = participant.role === "admin";
 
   const canRemove  = !isSelf && isMyAdmin && (!isTarget || isCreator);
+  const canRestrict = !isSelf && isMyAdmin && !isTarget;
+  const restricted  = isRestrictedNow(participant);
+  const qc = useQueryClient();
   const canPromote = !isSelf && isMyAdmin && !isTarget;
   const canDemote  = !isSelf && isMyAdmin && isTarget && isCreator;
 
@@ -367,6 +373,9 @@ function MemberMenu({ participant, conv, myId, isMyAdmin, isCreator, onClose }) 
         await changeParticipantRole.mutateAsync({ conversationId: conv._id, targetUserId: uid, role: "admin" });
       } else if (action === "remove-admin") {
         await changeParticipantRole.mutateAsync({ conversationId: conv._id, targetUserId: uid, role: "member" });
+      } else if (action === "restrict" || action === "allow") {
+        const res = await api.setMemberSending(conv._id, String(uid), action === "allow");
+        if (res?.participants) updateConversationMeta(qc, conv._id, { participants: res.participants });
       }
       onClose();
     } catch (e) {
@@ -376,7 +385,7 @@ function MemberMenu({ participant, conv, myId, isMyAdmin, isCreator, onClose }) 
     }
   };
 
-  if (!canRemove && !canPromote && !canDemote) return null;
+  if (!canRemove && !canPromote && !canDemote && !canRestrict) return null;
 
   return (
     <div
@@ -406,6 +415,21 @@ function MemberMenu({ participant, conv, myId, isMyAdmin, isCreator, onClose }) 
           Dismiss as admin
         </button>
       )}
+      {canRestrict && (
+        <button
+          disabled={busy}
+          onClick={() => handle(restricted ? "allow" : "restrict")}
+          className="w-full flex items-center gap-2.5 px-4 py-2.5 text-[13.5px] hover:bg-[#f5f6f6] transition-colors text-left disabled:opacity-50"
+          style={{ color: "#111b21" }}
+        >
+          {restricted ? (
+            <MessageCircle size={15} style={{ color: "#0867cc" }} />
+          ) : (
+            <Ban size={15} style={{ color: "#f59e0b" }} />
+          )}
+          {restricted ? "Allow sending messages" : "Restrict from sending"}
+        </button>
+      )}
       {canRemove && (
         <button
           disabled={busy}
@@ -417,6 +441,33 @@ function MemberMenu({ participant, conv, myId, isMyAdmin, isCreator, onClose }) 
           Remove from group
         </button>
       )}
+    </div>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Restricted members — who can't send messages in THIS group (they can still read it)
+// ─────────────────────────────────────────────────────────────────────────────
+function RestrictedMembersSection({ conv, myId }) {
+  const members = (conv.participants || []).filter(
+    (p) => p.role !== "admin" && userIdStr(p.userId) !== userIdStr(myId),
+  );
+  const restrictedCount = members.filter((p) => isRestrictedNow(p)).length;
+  const [open, setOpen] = useState(false);
+
+  return (
+    <div>
+      <SectionHeader title={`Restricted members${restrictedCount ? ` (${restrictedCount})` : ""}`} />
+      <div className="px-5 pb-3">
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          className="flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-[#0E234E] text-[13.5px] font-semibold text-white transition-colors hover:bg-[#0E234E]/90"
+        >
+          <Ban size={15} /> Manage message restrictions
+        </button>
+      </div>
+      <GroupRestrictionsModal open={open} onClose={() => setOpen(false)} conv={conv} myId={myId} />
     </div>
   );
 }
@@ -695,9 +746,18 @@ export default function ConversationInfoDrawer({ conversation: convProp, onClose
                         {conv.createdBy?.toString() === uid?.toString() && (
                           <Crown size={12} style={{ color: "#f59e0b", flexShrink: 0 }} />
                         )}
+                        {isRestrictedNow(p) && (
+                          <span
+                            className="text-[10px] px-1.5 py-0.5 rounded font-semibold flex-shrink-0"
+                            style={{ background: "#fef3c7", color: "#b45309" }}
+                            title="Restricted: can read this group but can't send messages"
+                          >
+                            Can't send
+                          </span>
+                        )}
                       </div>
                       <p className="text-[12.5px] truncate" style={{ color: "#8696a0" }}>
-                        {u?.designation || u?.email || ""}
+                        {u?.designation || roleLabel(u)}
                       </p>
                     </div>
 
@@ -740,6 +800,8 @@ export default function ConversationInfoDrawer({ conversation: convProp, onClose
                 onChange={(v) => handleSettingChange("onlyAdminsCanSend", v)}
                 disabled={saving}
               />
+
+              <RestrictedMembersSection conv={conv} myId={myId} />
 
               <SettingToggle
                 label="Only admins can add members"

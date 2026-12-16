@@ -54,6 +54,11 @@ router.patch(
   '/conversations/:id/participants/:targetUserId/role',
   conversationCtrl.changeParticipantRole
 );
+router.patch(
+  '/conversations/:id/participants/:targetUserId/sending',
+  conversationCtrl.setMemberSending
+);
+router.patch('/conversations/:id/sending', conversationCtrl.setMembersSendingBulk);
 router.delete('/conversations/:id/leave', conversationCtrl.leaveGroup);
 router.delete('/conversations/:id', conversationCtrl.deleteGroup);
 

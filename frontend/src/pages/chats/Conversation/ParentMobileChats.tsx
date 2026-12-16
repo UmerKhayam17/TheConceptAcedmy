@@ -368,14 +368,16 @@ function NewChatSheet({ onClose, teacher = false }: { onClose: () => void; teach
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <p className="truncate text-sm font-semibold text-[#17324A]">{person.name}</p>
-                    <span className="rounded-full bg-[#E5F8E8] px-2 py-0.5 text-[10px] font-semibold text-[#3D8C40]">
-                      {teacher ? roleKey(person) : "Staff"}
-                    </span>
+                    {teacher ? (
+                      <span className="rounded-full bg-[#E5F8E8] px-2 py-0.5 text-[10px] font-semibold text-[#3D8C40]">
+                        {roleKey(person)}
+                      </span>
+                    ) : null}
                     <span className="rounded-full bg-[#E5F8E8] px-2 py-0.5 text-[10px] font-semibold text-[#3D8C40]">
                       Active
                     </span>
                   </div>
-                  <p className="mt-0.5 truncate text-xs text-slate-400">{teacher ? roleKey(person) : `${roleKey(person)} · Staff`}</p>
+                  <p className="mt-0.5 truncate text-xs text-slate-400">{roleKey(person)}</p>
                 </div>
                 <button
                   type="button"

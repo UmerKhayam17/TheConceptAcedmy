@@ -20,6 +20,8 @@ import socketService from "@/services/socket/socket.service";
 import api from "@/services/socket/chat.api";
 import EmojiPicker from "./EmojiPicker";
 import UserAvatar from "../Shared/UserAvatar";
+import { roleLabel } from "../Shared/roleLabel";
+import { isRestrictedNow } from "../Shared/sendRestriction";
 
 /* ─────────────────────────────────────────────────────────────────────────────
    MentionPicker — unchanged from original
@@ -93,9 +95,9 @@ function MentionPicker({ isGroup, participants, myId, query, onSelect, onClose }
         <p className="text-[13.5px] font-medium truncate" style={{ color: "#111b21" }}>
           {u?.name || "Unknown"}
         </p>
-        {(u?.designation || u?.email) && (
+        {(u?.designation || roleLabel(u)) && (
           <p className="text-[11.5px] truncate" style={{ color: "#8696a0" }}>
-            {u?.designation || u?.email}
+            {u?.designation || roleLabel(u)}
           </p>
         )}
       </div>
@@ -478,6 +480,19 @@ export default function MessageInput({
         style={{ background: "#ffffff", borderTop: "1px solid #E3EAF3" }}
       >
         View-only — you cannot send messages
+      </div>
+    );
+  }
+
+  const myMember = conversation?.participants?.find((p) => userIdStr(p.userId) === userIdStr(myId));
+  if (isGroup && isRestrictedNow(myMember)) {
+    return (
+      <div
+        className="flex items-center justify-center px-4 py-3.5 text-center text-[13px] text-[#8696a0]"
+        style={{ background: "#ffffff", borderTop: "1px solid #E3EAF3" }}
+        role="status"
+      >
+        The group admins have restricted you from sending messages in this group.
       </div>
     );
   }

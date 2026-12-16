@@ -22,6 +22,23 @@ const { isParticipant, canSeeMessage, isObjectId } = require("../utils/chatAcces
 const parentNotify   = require("../../parentNotifyService");
 
 /**
+ * Per-group rules: "Restricted members" (canSend false) and "Only admins can send".
+ * Returns the reason text when this sender may not post in this group, else null.
+ */
+function groupMemberBlockedReason(conversation, senderId) {
+  if (!conversation || conversation.type !== "group") return null;
+  const me = (conversation.participants || []).find((p) => String(p.userId?._id || p.userId) === String(senderId));
+  if (!me) return null;
+  // Restricted in this group (an end date in the past means the restriction has expired).
+  const until = me.sendBlockedUntil ? new Date(me.sendBlockedUntil) : null;
+  if (me.canSend === false && (!until || until > new Date())) {
+    return "The group admins have restricted you from sending messages in this group.";
+  }
+  if (conversation.settings?.onlyAdminsCanSend && me.role !== "admin") return "Only admins can send messages in this group.";
+  return null;
+}
+
+/**
  * A file attached to a message must be one this sender uploaded (via /chat/upload).
  * Returns the stored file info, or null when the client sent someone else's / a made-up file.
  */
@@ -209,6 +226,8 @@ function registerMessageHandlers(socket, nsp) {
       if (!conversation) {
         return ack?.({ ok: false, error: "Conversation not found or access denied" });
       }
+      const blockedHere = groupMemberBlockedReason(conversation, senderId);
+      if (blockedHere) return ack?.({ ok: false, code: "MEMBER_SEND_BLOCKED", error: blockedHere });
 
       // Normalise & validate position-based mentions
       const mentions = normaliseMentions(rawMentions);
@@ -414,8 +433,9 @@ function registerMessageHandlers(socket, nsp) {
           _id:                  convId,
           "participants.userId": senderId,
           isDeleted:            false,
-        }).select("_id participants");
+        }).select("_id participants type settings");
         if (!targetConversation) continue;
+        if (groupMemberBlockedReason(targetConversation, senderId)) continue; // restricted in this group
 
         const msg = await Message.create({
           conversationId: convId,

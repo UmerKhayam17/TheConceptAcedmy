@@ -88,6 +88,18 @@ const api = {
     }),
   removeParticipant: (convId, userId) =>
     chatFetch(`/chat/conversations/${convId}/participants/${userId}`, { method: "DELETE" }),
+  /** Group "Restricted members" in bulk: stop / allow many members sending in this group. */
+  setMembersSendingBulk: (
+    convId: string,
+    body: { userIds: string[]; canSend: boolean; reason?: string; until?: string | null },
+  ) =>
+    chatFetch(`/chat/conversations/${convId}/sending`, { method: "PATCH", body: JSON.stringify(body) }),
+  /** Group "Restricted members": stop / allow a member sending in this group. */
+  setMemberSending: (convId: string, targetUserId: string, canSend: boolean) =>
+    chatFetch(`/chat/conversations/${convId}/participants/${targetUserId}/sending`, {
+      method: "PATCH",
+      body: JSON.stringify({ canSend }),
+    }),
   changeParticipantRole: (convId, targetUserId, role) =>
     chatFetch(`/chat/conversations/${convId}/participants/${targetUserId}/role`, {
       method: "PATCH",

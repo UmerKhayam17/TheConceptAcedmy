@@ -20,6 +20,7 @@ import { ArrowLeft, MoreVertical, Search, X, ChevronUp, ChevronDown, Loader2 } f
 import UserAvatar from "../Shared/UserAvatar";
 import ConversationInfoDrawer from "../Conversation/ConversationInfoDrawer";
 import api, { useChatUi, userIdStr } from "@/services/socket/chat.api";
+import { useAuth } from "@/hooks/useAuth";
 
 /* ─────────────────────────────────────────────────────────────────────────────
    MessageSearchPanel
@@ -177,10 +178,17 @@ export default function ChatHeader({ conversation: conv, onJumpToMessage, onSmar
   const { myId, presenceMap, typingMap } = useChatUi();
   const [showInfo,   setShowInfo]   = useState(false);
   const [showSearch, setShowSearch] = useState(false);
+  const { user } = useAuth();
 
   if (!conv) return null;
 
   const isDirect    = conv.type === "direct";
+  // Parents never open the info page (contact info / group details, members, media, files).
+  const isParentViewer = user?.role === "parent";
+  const hideGroupInfo = isParentViewer;
+  const openInfo = () => {
+    if (!hideGroupInfo) setShowInfo(true);
+  };
   const other       = isDirect
     ? conv.participants?.find((p) => userIdStr(p.userId) !== userIdStr(myId))
     : null;
@@ -209,6 +217,8 @@ export default function ChatHeader({ conversation: conv, onJumpToMessage, onSmar
             hour12: true,
           })}`
         : "offline"
+      : isParentViewer
+      ? "Group"
       : `${conv.participants?.length || 0} members`;
 
   return (
@@ -247,8 +257,9 @@ export default function ChatHeader({ conversation: conv, onJumpToMessage, onSmar
             ) : null}
             {/* Left: avatar + info — clickable */}
             <button
-              onClick={() => setShowInfo(true)}
-              className="flex items-center gap-3 flex-1 min-w-0 text-left rounded-lg py-0.5 px-1 -mx-1 transition-colors"
+              onClick={openInfo}
+              disabled={hideGroupInfo}
+              className="flex items-center gap-3 flex-1 min-w-0 text-left rounded-lg py-0.5 px-1 -mx-1 transition-colors disabled:cursor-default"
             >
               <div className="relative flex-shrink-0">
                 <UserAvatar
@@ -291,19 +302,21 @@ export default function ChatHeader({ conversation: conv, onJumpToMessage, onSmar
               >
                 <Search size={20} />
               </button>
-              <button
-                onClick={() => setShowInfo(true)}
-                className="w-10 h-10 flex items-center justify-center rounded-full hover:bg-black/[0.06] transition-colors text-[#54656f]"
-                title="More options"
-              >
-                <MoreVertical size={20} />
-              </button>
+              {hideGroupInfo ? null : (
+                <button
+                  onClick={openInfo}
+                  className="w-10 h-10 flex items-center justify-center rounded-full hover:bg-black/[0.06] transition-colors text-[#54656f]"
+                  title="More options"
+                >
+                  <MoreVertical size={20} />
+                </button>
+              )}
             </div>
           </>
         )}
       </div>
 
-      {showInfo && (
+      {showInfo && !hideGroupInfo && (
         <ConversationInfoDrawer
           conversation={conv}
           onClose={() => setShowInfo(false)}

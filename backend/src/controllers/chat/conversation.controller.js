@@ -46,7 +46,7 @@ exports.getMyConversations = async (req, res) => {
       .sort({ lastMessageAt: -1 })
       .populate({
         path: "participants.userId",
-        select: "name profileImage email designation",
+        select: "name profileImage designation",
         populate: { path: "role", select: "name" },
       })
       .populate("lastMessageId", "text type createdAt senderId status")
@@ -109,7 +109,7 @@ exports.getOrCreateDirect = async (req, res) => {
     })
       .populate({
         path: "participants.userId",
-        select: "name profileImage email designation",
+        select: "name profileImage designation",
         populate: { path: "role", select: "name" },
       })
       .populate("lastMessageId", "text type createdAt status")
@@ -127,7 +127,7 @@ exports.getOrCreateDirect = async (req, res) => {
       conv = await Conversation.findById(conv._id)
         .populate({
         path: "participants.userId",
-        select: "name profileImage email designation",
+        select: "name profileImage designation",
         populate: { path: "role", select: "name" },
       })
         .populate("lastMessageId", "text type createdAt status")
@@ -173,7 +173,7 @@ exports.createGroup = async (req, res) => {
       await Conversation.findById(conv._id)
         .populate({
         path: "participants.userId",
-        select: "name profileImage email designation",
+        select: "name profileImage designation",
         populate: { path: "role", select: "name" },
       })
         .lean()
@@ -320,7 +320,7 @@ exports.addParticipants = async (req, res) => {
     const populated = await Conversation.findById(conv._id)
       .populate({
         path: "participants.userId",
-        select: "name profileImage email designation",
+        select: "name profileImage designation",
         populate: { path: "role", select: "name" },
       })
       .lean();
@@ -395,6 +395,118 @@ exports.removeParticipant = async (req, res) => {
 // PATCH /chat/conversations/:conversationId/participants/:targetUserId/role
 // Body: { role: "admin" | "member" }
 // ─────────────────────────────────────────────────────────────────────────────
+/**
+ * Restricted members in bulk: PATCH /chat/conversations/:id/sending
+ * Body: { userIds: string[], canSend: boolean, reason?: string, until?: ISO date | null }
+ * Same rule as the single switch: group admins or school admins; group admins can't be restricted.
+ */
+exports.setMembersSendingBulk = async (req, res) => {
+  try {
+    const userId = req.user._id;
+    const conversationId = conversationIdFromReq(req);
+    const ids = new Set((Array.isArray(req.body?.userIds) ? req.body.userIds : []).map(String));
+    const canSend = req.body?.canSend !== false;
+    if (!ids.size) return res.status(400).json({ ok: false, error: "Choose at least one member" });
+    const reason = String(req.body?.reason || "").trim().slice(0, 300);
+    let until = null;
+    if (!canSend && req.body?.until) {
+      until = new Date(req.body.until);
+      if (Number.isNaN(until.getTime()) || until <= new Date()) {
+        return res.status(400).json({ ok: false, error: "The end date must be in the future" });
+      }
+    }
+
+    const conv = await Conversation.findOne({ _id: conversationId, type: "group", isDeleted: false });
+    if (!conv) return res.status(404).json({ ok: false, error: "Group not found" });
+    const { isAdminRole, isSystemAdmin } = require("../../utils/systemAdmin");
+    const requester = conv.participants.find((p) => p.userId.toString() === userId.toString());
+    if (requester?.role !== "admin" && !isAdminRole(req.user) && !isSystemAdmin(req.user)) {
+      return res.status(403).json({ ok: false, error: "Only group admins can restrict members" });
+    }
+
+    let changed = 0;
+    let skipped = 0;
+    conv.participants.forEach((p) => {
+      if (!ids.has(p.userId.toString())) return;
+      if (p.role === "admin") {
+        skipped += 1; // group admins can't be restricted
+        return;
+      }
+      p.canSend = canSend;
+      p.sendBlockedReason = canSend ? "" : reason;
+      p.sendBlockedUntil = canSend ? null : until;
+      changed += 1;
+    });
+    await conv.save();
+
+    const populated = await Conversation.findById(conv._id)
+      .populate({
+        path: "participants.userId",
+        select: "name profileImage designation",
+        populate: { path: "role", select: "name" },
+      })
+      .lean();
+    getIO().of("/chat").to(`conv:${conversationId}`).emit("conversation:updated", {
+      conversationId,
+      participants: populated.participants,
+    });
+    res.json({ ok: true, changed, skipped, participants: populated.participants });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ ok: false, error: "Server error" });
+  }
+};
+
+/**
+ * Restricted members (per group): PATCH …/participants/:targetUserId/sending { canSend }
+ * Group admins — or school admins — can stop a member sending in THIS group (they can still read it).
+ */
+exports.setMemberSending = async (req, res) => {
+  try {
+    const userId = req.user._id;
+    const conversationId = conversationIdFromReq(req);
+    const { targetUserId } = req.params;
+    const canSend = req.body?.canSend !== false;
+
+    const conv = await Conversation.findOne({ _id: conversationId, type: "group", isDeleted: false });
+    if (!conv) return res.status(404).json({ ok: false, error: "Group not found" });
+
+    const { isAdminRole, isSystemAdmin } = require("../../utils/systemAdmin");
+    const requester = conv.participants.find((p) => p.userId.toString() === userId.toString());
+    if (requester?.role !== "admin" && !isAdminRole(req.user) && !isSystemAdmin(req.user)) {
+      return res.status(403).json({ ok: false, error: "Only group admins can restrict members" });
+    }
+    const target = conv.participants.find((p) => p.userId.toString() === String(targetUserId));
+    if (!target) return res.status(404).json({ ok: false, error: "Member not found" });
+    if (target.role === "admin") {
+      return res.status(400).json({ ok: false, error: "Group admins can't be restricted — dismiss them as admin first" });
+    }
+
+    target.canSend = canSend;
+    if (canSend) {
+      target.sendBlockedReason = "";
+      target.sendBlockedUntil = null;
+    }
+    await conv.save();
+
+    const populated = await Conversation.findById(conv._id)
+      .populate({
+        path: "participants.userId",
+        select: "name profileImage designation",
+        populate: { path: "role", select: "name" },
+      })
+      .lean();
+    getIO().of("/chat").to(`conv:${conversationId}`).emit("conversation:updated", {
+      conversationId,
+      participants: populated.participants,
+    });
+    res.json({ ok: true, participants: populated.participants });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ ok: false, error: "Server error" });
+  }
+};
+
 exports.changeParticipantRole = async (req, res) => {
   try {
     const userId = req.user._id;
@@ -432,7 +544,7 @@ exports.changeParticipantRole = async (req, res) => {
     const populated = await Conversation.findById(conv._id)
       .populate({
         path: "participants.userId",
-        select: "name profileImage email designation",
+        select: "name profileImage designation",
         populate: { path: "role", select: "name" },
       })
       .lean();
@@ -519,7 +631,7 @@ exports.leaveGroup = async (req, res) => {
       const populated = await Conversation.findById(conv._id)
         .populate({
         path: "participants.userId",
-        select: "name profileImage email designation",
+        select: "name profileImage designation",
         populate: { path: "role", select: "name" },
       })
         .lean();
@@ -592,7 +704,7 @@ exports.getConversation = async (req, res) => {
     })
       .populate({
         path: "participants.userId",
-        select: "name profileImage email designation",
+        select: "name profileImage designation",
         populate: { path: "role", select: "name" },
       })
       .populate("lastMessageId")

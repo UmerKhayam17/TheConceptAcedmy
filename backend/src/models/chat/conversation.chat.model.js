@@ -31,6 +31,11 @@ const conversationSchema = new mongoose.Schema(
         },
         joinedAt: { type: Date, default: Date.now },
         isMuted: { type: Boolean, default: false },
+        /** Group "Restricted members": false = can read this group but not send in it. */
+        canSend: { type: Boolean, default: true },
+        /** Optional note for admins and an optional end date for the restriction. */
+        sendBlockedReason: { type: String, trim: true, maxlength: 300, default: "" },
+        sendBlockedUntil: { type: Date, default: null },
         isBlocked: { type: Boolean, default: false },
         lastReadAt: { type: Date },
         unreadCount: { type: Number, default: 0 },
