@@ -69,7 +69,55 @@ function assertNotParent(req, message = 'Parents cannot perform this action') {
   }
 }
 
+/**
+ * New-enrolment history rule (parents only): a child who joins on/after this date sees
+ * class-wide items (class tests, date sheet papers, announcements) only from their
+ * enrolment day onward. Children enrolled before it are unaffected (many existing records
+ * were created long after the child actually joined). Override with PARENT_HISTORY_FROM.
+ */
+const ENROLMENT_RULE_START = new Date(process.env.PARENT_HISTORY_FROM || '2026-12-17T00:00:00Z');
+
+function startOfDay(d) {
+  const x = new Date(d);
+  x.setHours(0, 0, 0, 0);
+  return x;
+}
+
+/** Per linked child: class, section and "show from" date (null = no limit). */
+async function parentEnrolmentWindows(req) {
+  const kids = await linkedStudentsForParent(req, { select: 'classId sectionId enrolledAt' });
+  return kids.map((k) => {
+    const at = k.enrolledAt ? new Date(k.enrolledAt) : null;
+    return {
+      classId: String(k.classId || ''),
+      sectionId: String(k.sectionId || ''),
+      from: at && !Number.isNaN(at.getTime()) && at >= ENROLMENT_RULE_START ? startOfDay(at) : null,
+    };
+  });
+}
+
+/**
+ * Earliest date to show for an item of this class/section (null = show everything).
+ * Several children in the same class → the earliest enrolled one decides.
+ */
+function visibleFromFor(windows, classId, sectionId) {
+  const cid = String(classId || '');
+  const sid = String(sectionId || '');
+  const match = (windows || []).filter((w) => w.classId === cid && (!sid || !w.sectionId || w.sectionId === sid));
+  if (!match.length || match.some((w) => !w.from)) return null;
+  return new Date(Math.min(...match.map((w) => w.from.getTime())));
+}
+
+/** For items not tied to one class (e.g. school-wide notices): earliest child decides. */
+function earliestVisibleFrom(windows) {
+  if (!windows || !windows.length || windows.some((w) => !w.from)) return null;
+  return new Date(Math.min(...windows.map((w) => w.from.getTime())));
+}
+
 module.exports = {
+  parentEnrolmentWindows,
+  visibleFromFor,
+  earliestVisibleFrom,
   roleNameOf,
   isParentRole,
   linkedStudentIdsForParent,

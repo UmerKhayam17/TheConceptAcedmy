@@ -20,6 +20,10 @@ const list = catchAsync(async (req, res) => {
   if (isParentRole(req)) {
     const allowed = ['all', 'parents', 'class', 'section'];
     q.targetAudience = audience && allowed.includes(audience) ? audience : { $in: allowed };
+    // New enrolments: no notices from before the child joined.
+    const { parentEnrolmentWindows, earliestVisibleFrom } = require('../utils/parentScope');
+    const from = earliestVisibleFrom(await parentEnrolmentWindows(req));
+    if (from) q.createdAt = { $gte: from };
   }
   if (classId) q.targetClass = classId;
   if (sectionId) q.targetSection = sectionId;

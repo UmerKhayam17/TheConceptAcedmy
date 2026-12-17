@@ -104,11 +104,23 @@ const publishAssignment = catchAsync(async (req, res) => {
   res.json({ success: true, data });
 });
 
+/** Parents: drop papers dated before their child joined (new enrolments only). */
+async function hideBeforeEnrolment(req, rows) {
+  const { isParentRole, parentEnrolmentWindows, visibleFromFor } = require('../../utils/parentScope');
+  if (!isParentRole(req)) return rows;
+  const windows = await parentEnrolmentWindows(req);
+  return (rows || []).filter((r) => {
+    const from = visibleFromFor(windows, r.classId, r.sectionId);
+    return !(from && r.examDate && new Date(r.examDate) < from);
+  });
+}
+
 const dateSheet = catchAsync(async (req, res) => {
   const data = await planService.getPublishedDateSheet(req.params.sessionId, {
     classId: req.query.classId,
     sectionId: req.query.sectionId,
   });
+  if (data && Array.isArray(data.rows)) data.rows = await hideBeforeEnrolment(req, data.rows);
   res.json({ success: true, data });
 });
 
@@ -119,6 +131,7 @@ const dateSheetPdf = catchAsync(async (req, res) => {
     sectionId: req.query.sectionId,
     assignmentId: req.query.assignmentId,
     testName: req.query.testName,
+    filterRows: (rows) => hideBeforeEnrolment(req, rows),
   });
   res.setHeader('Content-Type', 'application/pdf');
   res.setHeader(

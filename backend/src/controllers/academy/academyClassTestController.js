@@ -10,6 +10,8 @@ const {
 } = require('../../services/academy/academyMarksReportService');
 const {
   isParentRole,
+  parentEnrolmentWindows,
+  visibleFromFor,
   linkedStudentsForParent,
   assertNotParent,
 } = require('../../utils/parentScope');
@@ -22,6 +24,7 @@ function idStr(ref) {
 async function filterClassTestsForParent(req, rows) {
   if (!isParentRole(req)) return rows;
   const kids = await linkedStudentsForParent(req, { select: 'classId sectionId' });
+  const windows = await parentEnrolmentWindows(req);
   const classIds = new Set(kids.map((s) => idStr(s.classId)).filter(Boolean));
   const sectionIds = new Set(kids.map((s) => idStr(s.sectionId)).filter(Boolean));
   return (rows || []).filter((row) => {
@@ -30,6 +33,9 @@ async function filterClassTestsForParent(req, rows) {
     const sid = idStr(row.sectionId);
     if (!classIds.has(cid)) return false;
     if (sid && sectionIds.size && !sectionIds.has(sid)) return false;
+    // New enrolments: hide tests held before the child joined.
+    const from = visibleFromFor(windows, cid, sid);
+    if (from && row.examDate && new Date(row.examDate) < from) return false;
     return true;
   });
 }

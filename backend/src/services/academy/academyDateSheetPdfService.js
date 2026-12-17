@@ -166,6 +166,7 @@ async function renderDateSheetPdf(sessionId, filters = {}) {
   });
 
   let rows = data.rows || [];
+  if (typeof filters.filterRows === 'function') rows = await filters.filterRows(rows);
   if (filters.assignmentId) {
     const ids = String(filters.assignmentId)
       .split(',')
