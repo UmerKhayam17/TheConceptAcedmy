@@ -60,8 +60,16 @@ export default function NotificationBell() {
     refetchInterval: 60_000,
   });
 
-  const items = data?.items ?? [];
+  // The dropdown lists only NEW (unread) notifications; read ones drop out straight away.
+  const items = (data?.items ?? []).filter((n) => !n.read);
   const unreadCount = Math.max(items.length, data?.unreadCount ?? 0, liveUnread);
+  /** Take read notifications out of the list and recount. */
+  const dropRead = (prev: { items: AppNotification[]; unreadCount: number } | undefined, ids: string[] | "all") => {
+    if (!prev) return prev;
+    if (ids === "all") return { items: [], unreadCount: 0 };
+    const left = prev.items.filter((n) => !ids.includes(n._id) && !n.read);
+    return { items: left, unreadCount: Math.max(0, (prev.unreadCount ?? 0) - ids.length) };
+  };
 
   useEffect(() => {
     if (!user) return;
@@ -94,15 +102,9 @@ export default function NotificationBell() {
 
   const markReadMut = useMutation({
     mutationFn: markNotificationRead,
-    onSuccess: (_data, id) => {
-      qc.setQueryData<{ items: AppNotification[]; unreadCount: number }>(
-        ["notifications"],
-        (prev) => {
-          if (!prev) return prev;
-          const items = prev.items.map((n) => (n._id === id ? { ...n, read: true } : n));
-          return { items, unreadCount: items.filter((n) => !n.read).length };
-        }
-      );
+    onSuccess: () => {
+      // Exact count from the server.
+      void qc.invalidateQueries({ queryKey: ["notifications"] });
       qc.invalidateQueries({ queryKey: ["notifications-inbox"] });
       qc.invalidateQueries({ queryKey: ["parent-mobile-alert-count"] });
     },
@@ -111,14 +113,12 @@ export default function NotificationBell() {
   const markAllMut = useMutation({
     mutationFn: markAllNotificationsRead,
     onSuccess: () => {
-      qc.setQueryData<{ items: AppNotification[]; unreadCount: number }>(
-        ["notifications"],
-        (prev) => {
-          if (!prev) return { items: [], unreadCount: 0 };
-          const items = prev.items.map((n) => ({ ...n, read: true }));
-          return { items, unreadCount: 0 };
-        }
-      );
+      qc.setQueryData<{ items: AppNotification[]; unreadCount: number }>(["notifications"], () => ({
+        items: [],
+        unreadCount: 0,
+      }));
+      setLiveUnread(0);
+      void qc.invalidateQueries({ queryKey: ["notifications"] });
       qc.invalidateQueries({ queryKey: ["notifications-inbox"] });
       qc.invalidateQueries({ queryKey: ["parent-mobile-alert-count"] });
     },
@@ -126,14 +126,11 @@ export default function NotificationBell() {
 
   const handleClick = useCallback(
     async (n: AppNotification) => {
-      qc.setQueryData<{ items: AppNotification[]; unreadCount: number }>(
-        ["notifications"],
-        (prev) => {
-          if (!prev) return prev;
-          const items = prev.items.map((x) => (x._id === n._id ? { ...x, read: true } : x));
-          return { items, unreadCount: items.filter((x) => !x.read).length };
-        }
+      // Remove it from the bell at once (it is read now).
+      qc.setQueryData<{ items: AppNotification[]; unreadCount: number }>(["notifications"], (prev) =>
+        dropRead(prev, [n._id]),
       );
+      setLiveUnread(0);
       try {
         if (!n.read) await markReadMut.mutateAsync(n._id);
       } catch {
