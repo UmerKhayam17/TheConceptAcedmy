@@ -324,13 +324,13 @@ function ClassStudents({ row, index }: { row: MobileClassRow; index: number }) {
                 <span className="w-6 shrink-0 text-center text-[12px] font-bold text-[#94A3B8]">{i + 1}</span>
                 <StudentAvatar student={s} />
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[15.5px] font-extrabold text-[#08215a]">{s.studentName}</span>
+                  <span className="block break-words leading-snug text-[15.5px] font-extrabold text-[#08215a]">{s.studentName}</span>
                   <span className="mt-0.5 flex items-center gap-1 truncate text-[12.5px] font-semibold text-[#0863c5]">
                     <Hash className="h-3.5 w-3.5 shrink-0" />
                     {s.rollNumber || "No roll number"}
                   </span>
                   {s.fatherName ? (
-                    <span className="block truncate text-[12.5px] font-medium text-[#64748B]">Father: {s.fatherName}</span>
+                    <span className="block break-words leading-snug text-[12.5px] font-medium text-[#64748B]">Father: {s.fatherName}</span>
                   ) : null}
                 </span>
                 <ChevronRight className="h-5 w-5 shrink-0 text-[#94A3B8]" />

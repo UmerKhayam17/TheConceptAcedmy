@@ -371,7 +371,10 @@ function ClassAttendance({
                 <div className="flex items-center gap-3">
                   <Avatar s={s} />
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[15.5px] font-extrabold text-[#08215a]">{s.studentName}</span>
+                    <span className="block break-words leading-snug text-[15.5px] font-extrabold text-[#08215a]">{s.studentName}</span>
+                    {s.fatherName ? (
+                      <span className="block break-words leading-snug text-[12.5px] font-medium text-[#64748B]">Father: {s.fatherName}</span>
+                    ) : null}
                     <span className="mt-0.5 flex items-center gap-1 truncate text-[12.5px] font-semibold text-[#64748B]">
                       <Hash className="h-3.5 w-3.5 shrink-0" />
                       {s.rollNumber || "No roll number"}
