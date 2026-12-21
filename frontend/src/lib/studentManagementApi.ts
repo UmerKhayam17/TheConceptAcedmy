@@ -2926,6 +2926,13 @@ export const publishClassTestResults = (testId: string) =>
     { method: "POST", body: "{}" },
   );
 
+/** Admin: unapprove a class test — parents stop seeing its marks. */
+export const unpublishClassTestResults = (testId: string) =>
+  api<{ _id: string; resultsPublished: boolean }>(`/class-tests/${testId}/unpublish-results`, {
+    method: "POST",
+    body: "{}",
+  });
+
 export const markAcademyAttendance = (body: {
   date: string;
   entries: { studentId: string; status: "present" | "absent" | "late" | "leave" }[];

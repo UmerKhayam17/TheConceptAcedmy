@@ -88,6 +88,12 @@ const publishAll = catchAsync(async (req, res) => {
   res.json({ success: true, data });
 });
 
+/** Unapprove: hide this exam's results from parents again. */
+const unpublishAll = catchAsync(async (req, res) => {
+  const data = await examService.unpublishAllForExam(req.params.id);
+  res.json({ success: true, data });
+});
+
 const awardListPdf = catchAsync(async (req, res) => {
   assertNotParent(req, 'Parents cannot download award lists');
   const subjectId = req.query.subjectId ? String(req.query.subjectId) : undefined;
@@ -188,6 +194,7 @@ module.exports = {
   studentResults,
   publishResult,
   publishAll,
+  unpublishAll,
   awardListPdf,
   marksReportPdf,
   resultPdf,

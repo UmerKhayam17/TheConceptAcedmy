@@ -8,6 +8,8 @@ import { cn } from "@/lib/utils";
 export type PhoneMarksRow = {
   id: string;
   name: string;
+  /** Father's name, shown under the student's name. */
+  father?: string;
   roll: string;
   /** Mark being typed ("" = not entered). */
   value: string;
@@ -102,9 +104,9 @@ export default function PhoneMarksEntry({
         <span className="relative flex flex-wrap items-center gap-1.5">
           <span className="inline-flex rounded-full bg-white/20 px-2.5 py-0.5 text-[11px] font-extrabold uppercase tracking-wide">{typeLabel}</span>
           {published === false ? (
-            <span className="inline-flex rounded-full bg-[#FEF3C7] px-2.5 py-0.5 text-[11px] font-extrabold text-[#92400E]">Waiting for admin to publish</span>
+            <span className="inline-flex rounded-full bg-[#FEF3C7] px-2.5 py-0.5 text-[11px] font-extrabold text-[#92400E]">Unapproved · waiting for admin</span>
           ) : published === true ? (
-            <span className="inline-flex rounded-full bg-[#DCFCE7] px-2.5 py-0.5 text-[11px] font-extrabold text-[#166534]">Published to parents</span>
+            <span className="inline-flex rounded-full bg-[#DCFCE7] px-2.5 py-0.5 text-[11px] font-extrabold text-[#166534]">Approved · parents can see</span>
           ) : null}
         </span>
         <h2 className="relative mt-2 text-[22px] font-extrabold leading-tight">{subject}</h2>
@@ -189,7 +191,8 @@ export default function PhoneMarksEntry({
                     {done && !r.absent ? <CheckCircle2 className="h-5 w-5" /> : initials(r.name)}
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[15px] font-extrabold text-[#08215a]">{r.name}</span>
+                    <span className="block break-words leading-snug text-[15px] font-extrabold text-[#08215a]">{r.name}</span>
+                    {r.father ? <span className="block break-words leading-snug text-[12px] font-medium text-[#64748B]">Father: {r.father}</span> : null}
                     <span className="block truncate text-[12px] font-medium text-[#64748B]">{r.roll || "No roll no."}</span>
                   </span>
                   <span className="flex shrink-0 items-center gap-1.5">

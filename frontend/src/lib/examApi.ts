@@ -167,6 +167,11 @@ export function publishAllExamResults(examId: string) {
   return api<{ modifiedCount: number }>(`/exams/${examId}/publish-all`, { method: "POST" });
 }
 
+/** Admin: unapprove an exam — parents stop seeing its results. */
+export function unpublishAllExamResults(examId: string) {
+  return api<{ modifiedCount: number }>(`/exams/${examId}/unpublish-all`, { method: "POST" });
+}
+
 export function fetchStudentExamResults(studentId: string) {
   return api<ExamResult[]>(`/results/student/${studentId}`);
 }

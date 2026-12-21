@@ -400,6 +400,11 @@ router.post(
   requirePermission('enter_exam_marks'),
   classTestCtrl.publishResults
 );
+router.post(
+  '/class-tests/:id/unpublish-results',
+  requirePermission('enter_exam_marks'),
+  classTestCtrl.unpublishResults
+);
 router.get(
   '/class-tests/:id/marks-report.pdf',
   requireAnyPermission('view_academy_students', 'enter_exam_marks', 'view_results'),

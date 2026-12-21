@@ -343,15 +343,46 @@ async function publishResult(resultId) {
   return result;
 }
 
+/** Every enrolled student has a result covering every subject (mark or absent)? */
+async function examEntryProgress(examId) {
+  const { students } = await getExamStudents(examId);
+  let complete = 0;
+  (students || []).forEach((row) => {
+    const marks = row.result?.subjectMarks || [];
+    const has = (sid) =>
+      marks.some(
+        (sm) =>
+          String(sm.subject?._id || sm.subject) === String(sid) &&
+          (sm.isAbsent || (sm.obtained !== null && sm.obtained !== undefined && sm.obtained !== ''))
+      );
+    const subs = row.subjects || [];
+    if (row.result && subs.length && subs.every((s) => has(s._id || s))) complete += 1;
+  });
+  return { complete, total: (students || []).length };
+}
+
+/** APPROVE: all results of the exam become visible to parents (only once everything is entered). */
 async function publishAllForExam(examId) {
   const exam = await Exam.findById(examId);
   if (!exam) throw new ApiError(404, 'Exam not found');
+  const { complete, total } = await examEntryProgress(examId);
+  if (!total || complete < total) {
+    throw new ApiError(400, `Enter all results before approving (${complete} of ${total} students complete)`);
+  }
   const newlyPublished = await Result.find({ exam: examId, isPublished: { $ne: true } })
     .select('_id academyStudent percentage')
     .lean();
   const res = await Result.updateMany({ exam: examId }, { $set: { isPublished: true } });
   await Exam.findByIdAndUpdate(examId, { status: 'completed' });
   parentNotify.examResultsPublished(newlyPublished.map((r) => ({ ...r, exam: { title: exam.title } })));
+  return { modifiedCount: res.modifiedCount };
+}
+
+/** UNAPPROVE: parents stop seeing every result of this exam. */
+async function unpublishAllForExam(examId) {
+  const exam = await Exam.findById(examId);
+  if (!exam) throw new ApiError(404, 'Exam not found');
+  const res = await Result.updateMany({ exam: examId }, { $set: { isPublished: false } });
   return { modifiedCount: res.modifiedCount };
 }
 
@@ -374,5 +405,7 @@ module.exports = {
   getExamResults,
   publishResult,
   publishAllForExam,
+  unpublishAllForExam,
+  examEntryProgress,
   studentPublishedResults,
 };

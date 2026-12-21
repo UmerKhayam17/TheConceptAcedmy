@@ -39,6 +39,7 @@ import {
   fetchClassTestEntry,
   fetchClassTestMarksReportPdf,
   publishClassTestResults,
+  unpublishClassTestResults,
   saveClassTestMarks,
   uploadClassTestPaper,
   type AcademyClassTest,
@@ -305,6 +306,9 @@ export default function ClassTestMarksPage({
     setMarks(draft);
   }, [entry]);
 
+  // Saved on the server (approval uses saved marks, not unsaved typing).
+  const savedEnteredCount = rows.filter((r) => r.assessment != null).length;
+  const allSavedEntered = rows.length > 0 && savedEnteredCount === rows.length;
   const marksEnteredCount = useMemo(
     () =>
       rows.filter((r) => {
@@ -363,15 +367,25 @@ export default function ClassTestMarksPage({
       toast({ title: "Save failed", description: e.message, variant: "destructive" }),
   });
 
-  // Admin publishes the test's results: until then parents can't see these marks.
+  // Admin APPROVES the test's results: until then parents can't see these marks.
   const publishMut = useMutation({
     mutationFn: () => publishClassTestResults(testId),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["class-test-entry", testId] });
       qc.invalidateQueries({ queryKey: ["class-tests"] });
-      toast({ title: "Results published", description: "Parents can now see these marks and have been notified." });
+      toast({ title: "Results approved", description: "Parents can now see these marks and have been notified." });
     },
-    onError: (e: Error) => toast({ title: "Could not publish", description: e.message, variant: "destructive" }),
+    onError: (e: Error) => toast({ title: "Could not approve", description: e.message, variant: "destructive" }),
+  });
+  // Admin UNAPPROVES: parents stop seeing these marks.
+  const unpublishMut = useMutation({
+    mutationFn: () => unpublishClassTestResults(testId),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["class-test-entry", testId] });
+      qc.invalidateQueries({ queryKey: ["class-tests"] });
+      toast({ title: "Results unapproved", description: "Parents can no longer see these marks." });
+    },
+    onError: (e: Error) => toast({ title: "Could not unapprove", description: e.message, variant: "destructive" }),
   });
 
   // Whole-class marks report for this test (PDF download).
@@ -511,6 +525,7 @@ export default function ClassTestMarksPage({
           return {
             id: r.student._id,
             name: r.student.studentName,
+            father: r.student.fatherName || "",
             roll: r.student.rollNumber || "",
             value: c.obtained,
             absent: c.isAbsent,
@@ -561,30 +576,6 @@ export default function ClassTestMarksPage({
                 {createdBy !== "—" ? ` · Created by ${createdBy}` : ""}
                 {teacherName !== "—" ? ` · Teacher ${teacherName}` : ""}
               </p>
-            </div>
-          </div>
-          <div className="flex shrink-0 flex-col items-stretch gap-2 sm:items-end">
-            {test.resultsPublished === false ? (
-              <span className="inline-flex items-center justify-center rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-800">
-                Results not published — parents can't see these marks yet
-              </span>
-            ) : (
-              <span className="inline-flex items-center justify-center rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-800">
-                Results published to parents
-              </span>
-            )}
-            <div className="flex flex-wrap gap-2 sm:justify-end">
-              {role !== "teacher" && test.resultsPublished === false ? (
-                <Button
-                  type="button"
-                  size="sm"
-                  onClick={() => publishMut.mutate()}
-                  disabled={publishMut.isPending || marksEnteredCount === 0}
-                  title={marksEnteredCount === 0 ? "Enter marks first" : "Show these marks to parents and notify them"}
-                >
-                  {publishMut.isPending ? "Publishing…" : "Publish results"}
-                </Button>
-              ) : null}
             </div>
           </div>
           <div className="hidden shrink-0 rounded-lg bg-primary/10 px-3 py-2 max-w-[15rem] xl:block">
@@ -661,6 +652,48 @@ export default function ClassTestMarksPage({
             ))}
           </select>
           <FilterToolbarActions>
+            {/* Approval status + Approve / Unapprove (admin) */}
+              {test.resultsPublished === false ? (
+                <span className="inline-flex items-center justify-center rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-800">
+                  Unapproved · parents can't see these marks
+                </span>
+              ) : (
+                <span className="inline-flex items-center justify-center rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-800">
+                  Approved · parents can see these marks
+                </span>
+              )}
+                {role !== "teacher" && test.resultsPublished === false ? (
+                  allSavedEntered ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      className="gap-1.5"
+                      onClick={() => publishMut.mutate()}
+                      disabled={publishMut.isPending}
+                      title="Show these marks to parents and notify them"
+                    >
+                      <CheckCircle2 className="h-4 w-4" />
+                      {publishMut.isPending ? "Approving…" : "Approve results"}
+                    </Button>
+                  ) : (
+                    <span className="text-xs font-medium text-slate-500">
+                      Approve appears when all results are entered ({savedEnteredCount}/{rows.length})
+                    </span>
+                  )
+                ) : null}
+                {role !== "teacher" && test.resultsPublished !== false ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="gap-1.5 border-amber-300 text-amber-800 hover:bg-amber-50"
+                    onClick={() => unpublishMut.mutate()}
+                    disabled={unpublishMut.isPending}
+                    title="Hide these marks from parents again"
+                  >
+                    {unpublishMut.isPending ? "Unapproving…" : "Unapprove"}
+                  </Button>
+                ) : null}
             <AwardListButton
               testId={testId}
               size="default"

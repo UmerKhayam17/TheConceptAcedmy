@@ -575,7 +575,7 @@ export default function ReportCardPanel({ caps: _caps }: { caps: ModuleActionCap
         <>
           <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
             <PanelStatCard
-              label="Published Tests"
+              label="Tests with results"
               value={listLoading && showTests ? "…" : publishedTestCount}
               hint={classId ? "Selected class" : "All classes"}
               icon={ClipboardList}
@@ -583,7 +583,7 @@ export default function ReportCardPanel({ caps: _caps }: { caps: ModuleActionCap
               iconClass="text-[#2563eb]"
             />
             <PanelStatCard
-              label="Published Exams"
+              label="Exams with results"
               value={listLoading && showExams ? "…" : publishedExamCount}
               hint={classId ? "Selected class" : "All classes"}
               icon={Award}
@@ -693,10 +693,10 @@ export default function ReportCardPanel({ caps: _caps }: { caps: ModuleActionCap
               <div>
                 <p className="text-sm font-semibold text-[#1a2b4b]">
                   {kind === "all"
-                    ? "Published tests & exams"
+                    ? "Tests & exams with results"
                     : kind === "test"
-                      ? "Published class tests"
-                      : "Published term exams"}
+                      ? "Class tests with results"
+                      : "Term exams with results"}
                 </p>
                 <p className="text-xs text-slate-500">
                   {listLoading

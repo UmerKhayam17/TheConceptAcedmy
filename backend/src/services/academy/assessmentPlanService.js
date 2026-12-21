@@ -272,6 +272,7 @@ async function listAssignments(sessionId, { category, planItemId, status } = {},
   }
 
   await require('../exam/marksProgressService').attachAssignmentProgress(rows);
+  await attachResultsApproval(rows);
 
   const { plan } = await getOrCreatePlan(sessionId);
   return {
@@ -777,6 +778,55 @@ async function notifyParentsForAssignment(session, assignment) {
     // eslint-disable-next-line no-console
     console.error('[assessment-assignment] parent notify failed:', err.message);
   }
+}
+
+/**
+ * Results approval per assignment (for the Tests / Exams list pages):
+ *   tests → how many subject tests are approved; exams → approved when every result is approved.
+ * Adds a.resultsApproval = { approved, total, state: 'approved' | 'partial' | 'unapproved' | 'none' }.
+ */
+async function attachResultsApproval(rows) {
+  if (!rows || !rows.length) return rows;
+  const AcademyClassTest = require('../../models/academy/AcademyClassTest');
+  const Result = require('../../models/Result');
+  const idOf = (v) => String((v && v._id) || v || '');
+  const testIds = [];
+  const examIds = [];
+  rows.forEach((a) => {
+    if (a.category === 'exam') {
+      if (a.examId) examIds.push(idOf(a.examId));
+    } else {
+      (a.papers || []).forEach((p) => p.classTestId && testIds.push(idOf(p.classTestId)));
+    }
+  });
+  const tests = testIds.length
+    ? await AcademyClassTest.find({ _id: { $in: testIds } }).select('_id resultsPublished').lean()
+    : [];
+  const testApproved = new Map(tests.map((t) => [String(t._id), t.resultsPublished !== false]));
+  const examCounts = new Map();
+  if (examIds.length) {
+    const agg = await Result.aggregate([
+      { $match: { exam: { $in: examIds.map((x) => new (require('mongoose').Types.ObjectId)(x)) } } },
+      { $group: { _id: '$exam', total: { $sum: 1 }, approved: { $sum: { $cond: ['$isPublished', 1, 0] } } } },
+    ]);
+    agg.forEach((g) => examCounts.set(String(g._id), { total: g.total, approved: g.approved }));
+  }
+  const stateOf = (approved, total) =>
+    !total ? 'none' : approved === total ? 'approved' : approved ? 'partial' : 'unapproved';
+  rows.forEach((a) => {
+    if (a.category === 'exam') {
+      const c = examCounts.get(idOf(a.examId)) || { total: 0, approved: 0 };
+      // An exam is approved as a whole (all results), so partial counts as unapproved.
+      const state = !c.total ? 'none' : c.approved === c.total ? 'approved' : 'unapproved';
+      a.resultsApproval = { approved: c.approved, total: c.total, state };
+    } else {
+      const ids = (a.papers || []).map((p) => p.classTestId && idOf(p.classTestId)).filter(Boolean);
+      const known = ids.filter((id) => testApproved.has(id));
+      const approved = known.filter((id) => testApproved.get(id)).length;
+      a.resultsApproval = { approved, total: known.length, state: stateOf(approved, known.length) };
+    }
+  });
+  return rows;
 }
 
 async function getPublishedDateSheet(sessionId, { classId, sectionId } = {}) {

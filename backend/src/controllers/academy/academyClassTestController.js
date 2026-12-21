@@ -152,12 +152,21 @@ const toppersPdf = catchAsync(async (req, res) => {
 const publishResults = catchAsync(async (req, res) => {
   assertNotParent(req, 'Parents cannot publish results');
   if (isTeacherRole(req)) throw new ApiError(403, 'Only an admin can publish results');
-  const data = await classTestService.publishClassTestResults(req.params.id, req.user._id);
+  const data = await classTestService.publishClassTestResults(req.params.id, req.user._id, req.user, req.query.sessionId);
+  res.json({ success: true, data });
+});
+
+/** Admin only: unapprove — parents stop seeing this test's marks. */
+const unpublishResults = catchAsync(async (req, res) => {
+  assertNotParent(req, 'Parents cannot change approvals');
+  if (isTeacherRole(req)) throw new ApiError(403, 'Only an admin can unapprove results');
+  const data = await classTestService.unpublishClassTestResults(req.params.id);
   res.json({ success: true, data });
 });
 
 module.exports = {
   publishResults,
+  unpublishResults,
   list,
   create,
   getEntry,

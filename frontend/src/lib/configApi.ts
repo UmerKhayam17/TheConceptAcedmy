@@ -550,6 +550,8 @@ export type AssessmentAssignment = {
   status: "draft" | "published";
   examId?: string;
   publishedAt?: string;
+  /** Results approval (parents see results only when approved). */
+  resultsApproval?: { approved: number; total: number; state: "approved" | "partial" | "unapproved" | "none" };
 };
 
 export type AssessmentAssignmentsPayload = {

@@ -303,10 +303,21 @@ async function saveClassTestMarks(testId, entries, userId, actor, sessionId) {
   return { savedCount: saved.length, records: saved };
 }
 
-/** Admin publishes a class test's results: parents can now see the marks and are notified. */
-async function publishClassTestResults(testId, userId) {
+/**
+ * Admin APPROVES a class test's results: parents can now see the marks and are notified.
+ * Only when every student has a mark or is marked absent.
+ */
+async function publishClassTestResults(testId, userId, actor, sessionId) {
   const test = await AcademyClassTest.findById(testId);
   if (!test) throw new ApiError(404, 'Class test not found');
+  if (test.resultsPublished === false) {
+    const entry = await getClassTestMarksEntry(testId, actor, sessionId);
+    const rows = entry.students || [];
+    const done = rows.filter((r) => r.assessment).length;
+    if (!rows.length || done < rows.length) {
+      throw new ApiError(400, `Enter all results before approving (${done} of ${rows.length} entered)`);
+    }
+  }
   const already = test.resultsPublished !== false;
   test.resultsPublished = true;
   test.resultsPublishedAt = new Date();
@@ -320,6 +331,17 @@ async function publishClassTestResults(testId, userId) {
     if (marks.length) require('../parentNotifyService').marksPosted(marks);
   }
   return { _id: String(test._id), resultsPublished: true, resultsPublishedAt: test.resultsPublishedAt, alreadyPublished: already };
+}
+
+/** Admin UNAPPROVES a class test: parents can no longer see these marks. */
+async function unpublishClassTestResults(testId) {
+  const test = await AcademyClassTest.findById(testId);
+  if (!test) throw new ApiError(404, 'Class test not found');
+  test.resultsPublished = false;
+  test.resultsPublishedAt = null;
+  test.resultsPublishedBy = null;
+  await test.save();
+  return { _id: String(test._id), resultsPublished: false };
 }
 
 async function uploadStudentTestPaper(testId, studentId, file, actor, sessionId) {
@@ -372,6 +394,7 @@ async function removeClassTest(id, { deleteSeries = false } = {}, actor, session
 
 module.exports = {
   publishClassTestResults,
+  unpublishClassTestResults,
   createClassTest,
   listClassTests,
   getClassTestById,

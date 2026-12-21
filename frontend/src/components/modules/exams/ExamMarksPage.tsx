@@ -15,7 +15,6 @@ import {
   Loader2,
   Save,
   Search,
-  Send,
   Users,
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
@@ -29,7 +28,7 @@ import {
   fetchExamResults,
   fetchExamStudents,
   publishAllExamResults,
-  publishResult,
+  unpublishAllExamResults,
   resultPdfUrl,
   saveExamMarks,
   uploadExamPaper,
@@ -202,14 +201,25 @@ export default function ExamMarksPage({
     onError: (e: Error) => toast({ title: "Save failed", description: e.message, variant: "destructive" }),
   });
 
+  // APPROVE: all results visible to parents (only once everything is entered).
   const publishAllMut = useMutation({
     mutationFn: publishAllExamResults,
     onSuccess: (data) => {
       qc.invalidateQueries({ queryKey: ["exam-results", examId] });
       qc.invalidateQueries({ queryKey: ["exams"] });
-      toast({ title: `Published ${data.modifiedCount} result(s)` });
+      toast({ title: "Exam approved", description: `${data.modifiedCount} result(s) are now visible to parents.` });
     },
-    onError: (e: Error) => toast({ title: "Publish failed", description: e.message, variant: "destructive" }),
+    onError: (e: Error) => toast({ title: "Could not approve", description: e.message, variant: "destructive" }),
+  });
+  // UNAPPROVE: hide every result of this exam from parents again.
+  const unpublishAllMut = useMutation({
+    mutationFn: unpublishAllExamResults,
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["exam-results", examId] });
+      qc.invalidateQueries({ queryKey: ["exams"] });
+      toast({ title: "Exam unapproved", description: "Parents can no longer see these results." });
+    },
+    onError: (e: Error) => toast({ title: "Could not unapprove", description: e.message, variant: "destructive" }),
   });
 
   const subjects = examData?.subjects || [];
@@ -478,6 +488,23 @@ export default function ExamMarksPage({
   const marksPct =
     marksCellsTotal > 0 ? Math.round((marksEnteredCount / marksCellsTotal) * 100) : 0;
   const publishedCount = results.filter((r) => r.isPublished).length;
+  // Approved = every result is visible to parents. Approve only once every student has every subject entered.
+  const examApproved = results.length > 0 && publishedCount === results.length;
+  const completeStudents = studentRows.filter((row) => {
+    const sm = row.result?.subjectMarks || [];
+    const subs = row.subjects || [];
+    return (
+      Boolean(row.result) &&
+      subs.length > 0 &&
+      subs.every((s) =>
+        sm.some((m) => {
+          const sid = typeof m.subject === "object" && m.subject ? (m.subject as { _id?: string })._id : m.subject;
+          return String(sid) === String(s._id) && (m.isAbsent || (m.obtained !== null && m.obtained !== undefined));
+        }),
+      )
+    );
+  }).length;
+  const allResultsEntered = studentRows.length > 0 && completeStudents === studentRows.length;
   const createdBy = createdByLabel(selectedExam?.createdBy);
 
   const downloadPdf = async (resultId: string) => {
@@ -554,6 +581,7 @@ export default function ExamMarksPage({
           return {
             id: sid,
             name: row.student.studentName,
+            father: row.student.fatherName || "",
             roll: row.student.rollNumber || "",
             value: c.obtained,
             absent: c.isAbsent,
@@ -647,9 +675,9 @@ export default function ExamMarksPage({
               iconColor="#7C3AED"
             />
             <MetricCard
-              title="Published"
+              title={examApproved ? "Approved" : "Unapproved"}
               value={`${publishedCount} / ${results.length || studentRows.length}`}
-              description="Result cards released"
+              description={examApproved ? "Visible to parents" : "Hidden from parents"}
               icon={FileText}
               iconBg="#FCE7F3"
               iconColor="#DB2777"
@@ -689,21 +717,39 @@ export default function ExamMarksPage({
                     {saveMarksMut.isPending ? "Saving…" : "Save draft"}
                   </Button>
                 )}
-                {canPublish && (
+                {canPublish && !examApproved && allResultsEntered && (
                   <Button
                     type="button"
                     size="default"
-                    variant="outline"
                     className="h-10 inline-flex items-center gap-1.5"
                     onClick={() => publishAllMut.mutate(examId)}
                     disabled={publishAllMut.isPending}
+                    title="Show all results to parents and notify them"
                   >
                     {publishAllMut.isPending ? (
                       <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
                     ) : (
-                      <Send className="h-3.5 w-3.5 shrink-0" />
+                      <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
                     )}
-                    {publishAllMut.isPending ? "Publishing…" : "Publish all"}
+                    {publishAllMut.isPending ? "Approving…" : "Approve"}
+                  </Button>
+                )}
+                {canPublish && !examApproved && !allResultsEntered && (
+                  <span className="self-center text-xs font-medium text-slate-500">
+                    Approve appears when all results are entered ({completeStudents}/{studentRows.length})
+                  </span>
+                )}
+                {canPublish && examApproved && (
+                  <Button
+                    type="button"
+                    size="default"
+                    variant="outline"
+                    className="h-10 inline-flex items-center gap-1.5 border-amber-300 text-amber-800 hover:bg-amber-50"
+                    onClick={() => unpublishAllMut.mutate(examId)}
+                    disabled={unpublishAllMut.isPending}
+                    title="Hide all results from parents again"
+                  >
+                    {unpublishAllMut.isPending ? "Unapproving…" : "Unapprove"}
                   </Button>
                 )}
               </FilterToolbarActions>
@@ -1061,7 +1107,7 @@ export default function ExamMarksPage({
                                     r.isPublished && "bg-emerald-600 hover:bg-emerald-600",
                                   )}
                                 >
-                                  {r.isPublished ? "Published" : "Draft"}
+                                  {r.isPublished ? "Approved" : "Unapproved"}
                                 </Badge>
                               </td>
                               <td className="p-3 text-right">
@@ -1077,23 +1123,6 @@ export default function ExamMarksPage({
                                   >
                                     <FileDown className="h-4 w-4" />
                                   </Button>
-                                  {canPublish && !r.isPublished && (
-                                    <Button
-                                      type="button"
-                                      size="icon"
-                                      variant="ghost"
-                                      className="h-8 w-8 text-emerald-600 hover:text-emerald-700"
-                                      title="Publish"
-                                      aria-label="Publish"
-                                      onClick={async () => {
-                                        await publishResult(r._id);
-                                        refetchResults();
-                                        toast({ title: "Published" });
-                                      }}
-                                    >
-                                      <Send className="h-4 w-4" />
-                                    </Button>
-                                  )}
                                 </div>
                               </td>
                             </tr>

@@ -82,6 +82,26 @@ import MarksReportButton from "@/components/modules/exams/MarksReportButton";
 import { MarksProgressCell, SubjectNamesByMarks, sumProgress } from "@/components/modules/exams/MarksProgress";
 import { matchesPanelSearch } from "@/lib/panelSearch";
 
+/** Results approval: Approved (parents can see) or Unapproved. */
+function ApprovalBadge({
+  approval,
+}: {
+  approval?: { approved: number; total: number; state: "approved" | "partial" | "unapproved" | "none" };
+}) {
+  const ok = approval?.state === "approved";
+  return (
+    <span
+      className={cn(
+        "inline-flex rounded-full border px-2 py-0.5 text-[10px] font-semibold",
+        ok ? "bg-emerald-100 text-emerald-800 border-emerald-200" : "bg-amber-100 text-amber-800 border-amber-200",
+      )}
+      title={ok ? "Parents can see these results" : "Parents can't see these results yet"}
+    >
+      {ok ? "Approved" : "Unapproved"}
+    </span>
+  );
+}
+
 /** Modal frame — same as the Student Fee Details / Announcement modals (navy header, white ×). */
 function assessmentDialogShell(maxWidth: string) {
   return cn(
@@ -287,7 +307,10 @@ export default function AssignAssessmentsPanel({
         const sid = idOf(t.sectionId);
         if (sid && sid !== sectionFilter) return false;
       }
-      if (statusFilter === "draft") return false;
+      if (statusFilter) {
+        const approved = t.resultsPublished !== false;
+        if (statusFilter === "approved" ? !approved : approved) return false;
+      }
       return matchesPanelSearch(search, [
         t.title,
         t.seriesLabel,
@@ -309,7 +332,10 @@ export default function AssignAssessmentsPanel({
         const sid = idOf(a.sectionId);
         if (sid && sid !== sectionFilter) return false;
       }
-      if (statusFilter && a.status !== statusFilter) return false;
+      if (statusFilter) {
+        const approved = a.resultsApproval?.state === "approved";
+        if (statusFilter === "approved" ? !approved : approved) return false;
+      }
       return matchesPanelSearch(search, [
         a.name,
         classNameOf(a),
@@ -544,8 +570,8 @@ export default function AssignAssessmentsPanel({
                 onChange={(e) => setStatusFilter(e.target.value)}
               >
                 <option value="">All</option>
-                <option value="draft">Draft</option>
-                <option value="published">Published</option>
+                <option value="approved">Approved</option>
+                <option value="unapproved">Unapproved</option>
               </select>
             </div>
           </div>
@@ -635,13 +661,13 @@ export default function AssignAssessmentsPanel({
                     {a.status === "published" ? (
                       <MarksProgressCell list={visiblePapers.map((p) => p.marksProgress)} single={visiblePapers.length === 1} />
                     ) : (
-                      <span className="text-xs text-muted-foreground">Publish to enter marks</span>
+                      <span className="text-xs text-muted-foreground" title="Use the Publish button in Action to publish the date sheet. Teachers can then enter marks.">
+                        Marks entry starts after the date sheet is published
+                      </span>
                     )}
                   </td>
                   <td className="p-2.5">
-                    <Badge variant={a.status === "published" ? "default" : "secondary"} className="text-[10px] capitalize">
-                      {a.status}
-                    </Badge>
+                    <ApprovalBadge approval={a.resultsApproval} />
                   </td>
                   <td
                     className="p-2.5 text-right whitespace-nowrap"
@@ -747,7 +773,13 @@ export default function AssignAssessmentsPanel({
                     <MarksProgressCell list={[t.marksProgress]} single />
                   </td>
                   <td className="p-2.5">
-                    <Badge variant="default" className="text-[10px]">Published</Badge>
+                    <ApprovalBadge
+                      approval={{
+                        approved: t.resultsPublished === false ? 0 : 1,
+                        total: 1,
+                        state: t.resultsPublished === false ? "unapproved" : "approved",
+                      }}
+                    />
                   </td>
                   <td
                     className="p-2.5 text-right space-x-1 whitespace-nowrap"
@@ -856,8 +888,8 @@ function PublishButton({
       size="icon"
       variant="ghost"
       className="h-8 w-8 text-emerald-600 hover:text-emerald-700"
-      title="Publish"
-      aria-label="Publish"
+      title="Publish the date sheet (teachers can then enter marks)"
+      aria-label="Publish the date sheet"
       onClick={() => mut.mutate()}
       disabled={mut.isPending}
     >
