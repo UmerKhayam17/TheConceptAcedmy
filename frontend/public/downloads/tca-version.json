@@ -1,9 +1,9 @@
 {
-  "versionCode": 3651176,
-  "versionName": "2026.12.10",
+  "versionCode": 3667108,
+  "versionName": "2026.12.21",
   "apk": "/downloads/tca.apk",
-  "size": 14198472,
-  "sha256": "046825bb0d3a5e75843265262f8c6913101fa13b340f6dfea90346e743e3fb25",
-  "notes": "Reports now open on screen, and Save stores them straight on your phone.",
+  "size": 15652766,
+  "sha256": "990a32359ec02fffbac62d9117650ce5d3bdf77656ee90ff53028690f51ccbb3",
+  "notes": "Results now show Approved / Unapproved; admins approve per subject. Teacher app shows full student names with father's name. Notification bell fixes.",
   "force": false
 }
