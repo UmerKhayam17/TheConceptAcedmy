@@ -1089,7 +1089,7 @@ function TestSubjectsDialog({
   };
   return (
     <Dialog open={Boolean(assignment)} onOpenChange={onOpenChange}>
-      <DialogContent className={assessmentDialogShell("sm:max-w-5xl")}>
+      <DialogContent className={assessmentDialogShell("sm:max-w-[min(95vw,88rem)]")}>
         <DialogHeader className="shrink-0 space-y-1 bg-primary px-6 py-4 pr-12 text-left text-primary-foreground">
           <DialogTitle className="flex items-center gap-3 text-xl font-semibold text-primary-foreground">
             <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-primary-foreground/15">
