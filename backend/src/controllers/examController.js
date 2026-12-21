@@ -88,6 +88,16 @@ const publishAll = catchAsync(async (req, res) => {
   res.json({ success: true, data });
 });
 
+/** Approve / unapprove chosen subjects: { subjectIds: [], approve: true|false } */
+const subjectApproval = catchAsync(async (req, res) => {
+  const data = await examService.setExamSubjectApproval(
+    req.params.id,
+    req.body?.subjectIds,
+    req.body?.approve !== false
+  );
+  res.json({ success: true, data });
+});
+
 /** Unapprove: hide this exam's results from parents again. */
 const unpublishAll = catchAsync(async (req, res) => {
   const data = await examService.unpublishAllForExam(req.params.id);
@@ -195,6 +205,7 @@ module.exports = {
   publishResult,
   publishAll,
   unpublishAll,
+  subjectApproval,
   awardListPdf,
   marksReportPdf,
   resultPdf,

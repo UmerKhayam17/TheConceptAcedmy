@@ -167,6 +167,14 @@ export function publishAllExamResults(examId: string) {
   return api<{ modifiedCount: number }>(`/exams/${examId}/publish-all`, { method: "POST" });
 }
 
+/** Admin: approve / unapprove chosen subjects of an exam. */
+export function setExamSubjectApproval(examId: string, subjectIds: string[], approve: boolean) {
+  return api<{ changed: string[]; skipped: { subjectId: string; reason: string }[]; examApproved: boolean }>(
+    `/exams/${examId}/subject-approval`,
+    { method: "POST", body: JSON.stringify({ subjectIds, approve }) },
+  );
+}
+
 /** Admin: unapprove an exam — parents stop seeing its results. */
 export function unpublishAllExamResults(examId: string) {
   return api<{ modifiedCount: number }>(`/exams/${examId}/unpublish-all`, { method: "POST" });

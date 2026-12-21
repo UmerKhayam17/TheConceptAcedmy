@@ -373,7 +373,10 @@ async function publishAllForExam(examId) {
     .select('_id academyStudent percentage')
     .lean();
   const res = await Result.updateMany({ exam: examId }, { $set: { isPublished: true } });
-  await Exam.findByIdAndUpdate(examId, { status: 'completed' });
+  await Exam.findByIdAndUpdate(examId, {
+    status: 'completed',
+    approvedSubjects: (exam.dateSheet || []).map((d) => d.subject).filter(Boolean),
+  });
   parentNotify.examResultsPublished(newlyPublished.map((r) => ({ ...r, exam: { title: exam.title } })));
   return { modifiedCount: res.modifiedCount };
 }
@@ -383,7 +386,62 @@ async function unpublishAllForExam(examId) {
   const exam = await Exam.findById(examId);
   if (!exam) throw new ApiError(404, 'Exam not found');
   const res = await Result.updateMany({ exam: examId }, { $set: { isPublished: false } });
+  await Exam.findByIdAndUpdate(examId, { approvedSubjects: [] });
   return { modifiedCount: res.modifiedCount };
+}
+
+/** Per subject: are all enrolled students' marks (or absent) entered? */
+async function examSubjectComplete(examId, subjectId) {
+  const { students } = await getExamStudents(examId);
+  const sid = String(subjectId);
+  const enrolled = (students || []).filter((row) => (row.subjects || []).some((s) => String(s._id || s) === sid));
+  const done = enrolled.filter((row) =>
+    (row.result?.subjectMarks || []).some(
+      (sm) =>
+        String(sm.subject?._id || sm.subject) === sid &&
+        (sm.isAbsent || (sm.obtained !== null && sm.obtained !== undefined && sm.obtained !== ''))
+    )
+  ).length;
+  return { done, total: enrolled.length, complete: enrolled.length > 0 && done === enrolled.length };
+}
+
+/**
+ * Approve / unapprove chosen subjects of an exam. Parents see the exam (one result card) only
+ * when EVERY subject is approved; unapproving any subject hides it again.
+ */
+async function setExamSubjectApproval(examId, subjectIds, approve) {
+  const exam = await Exam.findById(examId);
+  if (!exam) throw new ApiError(404, 'Exam not found');
+  const ids = [...new Set((subjectIds || []).map(String))];
+  if (!ids.length) throw new ApiError(400, 'Choose at least one subject');
+  const current = new Set((exam.approvedSubjects || []).map(String));
+  const done = [];
+  const skipped = [];
+  for (const sid of ids) {
+    if (approve) {
+      const prog = await examSubjectComplete(examId, sid);
+      if (!prog.complete) {
+        skipped.push({ subjectId: sid, reason: `marks missing (${prog.done}/${prog.total})` });
+        continue;
+      }
+      current.add(sid);
+    } else {
+      current.delete(sid);
+    }
+    done.push(sid);
+  }
+  exam.approvedSubjects = [...current];
+  await exam.save();
+  const allSubjects = (exam.dateSheet || []).map((d) => String(d.subject)).filter(Boolean);
+  const everyApproved = allSubjects.length > 0 && allSubjects.every((s) => current.has(s));
+  if (everyApproved) {
+    const newly = await Result.find({ exam: examId, isPublished: { $ne: true } }).select('_id academyStudent percentage').lean();
+    await Result.updateMany({ exam: examId }, { $set: { isPublished: true } });
+    if (newly.length) parentNotify.examResultsPublished(newly.map((r) => ({ ...r, exam: { title: exam.title } })));
+  } else {
+    await Result.updateMany({ exam: examId }, { $set: { isPublished: false } });
+  }
+  return { changed: done, skipped, examApproved: everyApproved };
 }
 
 async function studentPublishedResults(academyStudentId) {
@@ -406,6 +464,7 @@ module.exports = {
   publishResult,
   publishAllForExam,
   unpublishAllForExam,
+  setExamSubjectApproval,
   examEntryProgress,
   studentPublishedResults,
 };

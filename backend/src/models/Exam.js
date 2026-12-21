@@ -37,6 +37,8 @@ const examSchema = new mongoose.Schema(
     startDate: { type: Date, required: true },
     endDate: { type: Date, required: true },
     dateSheet: [dateSheetEntrySchema],
+    /** Subjects an admin has approved (results visible to parents once every subject is approved). */
+    approvedSubjects: [{ type: mongoose.Schema.Types.ObjectId, ref: 'AcademySubject' }],
     status: {
       type: String,
       enum: ['scheduled', 'ongoing', 'completed', 'cancelled'],

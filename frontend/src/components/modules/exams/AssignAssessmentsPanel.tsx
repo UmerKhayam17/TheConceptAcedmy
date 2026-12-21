@@ -81,6 +81,8 @@ import AwardListButton from "@/components/modules/exams/AwardListButton";
 import MarksReportButton from "@/components/modules/exams/MarksReportButton";
 import { MarksProgressCell, SubjectNamesByMarks, sumProgress } from "@/components/modules/exams/MarksProgress";
 import { matchesPanelSearch } from "@/lib/panelSearch";
+import { publishClassTestResults, unpublishClassTestResults } from "@/lib/studentManagementApi";
+import { setExamSubjectApproval } from "@/lib/examApi";
 
 /** Results approval: Approved (parents can see) or Unapproved. */
 function ApprovalBadge({
@@ -806,7 +808,13 @@ export default function AssignAssessmentsPanel({
       </div>
 
       <TestSubjectsDialog
-        assignment={subjectsAssignment}
+        assignment={
+          subjectsAssignment
+            ? assignments.find((x) => x._id === subjectsAssignment._id) || subjectsAssignment
+            : null
+        }
+        canApprove={caps.canCreate && !isTeacher}
+        onApprovalChanged={invalidate}
         subjectFilter={
           subjectsAssignment && isTeacher
             ? subjectIdsForScope(
@@ -1001,6 +1009,8 @@ function TestSubjectsDialog({
   assignment,
   subjectFilter,
   canEnterMarks = false,
+  canApprove = false,
+  onApprovalChanged,
   onOpenChange,
   onEnterMarks,
   onEnterExam,
@@ -1008,6 +1018,9 @@ function TestSubjectsDialog({
   assignment: AssessmentAssignment | null;
   subjectFilter?: Set<string>;
   canEnterMarks?: boolean;
+  /** Admin: approve / unapprove chosen subjects. */
+  canApprove?: boolean;
+  onApprovalChanged?: () => void;
   onOpenChange: (open: boolean) => void;
   onEnterMarks: (testId: string) => void;
   onEnterExam: (examId: string, subjectId?: string) => void;
@@ -1019,6 +1032,61 @@ function TestSubjectsDialog({
     assignment?.category === "exam" && assignment.examId
       ? String(assignment.examId)
       : "";
+  const { toast } = useToast();
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [approving, setApproving] = useState(false);
+  useEffect(() => setPicked(new Set()), [assignment?._id]);
+  const keyOf = (p: AssessmentPlanPaper) => idOf(p.subjectId) || String(p._id || paperLabel(p));
+  const pickable = papers.filter((p) => (examId ? true : Boolean(p.classTestId)));
+  const allPicked = pickable.length > 0 && pickable.every((p) => picked.has(keyOf(p)));
+  const togglePick = (k: string) =>
+    setPicked((prev) => {
+      const next = new Set(prev);
+      if (next.has(k)) next.delete(k);
+      else next.add(k);
+      return next;
+    });
+  const runApproval = async (approve: boolean) => {
+    const chosen = papers.filter((p) => picked.has(keyOf(p)));
+    if (!chosen.length) return;
+    setApproving(true);
+    const ok: string[] = [];
+    const skipped: string[] = [];
+    try {
+      if (examId) {
+        const res = await setExamSubjectApproval(examId, chosen.map((p) => idOf(p.subjectId)), approve);
+        chosen.forEach((p) => {
+          const sk = res.skipped.find((x) => x.subjectId === idOf(p.subjectId));
+          if (sk) skipped.push(`${paperLabel(p)} (${sk.reason})`);
+          else ok.push(paperLabel(p));
+        });
+      } else {
+        for (const p of chosen) {
+          if (!p.classTestId) continue;
+          try {
+            if (approve) await publishClassTestResults(String(p.classTestId));
+            else await unpublishClassTestResults(String(p.classTestId));
+            ok.push(paperLabel(p));
+          } catch (e) {
+            skipped.push(`${paperLabel(p)} (${e instanceof Error ? e.message.replace(/^Enter all results before approving /, "marks missing ") : "failed"})`);
+          }
+        }
+      }
+      toast({
+        title: ok.length
+          ? `${approve ? "Approved" : "Unapproved"}: ${ok.join(", ")}`
+          : approve
+            ? "Nothing approved"
+            : "Nothing unapproved",
+        description: skipped.length ? `Skipped: ${skipped.join("; ")}` : undefined,
+        variant: ok.length ? undefined : "destructive",
+      });
+      setPicked(new Set());
+      onApprovalChanged?.();
+    } finally {
+      setApproving(false);
+    }
+  };
   return (
     <Dialog open={Boolean(assignment)} onOpenChange={onOpenChange}>
       <DialogContent className={assessmentDialogShell("sm:max-w-5xl")}>
@@ -1056,6 +1124,36 @@ function TestSubjectsDialog({
             </Button>
           ) : null}
         </div>
+        {canApprove && pickable.length ? (
+          <div className="flex flex-wrap items-center gap-2 rounded-md border bg-muted/30 px-3 py-2">
+            <span className="text-sm font-medium text-[#1a2b4b]">Selected: {picked.size}</span>
+            <span className="text-xs text-muted-foreground">
+              {examId
+                ? "Parents see this exam when every subject is approved."
+                : "Only subjects with all marks entered can be approved."}
+            </span>
+            <div className="ml-auto flex gap-2">
+              <Button
+                size="sm"
+                className="h-8 gap-1.5"
+                disabled={!picked.size || approving}
+                onClick={() => void runApproval(true)}
+              >
+                <CheckCircle2 className="h-3.5 w-3.5" />
+                {approving ? "Working…" : "Approve selected"}
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-8 border-amber-300 text-amber-800 hover:bg-amber-50"
+                disabled={!picked.size || approving}
+                onClick={() => void runApproval(false)}
+              >
+                Unapprove selected
+              </Button>
+            </div>
+          </div>
+        ) : null}
         {!papers.length ? (
           <p className="text-sm text-muted-foreground py-4">
             No subjects yet. Open syllabus to set the date, marks, and syllabus for each subject.
@@ -1065,17 +1163,43 @@ function TestSubjectsDialog({
             <table className="w-full text-sm">
               <thead className="bg-muted/50">
                 <tr>
+                  {canApprove ? (
+                    <th className="w-10 p-2.5">
+                      <input
+                        type="checkbox"
+                        aria-label="Select all subjects"
+                        className="h-4 w-4 accent-[#0E234E]"
+                        checked={allPicked}
+                        onChange={() =>
+                          setPicked(allPicked ? new Set() : new Set(pickable.map((p) => keyOf(p))))
+                        }
+                      />
+                    </th>
+                  ) : null}
                   <th className="text-left p-2.5 font-medium">Subject</th>
                   <th className="text-left p-2.5 font-medium">Date</th>
                   <th className="text-left p-2.5 font-medium">Marks</th>
                   <th className="text-left p-2.5 font-medium">Marks entered</th>
                   <th className="text-left p-2.5 font-medium">Syllabus</th>
+                  <th className="text-left p-2.5 font-medium">Approval</th>
                   <th className="text-right p-2.5 font-medium">Action</th>
                 </tr>
               </thead>
               <tbody>
                 {papers.map((p) => (
                   <tr key={p._id || paperLabel(p)} className="border-t">
+                    {canApprove ? (
+                      <td className="p-2.5">
+                        <input
+                          type="checkbox"
+                          aria-label={`Select ${paperLabel(p)}`}
+                          className="h-4 w-4 accent-[#0E234E]"
+                          disabled={!pickable.includes(p)}
+                          checked={picked.has(keyOf(p))}
+                          onChange={() => togglePick(keyOf(p))}
+                        />
+                      </td>
+                    ) : null}
                     <td className="p-2.5 font-medium">{paperLabel(p)}</td>
                     <td className="p-2.5 whitespace-nowrap">{formatPaperDate(p.examDate)}</td>
                     <td className="p-2.5">{p.totalMarks ?? "—"}</td>
@@ -1087,6 +1211,11 @@ function TestSubjectsDialog({
                     </td>
                     <td className="p-2.5 text-muted-foreground max-w-[240px]">
                       <SyllabusText text={p.syllabus} className="block whitespace-pre-wrap" />
+                    </td>
+                    <td className="p-2.5">
+                      <ApprovalBadge
+                        approval={{ approved: p.approved ? 1 : 0, total: 1, state: p.approved ? "approved" : "unapproved" }}
+                      />
                     </td>
                     <td className="p-2.5 text-right whitespace-nowrap">
                       {assignment?.category === "exam" && assignment.examId ? (

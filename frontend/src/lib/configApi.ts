@@ -494,6 +494,8 @@ export type AssessmentPlanPaper = {
   classTestId?: string;
   /** Marks-entry progress (list endpoint only; null while the paper is not published). */
   marksProgress?: MarksProgress | null;
+  /** This subject's results are approved (visible to parents). */
+  approved?: boolean;
 };
 
 /** Students expected for a paper vs how many have marks entered (absent counts as entered). */

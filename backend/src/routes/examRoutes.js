@@ -35,6 +35,7 @@ router.post(
 router.get('/exams/:id/results', requirePermission('view_results'), ctrl.getExamResults);
 router.post('/exams/:id/publish-all', requirePermission('publish_results'), ctrl.publishAll);
 router.post('/exams/:id/unpublish-all', requirePermission('publish_results'), ctrl.unpublishAll);
+router.post('/exams/:id/subject-approval', requirePermission('publish_results'), ctrl.subjectApproval);
 router.get('/results/student/:id', requirePermission('view_results'), ctrl.studentResults);
 router.patch('/results/:id/publish', requirePermission('publish_results'), ctrl.publishResult);
 router.get('/results/:id/pdf', requirePermission('view_results'), ctrl.resultPdf);

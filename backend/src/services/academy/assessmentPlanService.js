@@ -803,6 +803,10 @@ async function attachResultsApproval(rows) {
     ? await AcademyClassTest.find({ _id: { $in: testIds } }).select('_id resultsPublished').lean()
     : [];
   const testApproved = new Map(tests.map((t) => [String(t._id), t.resultsPublished !== false]));
+  const examDocs = examIds.length
+    ? await require('../../models/Exam').find({ _id: { $in: examIds } }).select('_id approvedSubjects').lean()
+    : [];
+  const examApprovedSubs = new Map(examDocs.map((e) => [String(e._id), new Set((e.approvedSubjects || []).map(String))]));
   const examCounts = new Map();
   if (examIds.length) {
     const agg = await Result.aggregate([
@@ -819,11 +823,18 @@ async function attachResultsApproval(rows) {
       // An exam is approved as a whole (all results), so partial counts as unapproved.
       const state = !c.total ? 'none' : c.approved === c.total ? 'approved' : 'unapproved';
       a.resultsApproval = { approved: c.approved, total: c.total, state };
+      const subs = examApprovedSubs.get(idOf(a.examId)) || new Set();
+      (a.papers || []).forEach((p) => {
+        p.approved = state === 'approved' || subs.has(idOf(p.subjectId));
+      });
     } else {
       const ids = (a.papers || []).map((p) => p.classTestId && idOf(p.classTestId)).filter(Boolean);
       const known = ids.filter((id) => testApproved.has(id));
       const approved = known.filter((id) => testApproved.get(id)).length;
       a.resultsApproval = { approved, total: known.length, state: stateOf(approved, known.length) };
+      (a.papers || []).forEach((p) => {
+        p.approved = Boolean(p.classTestId && testApproved.get(idOf(p.classTestId)));
+      });
     }
   });
   return rows;
