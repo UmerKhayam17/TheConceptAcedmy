@@ -585,6 +585,10 @@ async function upsertAssignmentPapers(sessionId, assignmentId, papersInput, user
         if (prev?.classTestId) {
           throw new ApiError(400, 'Cannot remove a subject that already has a published class test');
         }
+        if (published && doc.category === 'exam' && doc.examId && prev) {
+          const hasMarks = await Result.exists({ exam: doc.examId, 'subjectMarks.subject': prev.subjectId });
+          if (hasMarks) throw new ApiError(400, 'Cannot remove a subject that already has exam marks');
+        }
         existingBySubject.delete(sid);
         continue;
       }
@@ -595,7 +599,7 @@ async function upsertAssignmentPapers(sessionId, assignmentId, papersInput, user
         syllabus: parsed.syllabus,
         classTestId: prev?.classTestId,
       };
-      if (published && !nextPaper.classTestId) {
+      if (published && doc.category === 'test' && !nextPaper.classTestId && paperReady(nextPaper)) {
         const created = await createClassTestFromPaper(doc, nextPaper, userId);
         nextPaper.classTestId = created._id;
         emitModuleSync('exam', 'class-test', 'created', { sessionId: String(sessionId) });
@@ -626,8 +630,42 @@ async function upsertAssignmentPapers(sessionId, assignmentId, papersInput, user
   doc.updatedBy = userId;
   await doc.save();
 
+  if (published && doc.category === 'exam') await syncExamDateSheetFromAssignment(doc);
+
+  // No separate Publish step: once a subject has marks and a date, the test / exam goes live
+  // (teachers can enter marks; parents get the schedule notification).
+  if (doc.status === 'draft' && assignmentReady(doc)) {
+    return publishAssignment(sessionId, doc._id, userId, actor, { auto: true });
+  }
+
   const populated = await AssessmentAssignment.findById(doc._id).populate(ASSIGN_POPULATE);
   return { assignment: populated };
+}
+
+/** Keep a published exam's date sheet in step with its assignment papers (dates / marks / syllabus). */
+async function syncExamDateSheetFromAssignment(doc) {
+  if (!doc.examId) return;
+  const exam = await Exam.findById(doc.examId);
+  if (!exam) return;
+  const ready = (doc.papers || []).filter(paperReady);
+  if (!ready.length) return;
+  const prevBySubject = new Map((exam.dateSheet || []).map((e) => [String(e.subject), e]));
+  exam.dateSheet = ready.map((p) => {
+    const prev = prevBySubject.get(String(p.subjectId));
+    return {
+      subject: p.subjectId,
+      date: p.examDate,
+      startTime: prev?.startTime || '09:00',
+      endTime: prev?.endTime || '12:00',
+      totalMarks: p.totalMarks,
+      syllabus: p.syllabus || '',
+    };
+  });
+  const dates = ready.map((p) => new Date(p.examDate).getTime());
+  exam.startDate = new Date(Math.min(...dates));
+  exam.endDate = new Date(Math.max(...dates));
+  await exam.save();
+  emitModuleSync('exam', 'exam', 'updated', { sessionId: String(doc.sessionId) });
 }
 
 async function deleteAssignment(sessionId, assignmentId, actor) {
@@ -672,7 +710,7 @@ async function deleteAssignment(sessionId, assignmentId, actor) {
 }
 
 /** Publish one class assignment → live class tests / exam + parent notify. */
-async function publishAssignment(sessionId, assignmentId, userId, actor) {
+async function publishAssignment(sessionId, assignmentId, userId, actor, { auto = false } = {}) {
   await assertSessionWritable(sessionId);
   const session = await getSession(sessionId);
   const doc = await AssessmentAssignment.findOne({ _id: assignmentId, sessionId });
@@ -682,7 +720,8 @@ async function publishAssignment(sessionId, assignmentId, userId, actor) {
     throw new ApiError(400, 'Add at least one subject with marks and date before publishing');
   }
 
-  if (isTeacherRole(actor)) {
+  // Auto-publish (after saving marks + dates) also runs for a teacher's own test.
+  if (!auto && isTeacherRole(actor)) {
     throw new ApiError(403, 'Only an admin can publish tests and exams');
   }
   const readyPapers = doc.papers.filter(paperReady);

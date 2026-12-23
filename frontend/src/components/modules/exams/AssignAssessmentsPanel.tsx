@@ -54,7 +54,6 @@ import {
   fetchAssessmentPlan,
   fetchSessions,
   fetchTeacherTestScope,
-  publishAssessmentAssignment,
   updateAssessmentAssignment,
   upsertAssessmentAssignmentPapers,
   type AssessmentAssignment,
@@ -164,13 +163,6 @@ function testClassName(test: AcademyClassTest) {
 function testSubjectName(test: AcademyClassTest) {
   const s = test.subjectId;
   return typeof s === "object" && s ? s.subjectName || "—" : "—";
-}
-
-function isReady(a: AssessmentAssignment, subjectFilter?: Set<string>) {
-  return (a.papers || []).some((p) => {
-    if (subjectFilter && subjectFilter.size && !subjectFilter.has(idOf(p.subjectId))) return false;
-    return Boolean(p.totalMarks && p.examDate);
-  });
 }
 
 function subjectIdsForScope(
@@ -406,7 +398,7 @@ export default function AssignAssessmentsPanel({
               </h2>
               <p className="mt-0.5 text-xs sm:text-sm leading-snug text-slate-500 max-w-md">
                 {branch === "test"
-                  ? "Create and manage class tests — publish papers, enter marks, and print reports."
+                  ? "Create and manage class tests — add marks & dates, enter marks, and print reports."
                   : "Create and manage term exams — date sheet, marks entry, and publish results."}
               </p>
             </div>
@@ -435,15 +427,15 @@ export default function AssignAssessmentsPanel({
           iconClass="text-[#2563eb]"
         />
         <PanelStatCard
-          label="Draft"
+          label="Incomplete"
           value={isLoading ? "…" : draftCount}
-          hint="Not published yet"
+          hint="Marks or dates missing"
           icon={Pencil}
           iconWrapClass="bg-[#ffedd5]"
           iconClass="text-[#ea580c]"
         />
         <PanelStatCard
-          label="Published"
+          label="Live"
           value={isLoading ? "…" : publishedCount}
           hint={
             isLoading || !assignments.length
@@ -467,7 +459,7 @@ export default function AssignAssessmentsPanel({
           value={isLoading ? "…" : overallPct == null ? "—" : `${overallPct}%`}
           hint={
             isLoading || overallPct == null
-              ? "No published papers yet"
+              ? "No live papers yet"
               : overall.left
                 ? `${overall.left} student marks left · ${overall.papersDone}/${overall.papers} subjects done`
                 : "All marks entered"
@@ -634,9 +626,6 @@ export default function AssignAssessmentsPanel({
               )}
               {filtered.map((a) => {
                 const visiblePapers = papersForTeacher(a);
-                const teacherSubjectSet = isTeacher
-                  ? subjectIdsForScope(scopeRows, idOf(a.classId), idOf(a.sectionId) || undefined)
-                  : undefined;
                 return (
                 <tr
                   key={a._id}
@@ -663,8 +652,8 @@ export default function AssignAssessmentsPanel({
                     {a.status === "published" ? (
                       <MarksProgressCell list={visiblePapers.map((p) => p.marksProgress)} single={visiblePapers.length === 1} />
                     ) : (
-                      <span className="text-xs text-muted-foreground" title="Use the Publish button in Action to publish the date sheet. Teachers can then enter marks.">
-                        Marks entry starts after the date sheet is published
+                      <span className="text-xs text-muted-foreground" title="Open the subjects and add total marks and a date. The test then goes live for teachers.">
+                        Add marks &amp; dates to start marks entry
                       </span>
                     )}
                   </td>
@@ -729,9 +718,6 @@ export default function AssignAssessmentsPanel({
                             title="Print test marks report"
                           />
                         )}
-                      {caps.canCreate && !isTeacher && a.status === "draft" && isReady(a, teacherSubjectSet) && (
-                        <PublishButton sessionId={effectiveSessionId} assignmentId={a._id} onDone={invalidate} />
-                      )}
                       {canDelete && (
                         <DeleteButton
                           sessionId={effectiveSessionId}
@@ -905,46 +891,6 @@ function movePaperFieldFocus(e: React.KeyboardEvent<HTMLElement>) {
   }
 }
 
-function PublishButton({
-  sessionId,
-  assignmentId,
-  onDone,
-}: {
-  sessionId: string;
-  assignmentId: string;
-  onDone: () => void;
-}) {
-  const { toast } = useToast();
-  const mut = useMutation({
-    mutationFn: () => publishAssessmentAssignment(sessionId, assignmentId),
-    onSuccess: (res) => {
-      onDone();
-      toast({
-        title: "Published",
-        description: `${res.published.testsCreated} test paper(s), ${res.published.examsCreated} exam(s). Parents notified.`,
-      });
-    },
-    onError: (e: Error) => toast({ title: "Error", description: e.message, variant: "destructive" }),
-  });
-  return (
-    <Button
-      type="button"
-      size="icon"
-      variant="ghost"
-      className="h-8 w-8 text-emerald-600 hover:text-emerald-700"
-      title="Publish the date sheet (teachers can then enter marks)"
-      aria-label="Publish the date sheet"
-      onClick={() => mut.mutate()}
-      disabled={mut.isPending}
-    >
-      {mut.isPending ? (
-        <Loader2 className="h-4 w-4 animate-spin" />
-      ) : (
-        <Send className="h-4 w-4" />
-      )}
-    </Button>
-  );
-}
 
 function DeleteButton({
   sessionId,
@@ -1642,8 +1588,14 @@ function ConfigureAssignmentDialog({
       });
       return upsertAssessmentAssignmentPapers(sessionId, assignment._id, papers);
     },
-    onSuccess: () => {
-      toast({ title: "Saved", description: "Syllabus, marks, and dates updated." });
+    onSuccess: (res) => {
+      const wentLive = !published && res?.assignment?.status === "published";
+      toast({
+        title: "Saved",
+        description: wentLive
+          ? "Marks and dates saved — teachers can now enter marks."
+          : "Syllabus, marks, and dates updated.",
+      });
       onSaved();
     },
     onError: (e: Error) => toast({ title: "Error", description: e.message, variant: "destructive" }),
