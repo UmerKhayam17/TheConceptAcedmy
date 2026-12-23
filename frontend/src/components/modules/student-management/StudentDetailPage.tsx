@@ -33,6 +33,8 @@ import {
   Wallet,
   type LucideIcon,
   Calendar,
+  CalendarClock,
+  Info,
   CalendarDays,
   CheckCircle2,
   ClipboardList,
@@ -97,7 +99,6 @@ import {
 import { FreeStudentBadge, isFullFeeWaiver } from "./FeeModeSelector";
 import { feeReliefSummary } from "./registerStudentForm";
 import { useIsAdminPanel, useOneStepBack } from "@/hooks/useOneStepBack";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import AdminBackButton from "@/components/modules/AdminBackButton";
 
 const FULL_MONTH_NAMES = [
@@ -318,11 +319,13 @@ function CompactCard({
   icon: Icon,
   iconBox = "bg-white/15 text-white",
   rows,
+  bodyClass,
 }: {
   title: React.ReactNode;
   icon: LucideIcon;
   iconBox?: string;
   rows: ({ label: string; value: React.ReactNode } | null | false)[];
+  bodyClass?: string;
 }) {
   const [open, setOpen] = useState(true);
   return (
@@ -345,7 +348,7 @@ function CompactCard({
         <ChevronDown className={cn("h-4 w-4 shrink-0 transition-transform", open ? "" : "-rotate-90")} />
       </button>
       {open ? (
-        <dl className="space-y-1.5 px-3.5 py-3">
+        <dl className={cn("space-y-1.5 px-3.5 py-3", bodyClass)}>
           {rows.filter(Boolean).map((row) => {
             const r = row as { label: string; value: React.ReactNode };
             return (
@@ -423,7 +426,15 @@ function StudentSummaryCards({ student, hideSensitive }: { student: AcademyStude
   );
 }
 
-function ProfileTab({ student, hideSensitive = false }: { student: AcademyStudent; hideSensitive?: boolean }) {
+function ProfileTab({
+  student,
+  enrollment,
+  hideSensitive = false,
+}: {
+  student: AcademyStudent;
+  enrollment?: AcademyStudentRecord["enrollment"];
+  hideSensitive?: boolean;
+}) {
   const subtotal = (student.monthlyFee || 0) + (student.admissionFee || 0);
   const { data: concessionCategories = [] } = useQuery({
     queryKey: ["concession-categories"],
@@ -436,6 +447,29 @@ function ProfileTab({ student, hideSensitive = false }: { student: AcademyStuden
     Object.fromEntries(concessionCategories.map((c) => [c.key, c.name])),
   );
 
+  const enrolledSubjects = (enrollment?.subjects || []) as AcademySubject[];
+  const subjectsCard = enrollment ? (
+    <CompactCard
+      title={`Enrolled Subjects (${enrollment.subjectCount})`}
+      icon={BookOpen}
+      iconBox="bg-sky-500 text-white"
+      bodyClass="max-h-60 overflow-y-auto"
+      rows={[
+        {
+          label: "Package",
+          value: enrollment.isFullPackage
+            ? "Full package"
+            : `${enrollment.subjectCount} of ${enrollment.classSubjectsTotal} subjects`,
+        },
+        ...(enrolledSubjects.length
+          ? enrolledSubjects.map((sub, i) => ({
+              label: `${i + 1}. ${sub.subjectName || "—"}`,
+              value: sub.subjectCode || "",
+            }))
+          : [{ label: "Subjects", value: "None enrolled yet" }]),
+      ]}
+    />
+  ) : null;
   const concessionName = student.concessionCategory
     ? concessionCategories.find((c) => c.key === student.concessionCategory)?.name || student.concessionCategory
     : "";
@@ -539,7 +573,7 @@ function ProfileTab({ student, hideSensitive = false }: { student: AcademyStuden
       />
 
       {!hideSensitive ? (
-        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
           <CompactCard
             title="Fee Structure at Registration"
             icon={Wallet}
@@ -616,8 +650,10 @@ function ProfileTab({ student, hideSensitive = false }: { student: AcademyStuden
               relief.type ? { label: "Relief per Month", value: formatPkr(relief.amount) } : null,
             ]}
           />
+          {subjectsCard}
         </div>
       ) : (
+        <>
         <InfoSection
           title="Class"
           icon={GraduationCap}
@@ -628,6 +664,8 @@ function ProfileTab({ student, hideSensitive = false }: { student: AcademyStuden
             [],
           ]}
         />
+        {subjectsCard ? <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">{subjectsCard}</div> : null}
+        </>
       )}
     </div>
   );
@@ -676,35 +714,165 @@ function EnrollmentTab({ record }: { record: AcademyStudentRecord }) {
   );
 }
 
-function TimetableTab({ slots }: { slots: AcademyTimetableSlot[] }) {
-  if (slots.length === 0) {
-    return (
-      <EmptyBlock message="No timetable slots for this student's class and subjects yet. Add class timetable entries from class setup when available." />
-    );
-  }
+const SUBJECT_PILLS = [
+  "bg-blue-100 text-blue-700",
+  "bg-emerald-100 text-emerald-700",
+  "bg-violet-100 text-violet-700",
+  "bg-amber-100 text-amber-800",
+  "bg-rose-100 text-rose-700",
+  "bg-cyan-100 text-cyan-700",
+  "bg-lime-100 text-lime-800",
+  "bg-fuchsia-100 text-fuchsia-700",
+];
 
+function subjectPillClass(name: string) {
+  let h = 0;
+  for (let i = 0; i < name.length; i += 1) h = (h * 31 + name.charCodeAt(i)) >>> 0;
+  return SUBJECT_PILLS[h % SUBJECT_PILLS.length];
+}
+
+function TimetableTab({ slots }: { slots: AcademyTimetableSlot[] }) {
+  const [dayFilter, setDayFilter] = useState<string>("all");
+  const todayIdx = new Date().getDay();
   const byDay = WEEKDAY_NAMES.map((day, dayIndex) => ({
     day,
-    slots: slots.filter((s) => s.dayOfWeek === dayIndex),
-  })).filter((g) => g.slots.length > 0);
+    dayIndex,
+    slots: slots
+      .filter((sl) => sl.dayOfWeek === dayIndex)
+      .sort((x, y) => String(x.startTime).localeCompare(String(y.startTime))),
+  }))
+    .filter((g) => g.slots.length > 0)
+    // Week starts Monday; Sunday last.
+    .sort((x, y) => ((x.dayIndex + 6) % 7) - ((y.dayIndex + 6) % 7));
+  const shown = dayFilter === "all" ? byDay : byDay.filter((g) => String(g.dayIndex) === dayFilter);
 
   return (
-    <div className="space-y-4">
-      {byDay.map(({ day, slots: daySlots }) => (
-        <div key={day} className="space-y-2">
-          <h4 className="text-sm font-semibold text-primary">{day}</h4>
-          <DataTable
-            headers={["Time", "Subject", "Code", "Room"]}
-            rows={daySlots.map((s) => [
-              formatWallClockRange(s.startTime, s.endTime),
-              subjectName(s.subjectId as AcademySubject),
-              subjectCode(s.subjectId as AcademySubject) || "—",
-              s.room || "—",
-            ])}
-          />
+    <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+      <div className="flex flex-wrap items-center justify-between gap-2 bg-primary px-4 py-2.5 text-primary-foreground">
+        <div className="flex items-center gap-2.5">
+          <CalendarDays className="h-5 w-5" />
+          <h3 className="text-[15px] font-bold">Weekly Timetable</h3>
         </div>
-      ))}
-    </div>
+        {byDay.length ? (
+          <select
+            aria-label="Day"
+            value={dayFilter}
+            onChange={(e) => setDayFilter(e.target.value)}
+            className="h-8 w-auto min-w-[9rem] cursor-pointer rounded-lg border border-white/25 bg-white/10 pl-3 pr-8 text-[13px] font-semibold text-white outline-none transition-colors hover:bg-white/15 focus:ring-2 focus:ring-white/40 [&>option]:text-slate-900"
+          >
+            <option value="all">This Week</option>
+            {byDay.map((g) => (
+              <option key={g.dayIndex} value={String(g.dayIndex)}>
+                {g.day}
+                {g.dayIndex === todayIdx ? " (today)" : ""}
+              </option>
+            ))}
+          </select>
+        ) : null}
+      </div>
+      <div className="grid gap-4 bg-slate-50/60 p-4 lg:grid-cols-2">
+        {shown.length === 0 ? (
+          <div className="flex flex-col items-center gap-2 py-8 text-center text-[#2a4a7f] lg:col-span-2">
+            <CalendarDays className="h-10 w-10" strokeWidth={1.4} />
+            <p className="text-sm font-semibold">No timetable for this student's class and subjects yet.</p>
+          </div>
+        ) : (
+          shown.map(({ day, dayIndex, slots: daySlots }) => (
+            <div
+              key={day}
+              className={cn(
+                "flex h-full flex-col overflow-hidden rounded-xl border bg-white shadow-sm",
+                dayIndex === todayIdx ? "border-amber-300 ring-2 ring-amber-200/70" : "border-slate-200",
+              )}
+            >
+              <div className="flex items-center gap-2.5 bg-primary px-4 py-2.5 text-primary-foreground">
+                <span className="grid h-6 w-6 place-items-center rounded-md bg-white/15">
+                  <CalendarDays className="h-3.5 w-3.5" />
+                </span>
+                <h4 className="text-[14px] font-bold tracking-wide">{day}</h4>
+                <span className="ml-auto flex items-center gap-2">
+                  {dayIndex === todayIdx ? (
+                    <span className="rounded-full bg-amber-400 px-2 py-0.5 text-[11px] font-bold text-[#10244A]">Today</span>
+                  ) : null}
+                  <span className="rounded-full bg-white/15 px-2 py-0.5 text-[11px] font-semibold">
+                    {daySlots.length} {daySlots.length === 1 ? "class" : "classes"}
+                  </span>
+                </span>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[30rem] table-fixed text-[13px]">
+                  <colgroup>
+                    <col className="w-[38%]" />
+                    <col className="w-[30%]" />
+                    <col className="w-[19%]" />
+                    <col className="w-[13%]" />
+                  </colgroup>
+                  <thead>
+                    <tr className="border-b border-slate-200 bg-slate-100/70 text-left text-[11.5px] uppercase tracking-wide text-slate-600">
+                      <th className="px-4 py-2 font-semibold">Time</th>
+                      <th className="px-4 py-2 font-semibold">Subject</th>
+                      <th className="px-4 py-2 font-semibold">Code</th>
+                      <th className="px-4 py-2 font-semibold">Room</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {daySlots.map((sl) => {
+                      const name = subjectName(sl.subjectId as AcademySubject);
+                      return (
+                        <tr key={sl._id} className="border-b border-slate-100 transition-colors last:border-0 even:bg-slate-50/50 hover:bg-primary/[0.04]">
+                          <td className="whitespace-nowrap px-4 py-2.5 font-semibold tabular-nums text-[#10244A]">
+                            {formatWallClockRange(sl.startTime, sl.endTime)}
+                          </td>
+                          <td className="px-4 py-2.5">
+                            <span
+                              className={cn(
+                                "inline-flex max-w-full truncate rounded-full px-2.5 py-0.5 text-[12px] font-semibold ring-1 ring-inset ring-black/5",
+                                subjectPillClass(name),
+                              )}
+                              title={name}
+                            >
+                              {name}
+                            </span>
+                          </td>
+                          <td className="px-4 py-2.5 text-[12.5px] font-semibold tracking-wide text-slate-700">
+                            {subjectCode(sl.subjectId as AcademySubject) || "—"}
+                          </td>
+                          <td className="px-4 py-2.5 text-slate-600">{sl.room || "—"}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          ))
+        )}
+        {shown.length > 0 ? (
+          <div
+            className={cn(
+              "relative flex items-center gap-4 overflow-hidden rounded-xl border border-blue-100 bg-gradient-to-r from-[#e9f0fb] to-[#dfe8f8] px-5 py-4 pr-24",
+              shown.length % 2 === 0 && "lg:col-span-2",
+            )}
+          >
+            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-primary text-white">
+              <Info className="h-5 w-5" />
+            </span>
+            <div>
+              <p className="text-[15px] font-bold text-[#10244A]">Note</p>
+              <p className="text-[13.5px] leading-relaxed text-[#2a4a7f]">
+                Please follow the above timetable for your classes. If you have any queries, contact your class
+                teacher.
+              </p>
+            </div>
+            <CalendarClock
+              aria-hidden
+              strokeWidth={1.3}
+              className="pointer-events-none absolute right-5 top-1/2 h-14 w-14 -translate-y-1/2 text-[#5b7fc0]/60"
+            />
+          </div>
+        ) : null}
+      </div>
+    </section>
   );
 }
 
@@ -1374,13 +1542,10 @@ export default function StudentDetailPage({
       : [
           { key: "attendance", tab: "attendance", label: "Attendance", icon: CalendarDays },
           ...(showMoney ? [{ key: "fees", tab: "fees", label: "Fees", icon: Receipt }] : []),
+          { key: "timetable", tab: "timetable", label: "Timetable", icon: Calendar },
           { key: "tests", tab: "tests", label: "Test", icon: ClipboardList },
           { key: "subjects", tab: "subjects", label: "Result", icon: Trophy },
         ]),
-  ];
-  const moreTabs: { tab: string; label: string; icon: LucideIcon }[] = [
-    { tab: "enrollment", label: `Enrollment (${enrollment.subjectCount})`, icon: BookOpen },
-    { tab: "timetable", label: "Timetable", icon: Calendar },
   ];
   const attendanceRate = attendance.summary.attendanceRate;
   type StatCard = {
@@ -1449,7 +1614,7 @@ export default function StudentDetailPage({
       ];
   const tabCardClass = (on: boolean) =>
     cn(
-      "flex h-11 min-w-[8.5rem] flex-[1_1_auto] items-center justify-center gap-2 whitespace-nowrap rounded-xl border px-3 text-[14px] font-semibold shadow-sm transition-colors",
+      "flex h-11 min-w-[7.5rem] flex-[1_1_auto] items-center justify-center gap-2 whitespace-nowrap rounded-xl border px-3 text-[14px] font-semibold shadow-sm transition-colors",
       on
         ? "border-primary bg-primary text-primary-foreground"
         : "border-slate-200 bg-white text-[#10244A] hover:border-primary/40 hover:bg-primary/5",
@@ -1605,27 +1770,10 @@ export default function StudentDetailPage({
               </button>
             );
           })}
-          {!isPending ? (
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <button type="button" className={tabCardClass(moreTabs.some((t) => t.tab === activeTab))}>
-                  {moreTabs.find((t) => t.tab === activeTab)?.label || "More"}
-                  <ChevronDown className="h-4 w-4" />
-                </button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-56">
-                {moreTabs.map((t) => (
-                  <DropdownMenuItem key={t.tab} onSelect={() => setActiveTab(t.tab)} className="gap-2">
-                    <t.icon className="h-4 w-4" /> {t.label}
-                  </DropdownMenuItem>
-                ))}
-              </DropdownMenuContent>
-            </DropdownMenu>
-          ) : null}
         </div>
 
         <TabsContent value="profile" className="mt-3 focus-visible:outline-none">
-          <ProfileTab student={student} hideSensitive={hideSensitive} />
+          <ProfileTab student={student} enrollment={isPending ? undefined : enrollment} hideSensitive={hideSensitive} />
         </TabsContent>
         {!isPending && (
           <>
