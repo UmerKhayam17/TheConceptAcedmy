@@ -1,7 +1,7 @@
 import StudentSubjectReports from "@/components/modules/exams/StudentSubjectReports";
 import { useMemo, useState } from "react";
 import { recordDayYmd } from "@/lib/localDate";
-import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip as RechartsTooltip, XAxis, YAxis } from "recharts";
+import { Area, Bar, CartesianGrid, ComposedChart, ResponsiveContainer, Tooltip as RechartsTooltip, XAxis, YAxis } from "recharts";
 import { Link, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
@@ -326,17 +326,22 @@ function CompactCard({
 }) {
   const [open, setOpen] = useState(true);
   return (
-    <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+    <section
+      className={cn(
+        "overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm",
+        open ? "h-full" : "self-start",
+      )}
+    >
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
-        className="flex w-full items-center gap-2.5 bg-primary px-3.5 py-2.5 text-left text-primary-foreground"
+        className="flex min-h-[3.25rem] w-full items-center gap-2.5 bg-primary px-3.5 py-2 text-left text-primary-foreground"
       >
         <span className={cn("grid h-6 w-6 shrink-0 place-items-center rounded-md", iconBox)}>
           <Icon className="h-3.5 w-3.5" />
         </span>
-        <span className="min-w-0 flex-1 truncate text-[14px] font-bold">{title}</span>
+        <span className="min-w-0 flex-1 text-[13px] font-bold leading-tight">{title}</span>
         <ChevronDown className={cn("h-4 w-4 shrink-0 transition-transform", open ? "" : "-rotate-90")} />
       </button>
       {open ? (
@@ -358,6 +363,66 @@ function CompactCard({
   );
 }
 
+/** Fee / previous school / contact cards in one row (used under the attendance tab). */
+function StudentSummaryCards({ student, hideSensitive }: { student: AcademyStudent; hideSensitive: boolean }) {
+  const subtotal = (student.monthlyFee || 0) + (student.admissionFee || 0);
+  const legacyDiscount =
+    (student.discountAmount ?? 0) > 0 && !(student.monthlyFeeDiscount || student.admissionFeeDiscount);
+  return (
+    <div className="grid items-start gap-3 sm:grid-cols-2 sm:items-stretch xl:grid-cols-4">
+      {!hideSensitive ? (
+        <>
+          <CompactCard
+            title="Fee Structure at Registration"
+            icon={Wallet}
+            rows={[
+              { label: "Class", value: classLabel(student.classId) },
+              { label: "Admission Fee", value: formatPkr(student.admissionFee) },
+              { label: "Tuition Fee", value: formatPkr(student.monthlyFee) },
+              { label: "Subtotal", value: formatPkr(subtotal) },
+            ]}
+          />
+          <CompactCard
+            title="Fees"
+            icon={Receipt}
+            iconBox="bg-amber-400 text-[#10244A]"
+            rows={[
+              { label: "Monthly Fee", value: formatPkr(student.monthlyFee) },
+              {
+                label: "Admission Total Payable",
+                value: formatPkr(Math.max(0, (student.admissionFee || 0) - (student.admissionFeeDiscount || 0))),
+              },
+              { label: "Monthly Fee Discount", value: formatPkr(student.monthlyFeeDiscount) },
+              {
+                label: legacyDiscount ? "Combined Discount" : "Total Discount",
+                value: formatPkr(student.discountAmount),
+              },
+              { label: "First Month Challan", value: formatPkr(student.totalFee) },
+            ]}
+          />
+        </>
+      ) : (
+        <CompactCard title="Class" icon={GraduationCap} rows={[{ label: "Class", value: classLabel(student.classId) }]} />
+      )}
+      <CompactCard
+        title="Previous School / College"
+        icon={CheckCircle2}
+        rows={[{ label: "School / College", value: student.currentSchoolCollege }]}
+      />
+      <CompactCard
+        title="Contact & Address"
+        icon={Phone}
+        rows={[
+          !hideSensitive && { label: "Mobile", value: student.phone },
+          { label: "Permanent Address", value: student.permanentAddress },
+          !hideSensitive && { label: "Residence Phone", value: student.contactPhoneRes },
+          { label: "Postal Address", value: student.postalAddress || student.address },
+        ]}
+      />
+    </div>
+  );
+}
+
 function ProfileTab({ student, hideSensitive = false }: { student: AcademyStudent; hideSensitive?: boolean }) {
   const subtotal = (student.monthlyFee || 0) + (student.admissionFee || 0);
   const { data: concessionCategories = [] } = useQuery({
@@ -371,6 +436,9 @@ function ProfileTab({ student, hideSensitive = false }: { student: AcademyStuden
     Object.fromEntries(concessionCategories.map((c) => [c.key, c.name])),
   );
 
+  const concessionName = student.concessionCategory
+    ? concessionCategories.find((c) => c.key === student.concessionCategory)?.name || student.concessionCategory
+    : "";
   const discipline = student.disciplineId
     ? typeof student.disciplineId === "object"
       ? student.disciplineId.name
@@ -471,7 +539,7 @@ function ProfileTab({ student, hideSensitive = false }: { student: AcademyStuden
       />
 
       {!hideSensitive ? (
-        <div className="grid items-start gap-3 md:grid-cols-2 xl:grid-cols-[repeat(2,minmax(0,25rem))]">
+        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
           <CompactCard
             title="Fee Structure at Registration"
             icon={Wallet}
@@ -490,39 +558,62 @@ function ProfileTab({ student, hideSensitive = false }: { student: AcademyStuden
             iconBox="bg-amber-400 text-[#10244A]"
             rows={[
               { label: "Monthly Fee", value: formatPkr(student.monthlyFee) },
+              { label: "Monthly Total Payable", value: formatPkr(monthlyPayable) },
               {
                 label: "Admission Total Payable",
                 value: formatPkr(Math.max(0, (student.admissionFee || 0) - (student.admissionFeeDiscount || 0))),
               },
-              { label: "Monthly Fee Discount", value: formatPkr(student.monthlyFeeDiscount) },
-              (student.admissionFeeDiscount ?? 0) > 0
-                ? { label: "Admission Fee Discount", value: formatPkr(student.admissionFeeDiscount) }
-                : null,
-              {
-                label: legacyDiscount ? "Combined Discount (legacy)" : "Total Discount",
-                value: formatPkr(student.discountAmount),
-              },
-              relief.type
-                ? { label: "Tuition Relief", value: `${relief.typeLabel}: ${formatPkr(relief.amount)} / month` }
-                : null,
-              relief.type && relief.detail
-                ? {
-                    label:
-                      relief.type === "concession"
-                        ? "Concession Category"
-                        : relief.type === "exemption"
-                          ? "Exemption Remarks"
-                          : "Indicative Percentage",
-                    value: relief.detail,
-                  }
-                : null,
               (student.defaultChargeIds?.length ?? 0) > 0
                 ? { label: "Additional Charges", value: `${student.defaultChargeIds!.length} selected` }
                 : null,
               { label: "First Month Challan", value: formatPkr(student.totalFee) },
-              monthlyPayable !== (student.monthlyFee || 0)
-                ? { label: "Later Months", value: formatPkr(monthlyPayable) }
+              { label: "Later Months", value: formatPkr(monthlyPayable) },
+            ]}
+          />
+          <CompactCard
+            title="Discounts & Exemption"
+            icon={HandCoins}
+            iconBox="bg-emerald-500 text-white"
+            rows={[
+              {
+                label: "Relief Type",
+                value: isFullFeeWaiver(student) ? (
+                  <span className="inline-flex items-center gap-1.5">
+                    {relief.typeLabel || "Full waiver"} <FreeStudentBadge />
+                  </span>
+                ) : (
+                  relief.typeLabel || "None"
+                ),
+              },
+              relief.type === "concession"
+                ? { label: "Concession Category", value: concessionName || "No category (old discount)" }
                 : null,
+              relief.type === "concession" && (student.concessionPercent ?? 0) > 0
+                ? { label: "Concession %", value: `${student.concessionPercent}%` }
+                : null,
+              {
+                label: "Reason",
+                value:
+                  relief.type === "exemption"
+                    ? student.exemptionRemarks || "No reason given"
+                    : relief.type === "concession"
+                      ? concessionName
+                        ? `${concessionName} concession`
+                        : "Concession"
+                      : relief.type === "legacy"
+                        ? `Old discount${relief.detail ? ` (${relief.detail})` : ""}`
+                        : "—",
+              },
+              { label: "Monthly Fee Discount", value: formatPkr(student.monthlyFeeDiscount) },
+              { label: "Admission Fee Discount", value: formatPkr(student.admissionFeeDiscount) },
+              {
+                label: legacyDiscount ? "Combined Discount (legacy)" : "Total Discount",
+                value: formatPkr(
+                  student.discountAmount ||
+                    (student.monthlyFeeDiscount || 0) + (student.admissionFeeDiscount || 0),
+                ),
+              },
+              relief.type ? { label: "Relief per Month", value: formatPkr(relief.amount) } : null,
             ]}
           />
         </div>
@@ -648,7 +739,15 @@ function AttendanceRing({ rate }: { rate: number | null }) {
   );
 }
 
-function AttendanceTab({ studentId, allRecords }: { studentId: string; allRecords: AcademyAttendanceRecord[] }) {
+function AttendanceTab({
+  studentId,
+  allRecords,
+  footer,
+}: {
+  studentId: string;
+  allRecords: AcademyAttendanceRecord[];
+  footer?: React.ReactNode;
+}) {
   const now = new Date();
   const [month, setMonth] = useState(now.getMonth() + 1);
   const [year, setYear] = useState(now.getFullYear());
@@ -666,18 +765,28 @@ function AttendanceTab({ studentId, allRecords }: { studentId: string; allRecord
     [data?.records],
   );
 
-  /** Monthly rate for the 9 months ending at the selected month (from the student's recent records). */
+  /** Per-month days and attendance rate for the 9 months ending at the selected month. */
   const trend = useMemo(() => {
-    const out: { label: string; rate: number }[] = [];
+    const out: { label: string; present: number; late: number; absent: number; leave: number; rate: number | null }[] = [];
     for (let i = 8; i >= 0; i -= 1) {
       const d = new Date(year, month - 1 - i, 1);
       const prefix = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
       const inMonth = allRecords.filter((r) => recordDayYmd(r).startsWith(prefix));
-      const attended = inMonth.filter((r) => r.status === "present" || r.status === "late").length;
-      out.push({ label: SHORT_MONTHS[d.getMonth()], rate: inMonth.length ? Math.round((attended / inMonth.length) * 100) : 0 });
+      const count = (st: string) => inMonth.filter((r) => r.status === st).length;
+      const present = count("present");
+      const late = count("late");
+      out.push({
+        label: `${SHORT_MONTHS[d.getMonth()]}${d.getMonth() === 0 || i === 8 ? ` ${String(d.getFullYear()).slice(2)}` : ""}`,
+        present,
+        late,
+        absent: count("absent"),
+        leave: count("leave"),
+        rate: inMonth.length ? Math.round(((present + late) / inMonth.length) * 100) : null,
+      });
     }
     return out;
   }, [allRecords, month, year]);
+  const maxDays = Math.max(5, ...trend.map((t) => t.present + t.late + t.absent + t.leave));
 
   const n = (v?: number) => (isLoading ? "…" : v ?? 0);
   const legend = [
@@ -727,13 +836,29 @@ function AttendanceTab({ studentId, allRecords }: { studentId: string; allRecord
             </ul>
           </div>
           <div className="min-w-0">
-            <p className="mb-1 text-[13px] font-bold text-[#10244A]">Attendance Trend</p>
-            <div className="h-[140px] w-full">
+            <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+              <p className="text-[13px] font-bold text-[#10244A]">Attendance Trend</p>
+              <div className="flex flex-wrap items-center gap-3 text-[11px] font-medium text-slate-600">
+                <span className="inline-flex items-center gap-1"><span className="h-0.5 w-4 rounded bg-[#10244A]" /> Rate %</span>
+                <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-sm bg-emerald-500" /> Present</span>
+                <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-sm bg-orange-400" /> Late</span>
+                <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-sm bg-rose-500" /> Absent</span>
+                <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-sm bg-amber-300" /> Leave</span>
+              </div>
+            </div>
+            <div className="h-[230px] w-full">
               <ResponsiveContainer width="100%" height="100%">
-                <LineChart data={trend} margin={{ top: 6, right: 12, bottom: 0, left: -18 }}>
-                  <CartesianGrid stroke="#e2e8f0" />
-                  <XAxis dataKey="label" tick={{ fontSize: 11, fill: "#10244A" }} tickLine={false} axisLine={{ stroke: "#10244A" }} />
+                <ComposedChart data={trend} margin={{ top: 10, right: 4, bottom: 0, left: -14 }}>
+                  <defs>
+                    <linearGradient id="attRateFill" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="#10244A" stopOpacity={0.18} />
+                      <stop offset="100%" stopColor="#10244A" stopOpacity={0} />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid stroke="#e2e8f0" vertical={false} />
+                  <XAxis dataKey="label" tick={{ fontSize: 11, fill: "#10244A" }} tickLine={false} axisLine={{ stroke: "#cbd5e1" }} />
                   <YAxis
+                    yAxisId="rate"
                     domain={[0, 100]}
                     ticks={[0, 25, 50, 75, 100]}
                     tickFormatter={(v) => `${v}%`}
@@ -741,9 +866,40 @@ function AttendanceTab({ studentId, allRecords }: { studentId: string; allRecord
                     tickLine={false}
                     axisLine={false}
                   />
-                  <RechartsTooltip formatter={(v: number) => [`${v}%`, "Attendance"]} />
-                  <Line type="monotone" dataKey="rate" stroke="#10244A" strokeWidth={2} dot={{ r: 3.5, fill: "#fff", stroke: "#10244A", strokeWidth: 2 }} />
-                </LineChart>
+                  <YAxis
+                    yAxisId="days"
+                    orientation="right"
+                    domain={[0, maxDays]}
+                    allowDecimals={false}
+                    tick={{ fontSize: 10, fill: "#94a3b8" }}
+                    tickLine={false}
+                    axisLine={false}
+                    width={28}
+                  />
+                  <RechartsTooltip
+                    cursor={{ fill: "rgba(16,36,74,0.05)" }}
+                    contentStyle={{ borderRadius: 10, borderColor: "#e2e8f0", fontSize: 12 }}
+                    formatter={(v: number | null, name: string) =>
+                      name === "Rate" ? [v == null ? "No days marked" : `${v}%`, "Attendance"] : [`${v} day${v === 1 ? "" : "s"}`, name]
+                    }
+                  />
+                  <Bar yAxisId="days" dataKey="present" name="Present" stackId="d" fill="#10b981" barSize={18} />
+                  <Bar yAxisId="days" dataKey="late" name="Late" stackId="d" fill="#fb923c" barSize={18} />
+                  <Bar yAxisId="days" dataKey="absent" name="Absent" stackId="d" fill="#f43f5e" barSize={18} />
+                  <Bar yAxisId="days" dataKey="leave" name="Leave" stackId="d" fill="#fcd34d" barSize={18} radius={[4, 4, 0, 0]} />
+                  <Area
+                    yAxisId="rate"
+                    type="monotone"
+                    dataKey="rate"
+                    name="Rate"
+                    stroke="#10244A"
+                    strokeWidth={2.5}
+                    fill="url(#attRateFill)"
+                    connectNulls
+                    dot={{ r: 4, fill: "#fff", stroke: "#10244A", strokeWidth: 2 }}
+                    activeDot={{ r: 5 }}
+                  />
+                </ComposedChart>
               </ResponsiveContainer>
             </div>
           </div>
@@ -817,6 +973,7 @@ function AttendanceTab({ studentId, allRecords }: { studentId: string; allRecord
           </div>
         ) : null}
       </section>
+      {footer}
     </div>
   );
 }
@@ -1479,7 +1636,11 @@ export default function StudentDetailPage({
               <TimetableTab slots={record.timetable} />
             </TabsContent>
             <TabsContent value="attendance" className="mt-3 focus-visible:outline-none">
-              <AttendanceTab studentId={studentId} allRecords={attendance.records || []} />
+              <AttendanceTab
+                studentId={studentId}
+                allRecords={attendance.records || []}
+                footer={<StudentSummaryCards student={student} hideSensitive={hideSensitive} />}
+              />
             </TabsContent>
             {!hideSensitive && !isParent && (
               <TabsContent value="fees" className="mt-3 focus-visible:outline-none">
