@@ -193,3 +193,72 @@ export function shareStaffLoginOnWhatsApp(input: {
 }): void {
   openWhatsAppShare(buildStaffLoginWhatsAppMessage(input), input.phone);
 }
+
+export type FeeReminderLine = { period: string; amount: number; dueDate?: string | null };
+
+const pkr = (n: number) => `Rs ${Math.round(Number(n) || 0).toLocaleString("en-PK")}`;
+const dmy = (v?: string | null) => {
+  if (!v) return "";
+  const d = new Date(v);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
+};
+
+const titleCase = (v?: string | null) =>
+  String(v || "")
+    .trim()
+    .toLowerCase()
+    .replace(/\b([a-z])/g, (m) => m.toUpperCase());
+
+/** Professional fee reminder for parents of a fee defaulter (WhatsApp formatting: *bold*). */
+export function buildFeeReminderWhatsAppMessage(input: {
+  studentName: string;
+  fatherName?: string;
+  className?: string | null;
+  sectionName?: string | null;
+  rollNumber?: string;
+  studentId?: string;
+  lines: FeeReminderLine[];
+  totalDue: number;
+}): string {
+  const classPart = [input.className, input.sectionName].filter(Boolean).join(" – ");
+  const today = new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
+  const out = [
+    "*FEE REMINDER – THE CONCEPT ACADEMY*",
+    "",
+    "Assalam-o-Alaikum,",
+    "",
+    "Dear Parent / Guardian,",
+    "",
+    `We hope this message finds you well. This is a courteous reminder that the following fee for your child is outstanding as of ${today}.`,
+    "",
+    "*Student Details*",
+    `Name: ${titleCase(input.studentName)}`,
+  ];
+  if (input.fatherName) out.push(`Father's Name: ${titleCase(input.fatherName)}`);
+  if (classPart) out.push(`Class: ${classPart}`);
+  if (input.rollNumber) out.push(`Roll No: ${input.rollNumber}`);
+  else if (input.studentId) out.push(`Student ID: ${input.studentId}`);
+  if (input.lines.length) {
+    out.push("", "*Outstanding Fee*");
+    input.lines.forEach((l, i) => {
+      const due = dmy(l.dueDate);
+      out.push(`${i + 1}. ${l.period} – ${pkr(l.amount)}${due ? ` (due ${due})` : ""}`);
+    });
+  }
+  out.push(
+    "──────────────",
+    `*Total Payable: ${pkr(input.totalDue)}*`,
+    "",
+    "We kindly request you to clear the outstanding amount at the Academy accounts office at your earliest convenience, so that your child's studies continue without any interruption.",
+    "",
+    "If the payment has already been made, please accept our thanks and kindly share the receipt so we can update our records.",
+    "",
+    "For any assistance, please feel free to contact the Academy office.",
+    "",
+    "With regards,",
+    "*Accounts Department*",
+    "The Concept Academy",
+  );
+  return out.join("\n");
+}

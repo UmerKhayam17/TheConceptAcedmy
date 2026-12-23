@@ -4,8 +4,11 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   CalendarClock,
   CalendarX,
+  CheckCircle2,
+  Paperclip,
   FileText,
   Loader2,
+  MessageCircle,
   Phone,
   Printer,
   Receipt,
@@ -41,6 +44,7 @@ import {
   type DefaulterReportFormat,
   fetchAcademyClasses,
   fetchAcademyFees,
+  fetchFeeChallanPdf,
   waiveAcademyFee,
   type AcademyFeeRecord,
   fetchFeeDefaulters,
@@ -63,6 +67,8 @@ import { DEFAULT_PAGE_SIZE } from "./PageSizeSelect";
 import ListPagination from "./ListPagination";
 import { useSessionScope } from "@/components/modules/timetable/SessionBar";
 import { formatDate, formatPkr } from "./studentDisplayUtils";
+import { Textarea } from "@/components/ui/textarea";
+import { buildFeeReminderWhatsAppMessage, openWhatsAppShare, toWhatsAppPhone } from "@/lib/whatsappShare";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -191,6 +197,229 @@ function WaiveDefaulterMonthDialog({
   );
 }
 
+const FULL_MONTHS = [
+  "January", "February", "March", "April", "May", "June",
+  "July", "August", "September", "October", "November", "December",
+];
+
+function reminderPeriod(r: AcademyFeeRecord) {
+  if (r.feeType === "admission") return "Admission Fee";
+  const when = `${FULL_MONTHS[(r.month || 1) - 1]} ${r.year}`;
+  return r.feeType === "stationery" ? `Stationery (${when})` : `Monthly Fee (${when})`;
+}
+
+/** Preview + edit the fee reminder, then open WhatsApp to the parent's number. */
+function FeeReminderWhatsAppDialog({
+  defaulter,
+  onClose,
+}: {
+  defaulter: FeeDefaulter | null;
+  onClose: () => void;
+}) {
+  const { toast } = useToast();
+  const studentId = defaulter?.student._id ?? "";
+  const [message, setMessage] = useState("");
+  const [phone, setPhone] = useState("");
+  const [attachChallan, setAttachChallan] = useState(true);
+
+  // Challan PDF prepared in advance so the click can share / download it straight away.
+  const challan = useQuery({
+    queryKey: ["defaulter-reminder-challan", studentId],
+    enabled: Boolean(studentId),
+    staleTime: 60_000,
+    queryFn: async () => {
+      const blob = await fetchFeeChallanPdf(studentId, "a4");
+      const safe = (defaulter?.student.studentName || "student").replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "");
+      return new File([blob], `Fee-Challan-${safe}.pdf`, { type: "application/pdf" });
+    },
+  });
+
+  const send = async () => {
+    const file = attachChallan ? challan.data : undefined;
+    if (file) {
+      const shareData = { files: [file], text: message, title: "Fee challan" };
+      const nav = navigator as Navigator & { canShare?: (d: unknown) => boolean };
+      const isTouch = window.matchMedia?.("(pointer: coarse)").matches;
+      if (isTouch && nav.canShare?.(shareData)) {
+        try {
+          await navigator.share(shareData as ShareData);
+          onClose();
+          return;
+        } catch (e) {
+          if ((e as Error)?.name === "AbortError") return;
+        }
+      }
+      const url = URL.createObjectURL(file);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = file.name;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 120_000);
+    }
+    openWhatsAppShare(message, phone);
+    if (file) {
+      toast({
+        title: "Challan downloaded",
+        description: `Attach ${file.name} in the WhatsApp chat (📎 or drag the file in), then press send.`,
+      });
+    }
+    onClose();
+  };
+
+  const { data: unpaid = [], isLoading } = useQuery({
+    queryKey: ["defaulter-reminder-months", studentId],
+    enabled: Boolean(studentId),
+    queryFn: async () => {
+      const [pending, overdue] = await Promise.all([
+        fetchAcademyFees({ studentId, status: "pending", limit: 100 }),
+        fetchAcademyFees({ studentId, status: "overdue", limit: 100 }),
+      ]);
+      return [...overdue.records, ...pending.records].sort(
+        (a, b) => a.year - b.year || a.month - b.month || (a.feeType === "admission" ? -1 : 1),
+      );
+    },
+  });
+
+  useEffect(() => {
+    if (!defaulter) return;
+    setPhone(defaulter.student.phone || "");
+  }, [defaulter]);
+
+  useEffect(() => {
+    if (!defaulter || isLoading) return;
+    const lines = unpaid
+      .map((r) => ({
+        period: reminderPeriod(r),
+        amount: Math.max(0, (r.amount || 0) - (r.paidAmount || 0)),
+        dueDate: r.dueDate,
+      }))
+      .filter((l) => l.amount > 0);
+    const total = lines.length ? lines.reduce((sum, l) => sum + l.amount, 0) : defaulter.totalDue;
+    setMessage(
+      buildFeeReminderWhatsAppMessage({
+        studentName: defaulter.student.studentName,
+        fatherName: defaulter.student.fatherName,
+        className: defaulter.className,
+        sectionName: defaulter.sectionName,
+        rollNumber: defaulter.student.rollNumber,
+        studentId: defaulter.student.studentId,
+        lines,
+        totalDue: total,
+      }),
+    );
+  }, [defaulter, unpaid, isLoading]);
+
+  const waPhone = toWhatsAppPhone(phone);
+
+  return (
+    <Dialog open={Boolean(defaulter)} onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="flex max-h-[94dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-lg sm:p-0 [&>button]:right-5 [&>button]:top-5 [&>button]:text-white [&>button]:opacity-100">
+        <DialogHeader className="shrink-0 flex-row items-center gap-3 space-y-0 bg-primary px-5 py-4 pr-12 text-left text-primary-foreground">
+          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-[#25D366] text-white">
+            <MessageCircle className="h-5 w-5" />
+          </span>
+          <div className="min-w-0">
+            <DialogTitle className="text-base text-white">Fee reminder on WhatsApp</DialogTitle>
+            <DialogDescription className="truncate text-white/75">
+              {defaulter ? `${defaulter.student.studentName} · ${formatPkr(defaulter.totalDue)} due` : ""}
+            </DialogDescription>
+          </div>
+        </DialogHeader>
+        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto bg-muted/30 px-5 py-4">
+          <div className="space-y-1.5">
+            <Label htmlFor="fee-reminder-phone">Parent mobile</Label>
+            <Input
+              id="fee-reminder-phone"
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              placeholder="03XX-XXXXXXX"
+              inputMode="tel"
+            />
+            {!waPhone ? (
+              <p className="text-xs text-amber-700">
+                Not a valid mobile number. WhatsApp will open and ask you to pick the contact.
+              </p>
+            ) : null}
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="fee-reminder-message">Message</Label>
+            {isLoading ? (
+              <p className="flex items-center gap-2 rounded-md border bg-background p-3 text-sm text-muted-foreground">
+                <Loader2 className="h-4 w-4 animate-spin" /> Preparing the unpaid months…
+              </p>
+            ) : (
+              <Textarea
+                id="fee-reminder-message"
+                value={message}
+                onChange={(e) => setMessage(e.target.value)}
+                className="min-h-[18rem] bg-background font-sans text-[13px] leading-relaxed"
+              />
+            )}
+            <p className="text-xs text-muted-foreground">You can edit the message before sending.</p>
+          </div>
+          <label className="flex cursor-pointer items-start gap-3 rounded-lg border bg-background p-3">
+            <input
+              type="checkbox"
+              className="mt-0.5 h-4 w-4 accent-[#25D366]"
+              checked={attachChallan}
+              onChange={(e) => setAttachChallan(e.target.checked)}
+            />
+            <span className="min-w-0 flex-1">
+              <span className="flex items-center gap-1.5 text-sm font-semibold">
+                <Paperclip className="h-3.5 w-3.5" /> Attach fee challan (PDF)
+              </span>
+              <span className="mt-0.5 block text-xs text-muted-foreground">
+                {challan.isLoading ? (
+                  <span className="inline-flex items-center gap-1">
+                    <Loader2 className="h-3 w-3 animate-spin" /> Preparing challan…
+                  </span>
+                ) : challan.isError ? (
+                  <span className="text-destructive">
+                    Could not prepare the challan: {(challan.error as Error)?.message}
+                  </span>
+                ) : challan.data ? (
+                  <span className="inline-flex flex-wrap items-center gap-1">
+                    <CheckCircle2 className="h-3 w-3 text-emerald-600" /> {challan.data.name} is ready.
+                    <button
+                      type="button"
+                      className="font-medium text-primary underline-offset-2 hover:underline"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        const u = URL.createObjectURL(challan.data as File);
+                        window.open(u, "_blank", "noopener");
+                        window.setTimeout(() => URL.revokeObjectURL(u), 120_000);
+                      }}
+                    >
+                      Preview
+                    </button>
+                  </span>
+                ) : null}
+                <span className="mt-1 block">
+                  WhatsApp links can't carry files, so the challan downloads and you attach it in the chat.
+                </span>
+              </span>
+            </span>
+          </label>
+        </div>
+        <DialogFooter className="gap-2 border-t bg-background px-5 py-3">
+          <Button variant="outline" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button
+            className="gap-2 bg-[#25D366] text-white hover:bg-[#1ebe57]"
+            disabled={isLoading || !message.trim() || (attachChallan && challan.isLoading)}
+            onClick={() => void send()}
+          >
+            <MessageCircle className="h-4 w-4" /> Send on WhatsApp
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 function SeverityBadge({ days }: { days: number }) {
   if (days >= 30) {
     return (
@@ -245,6 +474,7 @@ export default function FeeDefaultersTab({
   const [exportingMonthWise, setExportingMonthWise] = useState<DefaulterReportFormat | null>(null);
   const [challanPrint, setChallanPrint] = useState<ChallanPrintRequest | null>(null);
   const [waiveDefaulter, setWaiveDefaulter] = useState<FeeDefaulter | null>(null);
+  const [remindDefaulter, setRemindDefaulter] = useState<FeeDefaulter | null>(null);
   const canWaive = caps.canEdit || caps.canCreate;
 
   const printMut = useMutation({
@@ -547,6 +777,16 @@ export default function FeeDefaultersTab({
                             <Link to={detailHref}>Collect fee</Link>
                           </Button>
                         ) : null}
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          className="h-8 w-8 shrink-0 text-[#25D366] hover:bg-[#25D366]/10 hover:text-[#1ebe57]"
+                          aria-label="Send fee reminder on WhatsApp"
+                          title="Send fee reminder on WhatsApp"
+                          onClick={() => setRemindDefaulter(d)}
+                        >
+                          <MessageCircle className="h-4 w-4" />
+                        </Button>
                         <DropdownMenu>
                           <DropdownMenuTrigger asChild>
                             <Button
@@ -628,6 +868,7 @@ export default function FeeDefaultersTab({
       />
 
       <WaiveDefaulterMonthDialog defaulter={waiveDefaulter} onClose={() => setWaiveDefaulter(null)} />
+      <FeeReminderWhatsAppDialog defaulter={remindDefaulter} onClose={() => setRemindDefaulter(null)} />
     </div>
   );
 }
