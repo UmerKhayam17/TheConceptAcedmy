@@ -869,6 +869,42 @@ export default function AssignAssessmentsPanel({
   );
 }
 
+/**
+ * Subjects table keyboard moves: Enter / ↓ go to the same field of the next subject, ↑ goes back.
+ * Enter on the last subject jumps to the first subject of the next column (marks → date → syllabus).
+ * Date fields keep ↑ / ↓ for changing the date; Shift+Enter still adds a line in the syllabus.
+ */
+function movePaperFieldFocus(e: React.KeyboardEvent<HTMLElement>) {
+  const el = e.target as HTMLInputElement | HTMLTextAreaElement;
+  const col = el.dataset?.gridCol;
+  const row = el.dataset?.gridRow;
+  if (col === undefined || row === undefined) return;
+  const isDate = el.type === "date";
+  const isText = el.tagName === "TEXTAREA";
+  let dir = 0;
+  if (e.key === "Enter" && !e.shiftKey) dir = 1;
+  else if (e.key === "ArrowDown" && !isDate) {
+    if (isText && (el.selectionEnd ?? 0) < el.value.length) return;
+    dir = 1;
+  } else if (e.key === "ArrowUp" && !isDate) {
+    if (isText && (el.selectionStart ?? 0) > 0) return;
+    dir = -1;
+  }
+  if (!dir) return;
+  e.preventDefault();
+  const table = el.closest("tbody");
+  if (!table) return;
+  const pick = (c: number, r: number) =>
+    table.querySelector<HTMLElement>(`[data-grid-col="${c}"][data-grid-row="${r}"]:not(:disabled)`);
+  const r = Number(row) + dir;
+  let next = pick(Number(col), r);
+  if (!next && dir === 1 && e.key === "Enter") next = pick(Number(col) + 1, 0);
+  if (next) {
+    next.focus();
+    if (next instanceof HTMLInputElement && next.type === "number") next.select();
+  }
+}
+
 function PublishButton({
   sessionId,
   assignmentId,
@@ -1702,8 +1738,8 @@ function ConfigureAssignmentDialog({
                     <th className="p-2 font-medium">Syllabus</th>
                   </tr>
                 </thead>
-                <tbody>
-                  {subjects.map((s) => {
+                <tbody onKeyDown={movePaperFieldFocus}>
+                  {subjects.map((s, rowIdx) => {
                     const row = paperRows[s._id] || { totalMarks: "", examDate: "", syllabus: "" };
                     return (
                       <tr key={s._id} className="border-t">
@@ -1713,6 +1749,8 @@ function ConfigureAssignmentDialog({
                             type="number"
                             min={1}
                             className="h-8"
+                            data-grid-col={0}
+                            data-grid-row={rowIdx}
                             value={row.totalMarks}
                             disabled={!canEditPapers}
                             onChange={(e) =>
@@ -1727,6 +1765,8 @@ function ConfigureAssignmentDialog({
                           <Input
                             type="date"
                             className="h-8"
+                            data-grid-col={1}
+                            data-grid-row={rowIdx}
                             value={row.examDate}
                             disabled={!canEditPapers}
                             onChange={(e) =>
@@ -1746,6 +1786,8 @@ function ConfigureAssignmentDialog({
                             dir={containsUrduScript(row.syllabus) ? "rtl" : "auto"}
                             lang={containsUrduScript(row.syllabus) ? "ur" : undefined}
                             rows={1}
+                            data-grid-col={2}
+                            data-grid-row={rowIdx}
                             value={row.syllabus}
                             disabled={!canEditPapers}
                             placeholder="Syllabus / chapters"
