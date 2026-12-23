@@ -220,6 +220,9 @@ export function buildFeeReminderWhatsAppMessage(input: {
   studentId?: string;
   lines: FeeReminderLine[];
   totalDue: number;
+  /** Signed link to the fee challan PDF. */
+  challanUrl?: string;
+  challanExpiresAt?: string | null;
 }): string {
   const classPart = [input.className, input.sectionName].filter(Boolean).join(" – ");
   const today = new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
@@ -250,6 +253,17 @@ export function buildFeeReminderWhatsAppMessage(input: {
     "──────────────",
     `*Total Payable: ${pkr(input.totalDue)}*`,
     "",
+  );
+  if (input.challanUrl) {
+    const until = dmy(input.challanExpiresAt);
+    out.push(
+      "*Fee Challan:* Please download your fee challan from the link below:",
+      input.challanUrl,
+      ...(until ? [`(This link is valid until ${until}.)`] : []),
+      "",
+    );
+  }
+  out.push(
     "We kindly request you to clear the outstanding amount at the Academy accounts office at your earliest convenience, so that your child's studies continue without any interruption.",
     "",
     "If the payment has already been made, please accept our thanks and kindly share the receipt so we can update our records.",

@@ -19,6 +19,8 @@ router.use('/users', userRoutes);
 // Before roleRoutes/examRoutes: those are mounted without a prefix and require login for
 // every path, which would block the open /backup/status progress check during a restore.
 router.use('/backup', require('./backupRoutes'));
+// Signed public links (no login) — must also come before roleRoutes.
+router.use('/public', require('./publicRoutes'));
 router.use(roleRoutes);
 router.use(examRoutes);
 router.use('/announcements', announcementRoutes);

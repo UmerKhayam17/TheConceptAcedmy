@@ -7,6 +7,7 @@ const {
   renderFeeChallanPdf,
 } = require('../../services/academy/academyFeeReceiptService');
 const rt = require('../../services/realtime/academyRealtime');
+const { createChallanLinkToken, verifyChallanLinkToken } = require('../../utils/challanLink');
 const { describeStudentFeeRelief } = require('../../services/academy/concessionCategoryService');
 const {
   roleNameOf,
@@ -462,7 +463,76 @@ const exportClassAccountsReport = catchAsync(async (req, res) => {
   res.send(Buffer.from(buffer));
 });
 
+/** Staff: record that a WhatsApp fee reminder was sent (tick on the Defaulters tab). */
+const markFeeReminderSent = catchAsync(async (req, res) => {
+  if (req.user?.role === 'parent') throw new ApiError(403, 'Not allowed');
+  const AcademyStudent = require('../../models/academy/AcademyStudent');
+  const sentAt = new Date();
+  const sentBy = req.user?.name || req.user?.email || '';
+  const r = await AcademyStudent.updateOne(
+    { _id: req.params.studentId },
+    { $set: { feeReminderSentAt: sentAt, feeReminderSentByName: sentBy } }
+  );
+  if (!r.matchedCount) throw new ApiError(404, 'Student not found');
+  res.json({ success: true, data: { feeReminderSentAt: sentAt, feeReminderSentByName: sentBy } });
+});
+
+/** Staff: make a 7-day link to this student's unpaid challan (for the WhatsApp fee reminder). */
+const challanShareLink = catchAsync(async (req, res) => {
+  if (req.user?.role === 'parent') throw new ApiError(403, 'Not allowed');
+  const records = await feeService.listUnpaidForChallan(req.params.studentId);
+  if (!records.length) throw new ApiError(400, 'No unpaid fees for this student');
+  const studentId = records[0].studentId?._id || records[0].studentId;
+  const { token, expiresAt } = createChallanLinkToken(studentId, 7);
+  res.json({ success: true, data: { token, expiresAt } });
+});
+
+function linkPage(res, status, title, text) {
+  res
+    .status(status)
+    .type('html')
+    .send(
+      `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title></head>` +
+        `<body style="font-family:system-ui,sans-serif;background:#f1f5f9;display:grid;place-items:center;min-height:100vh;margin:0">` +
+        `<div style="background:#fff;border-radius:14px;padding:28px 24px;max-width:420px;text-align:center;box-shadow:0 4px 20px rgba(0,0,0,.08)">` +
+        `<h2 style="color:#10244A;margin:0 0 8px">${title}</h2><p style="color:#475569;margin:0">${text}</p>` +
+        `<p style="color:#94a3b8;font-size:13px;margin-top:18px">The Concept Academy</p></div></body></html>`
+    );
+}
+
+/** Public (no login): open the challan from a signed reminder link. Read-only. */
+const publicChallan = catchAsync(async (req, res) => {
+  const v = verifyChallanLinkToken(req.params.token);
+  if (!v) return linkPage(res, 404, 'Link not valid', 'This challan link is not valid. Please contact the Academy office.');
+  if (v.expired) {
+    return linkPage(res, 410, 'Link expired', 'This challan link has expired. Please contact the Academy office for a new challan.');
+  }
+  const records = await feeService.listUnpaidForChallan(v.studentId);
+  if (!records.length) {
+    return linkPage(res, 200, 'No dues', 'All fees for this student are paid. Thank you!');
+  }
+  const studentId = records[0].studentId?._id || records[0].studentId;
+  const buffer = await renderFeeChallanPdf(
+    records,
+    {
+      generatedAt: new Date(),
+      generatedBy: 'The Concept Academy',
+      feeRelief: await describeStudentFeeRelief(studentId),
+    },
+    'a4'
+  );
+  const name = String(records[0].studentId?.studentName || 'student').replace(/[^\w]+/g, '-');
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Disposition', `inline; filename="Fee-Challan-${name}.pdf"`);
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('X-Robots-Tag', 'noindex');
+  res.send(buffer);
+});
+
 module.exports = {
+  markFeeReminderSent,
+  challanShareLink,
+  publicChallan,
   list,
   generate,
   addStationery,

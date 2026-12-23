@@ -1,4 +1,4 @@
-import { parseJson, resolveUploadUrl } from "@/lib/api";
+import { getApiRoot, parseJson, resolveUploadUrl } from "@/lib/api";
 
 export { resolveUploadUrl };
 import { authedFetch } from "@/lib/auth";
@@ -1813,6 +1813,26 @@ export const fetchFeeChallanPdf = async (
   return res.blob();
 };
 
+/** Staff: remember that a WhatsApp fee reminder was sent to this student's parent. */
+export const markFeeReminderSent = (studentId: string) =>
+  api<{ feeReminderSentAt: string; feeReminderSentByName: string }>(
+    `/fees/defaulters/${studentId}/reminder-sent`,
+    { method: "POST" },
+  );
+
+/** Staff: 7-day public link to the student's unpaid challan (for the WhatsApp fee reminder). */
+export const createFeeChallanShareLink = async (studentId: string) => {
+  const data = await api<{ token: string; expiresAt: string }>(
+    `/fees/challan/${studentId}/share-link`,
+    { method: "POST" },
+  );
+  const root = getApiRoot();
+  const absRoot = /^https?:\/\//i.test(root)
+    ? root
+    : `${typeof window !== "undefined" ? window.location.origin : ""}${root}`;
+  return { url: `${absRoot}/public/challan/${data.token}`, expiresAt: data.expiresAt };
+};
+
 export function printFeeChallan(
   studentId: string,
   size: FeeReceiptSize = "a4",
@@ -1855,6 +1875,9 @@ export interface FeeDefaulter {
     phone: string;
     classId?: string;
     sectionId?: string;
+    /** Last WhatsApp fee reminder (Defaulters tab tick). */
+    feeReminderSentAt?: string | null;
+    feeReminderSentByName?: string | null;
   };
 }
 

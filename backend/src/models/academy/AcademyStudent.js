@@ -75,6 +75,9 @@ const academyStudentSchema = new mongoose.Schema(
       index: true,
     },
     enrolledAt: { type: Date, default: Date.now },
+    /** Last WhatsApp fee reminder sent from the Defaulters tab (shown as a tick there). */
+    feeReminderSentAt: { type: Date },
+    feeReminderSentByName: { type: String, trim: true },
     activatedAt: { type: Date },
     activatedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },

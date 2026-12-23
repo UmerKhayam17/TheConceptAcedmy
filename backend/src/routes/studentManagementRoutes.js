@@ -584,6 +584,16 @@ router.get(
   feeCtrl.challan
 );
 router.post(
+  '/fees/challan/:studentId/share-link',
+  requireAnyPermission('view_academy_fee_reports', 'manage_academy_fees'),
+  feeCtrl.challanShareLink
+);
+router.post(
+  '/fees/defaulters/:studentId/reminder-sent',
+  requireAnyPermission('view_academy_fee_reports', 'manage_academy_fees'),
+  feeCtrl.markFeeReminderSent
+);
+router.post(
   '/fees/apply-charges',
   requirePermission('manage_academy_fees'),
   validate(schemas.academyFeeApplyCharges),

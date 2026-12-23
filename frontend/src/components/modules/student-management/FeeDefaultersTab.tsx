@@ -44,7 +44,8 @@ import {
   type DefaulterReportFormat,
   fetchAcademyClasses,
   fetchAcademyFees,
-  fetchFeeChallanPdf,
+  createFeeChallanShareLink,
+  markFeeReminderSent,
   waiveAcademyFee,
   type AcademyFeeRecord,
   fetchFeeDefaulters,
@@ -217,54 +218,29 @@ function FeeReminderWhatsAppDialog({
   onClose: () => void;
 }) {
   const { toast } = useToast();
+  const qc = useQueryClient();
   const studentId = defaulter?.student._id ?? "";
   const [message, setMessage] = useState("");
   const [phone, setPhone] = useState("");
-  const [attachChallan, setAttachChallan] = useState(true);
+  const [includeChallan, setIncludeChallan] = useState(true);
 
-  // Challan PDF prepared in advance so the click can share / download it straight away.
+  // Signed 7-day link to the challan PDF, added to the message (WhatsApp can't carry files).
   const challan = useQuery({
-    queryKey: ["defaulter-reminder-challan", studentId],
+    queryKey: ["defaulter-reminder-challan-link", studentId],
     enabled: Boolean(studentId),
-    staleTime: 60_000,
-    queryFn: async () => {
-      const blob = await fetchFeeChallanPdf(studentId, "a4");
-      const safe = (defaulter?.student.studentName || "student").replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "");
-      return new File([blob], `Fee-Challan-${safe}.pdf`, { type: "application/pdf" });
-    },
+    staleTime: 5 * 60_000,
+    retry: false,
+    queryFn: () => createFeeChallanShareLink(studentId),
   });
 
-  const send = async () => {
-    const file = attachChallan ? challan.data : undefined;
-    if (file) {
-      const shareData = { files: [file], text: message, title: "Fee challan" };
-      const nav = navigator as Navigator & { canShare?: (d: unknown) => boolean };
-      const isTouch = window.matchMedia?.("(pointer: coarse)").matches;
-      if (isTouch && nav.canShare?.(shareData)) {
-        try {
-          await navigator.share(shareData as ShareData);
-          onClose();
-          return;
-        } catch (e) {
-          if ((e as Error)?.name === "AbortError") return;
-        }
-      }
-      const url = URL.createObjectURL(file);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = file.name;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      window.setTimeout(() => URL.revokeObjectURL(url), 120_000);
-    }
+  const send = () => {
     openWhatsAppShare(message, phone);
-    if (file) {
-      toast({
-        title: "Challan downloaded",
-        description: `Attach ${file.name} in the WhatsApp chat (📎 or drag the file in), then press send.`,
-      });
-    }
+    const id = studentId;
+    markFeeReminderSent(id)
+      .then(() => qc.invalidateQueries({ queryKey: ["fee-defaulters"] }))
+      .catch((e: Error) =>
+        toast({ title: "Reminder opened, but not marked as sent", description: e.message, variant: "destructive" }),
+      );
     onClose();
   };
 
@@ -288,7 +264,7 @@ function FeeReminderWhatsAppDialog({
   }, [defaulter]);
 
   useEffect(() => {
-    if (!defaulter || isLoading) return;
+    if (!defaulter || isLoading || (includeChallan && challan.isLoading)) return;
     const lines = unpaid
       .map((r) => ({
         period: reminderPeriod(r),
@@ -307,9 +283,11 @@ function FeeReminderWhatsAppDialog({
         studentId: defaulter.student.studentId,
         lines,
         totalDue: total,
+        challanUrl: includeChallan ? challan.data?.url : undefined,
+        challanExpiresAt: includeChallan ? challan.data?.expiresAt : undefined,
       }),
     );
-  }, [defaulter, unpaid, isLoading]);
+  }, [defaulter, unpaid, isLoading, includeChallan, challan.isLoading, challan.data]);
 
   const waPhone = toWhatsAppPhone(phone);
 
@@ -363,42 +341,37 @@ function FeeReminderWhatsAppDialog({
             <input
               type="checkbox"
               className="mt-0.5 h-4 w-4 accent-[#25D366]"
-              checked={attachChallan}
-              onChange={(e) => setAttachChallan(e.target.checked)}
+              checked={includeChallan}
+              onChange={(e) => setIncludeChallan(e.target.checked)}
             />
             <span className="min-w-0 flex-1">
               <span className="flex items-center gap-1.5 text-sm font-semibold">
-                <Paperclip className="h-3.5 w-3.5" /> Attach fee challan (PDF)
+                <Paperclip className="h-3.5 w-3.5" /> Include fee challan link
               </span>
               <span className="mt-0.5 block text-xs text-muted-foreground">
                 {challan.isLoading ? (
                   <span className="inline-flex items-center gap-1">
-                    <Loader2 className="h-3 w-3 animate-spin" /> Preparing challan…
+                    <Loader2 className="h-3 w-3 animate-spin" /> Preparing challan link…
                   </span>
                 ) : challan.isError ? (
                   <span className="text-destructive">
-                    Could not prepare the challan: {(challan.error as Error)?.message}
+                    Could not create the challan link: {(challan.error as Error)?.message}
                   </span>
                 ) : challan.data ? (
                   <span className="inline-flex flex-wrap items-center gap-1">
-                    <CheckCircle2 className="h-3 w-3 text-emerald-600" /> {challan.data.name} is ready.
-                    <button
-                      type="button"
+                    <CheckCircle2 className="h-3 w-3 text-emerald-600" /> The parent can open the challan PDF from
+                    the message (valid 7 days).
+                    <a
+                      href={challan.data.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
                       className="font-medium text-primary underline-offset-2 hover:underline"
-                      onClick={(e) => {
-                        e.preventDefault();
-                        const u = URL.createObjectURL(challan.data as File);
-                        window.open(u, "_blank", "noopener");
-                        window.setTimeout(() => URL.revokeObjectURL(u), 120_000);
-                      }}
+                      onClick={(e) => e.stopPropagation()}
                     >
                       Preview
-                    </button>
+                    </a>
                   </span>
                 ) : null}
-                <span className="mt-1 block">
-                  WhatsApp links can't carry files, so the challan downloads and you attach it in the chat.
-                </span>
               </span>
             </span>
           </label>
@@ -409,8 +382,8 @@ function FeeReminderWhatsAppDialog({
           </Button>
           <Button
             className="gap-2 bg-[#25D366] text-white hover:bg-[#1ebe57]"
-            disabled={isLoading || !message.trim() || (attachChallan && challan.isLoading)}
-            onClick={() => void send()}
+            disabled={isLoading || !message.trim() || (includeChallan && challan.isLoading)}
+            onClick={send}
           >
             <MessageCircle className="h-4 w-4" /> Send on WhatsApp
           </Button>
@@ -418,6 +391,17 @@ function FeeReminderWhatsAppDialog({
       </DialogContent>
     </Dialog>
   );
+}
+
+function reminderSentLabel(v?: string | null) {
+  if (!v) return "";
+  return new Date(v).toLocaleString("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
 }
 
 function SeverityBadge({ days }: { days: number }) {
@@ -780,12 +764,28 @@ export default function FeeDefaultersTab({
                         <Button
                           size="icon"
                           variant="ghost"
-                          className="h-8 w-8 shrink-0 text-[#25D366] hover:bg-[#25D366]/10 hover:text-[#1ebe57]"
-                          aria-label="Send fee reminder on WhatsApp"
-                          title="Send fee reminder on WhatsApp"
+                          className="relative h-8 w-8 shrink-0 text-[#25D366] hover:bg-[#25D366]/10 hover:text-[#1ebe57]"
+                          aria-label={
+                            d.student.feeReminderSentAt
+                              ? "Send fee reminder on WhatsApp (sent before)"
+                              : "Send fee reminder on WhatsApp"
+                          }
+                          title={
+                            d.student.feeReminderSentAt
+                              ? `Reminder sent ${reminderSentLabel(d.student.feeReminderSentAt)}${
+                                  d.student.feeReminderSentByName ? ` by ${d.student.feeReminderSentByName}` : ""
+                                } — click to send again`
+                              : "Send fee reminder on WhatsApp"
+                          }
                           onClick={() => setRemindDefaulter(d)}
                         >
                           <MessageCircle className="h-4 w-4" />
+                          {d.student.feeReminderSentAt ? (
+                            <CheckCircle2
+                              className="absolute -right-0.5 -top-0.5 h-3.5 w-3.5 rounded-full bg-white text-emerald-600"
+                              aria-hidden
+                            />
+                          ) : null}
                         </Button>
                         <DropdownMenu>
                           <DropdownMenuTrigger asChild>
