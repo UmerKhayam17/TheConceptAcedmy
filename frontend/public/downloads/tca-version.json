@@ -1,9 +1,9 @@
 {
-  "versionCode": 3667108,
-  "versionName": "2026.12.21",
+  "versionCode": 3669608,
+  "versionName": "2026.12.23",
   "apk": "/downloads/tca.apk",
-  "size": 15652766,
-  "sha256": "990a32359ec02fffbac62d9117650ce5d3bdf77656ee90ff53028690f51ccbb3",
-  "notes": "Results now show Approved / Unapproved; admins approve per subject. Teacher app shows full student names with father's name. Notification bell fixes.",
+  "size": 15660991,
+  "sha256": "e90abbee4c5cf4f575074856fab18cabca9286f9c31c3b3434690b161c95fb5c",
+  "notes": "New student profile design with attendance graph and weekly timetable. Tests go live for teachers as soon as marks and dates are saved. Fee reminders on WhatsApp with challan link.",
   "force": false
 }
