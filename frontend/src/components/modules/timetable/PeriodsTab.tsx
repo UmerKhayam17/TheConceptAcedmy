@@ -277,7 +277,7 @@ export default function PeriodsTab({ sessionId, caps }: { sessionId: string; cap
     t.isDefault ? "default" : "",
     ...t.breaks.map((b) => [b.breakName, b.startTime, b.endTime].join(" ")),
     ...t.slots.flatMap((s) => [s.label, s.startTime, s.endTime, s.type]),
-  ]);
+  ], "periods");
 
   const templatesFiltered = slotType
     ? templatesSearched.filter((t) => t.slots.some((s) => s.type === slotType))

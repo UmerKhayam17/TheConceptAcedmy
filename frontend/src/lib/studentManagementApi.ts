@@ -293,6 +293,8 @@ export interface AcademyFeeRecord {
     kind?: "tuition" | "admission" | "charge";
     chargeId?: string;
   }[];
+  /** Collected before its billing month started. */
+  paidInAdvance?: boolean;
   /** Unpaid monthly vouchers for this student, across every month. */
   unpaidMonthCount?: number;
   unpaidFrom?: string;
@@ -1642,6 +1644,53 @@ export interface FeePaymentAdjustment {
   /** Always positive; late_fine adds it, every other kind subtracts it. */
   amount: number;
   reason: string;
+}
+
+export interface AdvanceFeeMonth {
+  month: number;
+  year: number;
+  status: "available" | "paid" | "waived";
+  amount: number;
+}
+
+export interface AdvanceFeeQuote {
+  student: { _id: string; studentId?: string; studentName: string; fatherName?: string };
+  monthlyAmount: number;
+  sessionName: string;
+  months: AdvanceFeeMonth[];
+  dues: { count: number; total: number };
+}
+
+/** Upcoming months this student can pay now, with the fee of each. */
+export const fetchAdvanceFeeQuote = (studentId: string) => api<AdvanceFeeQuote>(`/fees/advance/${studentId}`);
+
+/** Collect upcoming months in full; creates their vouchers already paid. */
+export async function payAdvanceFees(body: {
+  studentId: string;
+  months: { month: number; year: number }[];
+  expectedTotal: number;
+  paymentMethod: string;
+  paymentSlipNumber?: string;
+  notes?: string;
+  paidAt: string;
+  slip?: File | null;
+}) {
+  const fd = new FormData();
+  fd.append("studentId", body.studentId);
+  fd.append("months", JSON.stringify(body.months));
+  fd.append("expectedTotal", String(body.expectedTotal));
+  fd.append("paymentMethod", body.paymentMethod);
+  fd.append("paidAt", body.paidAt);
+  if (body.paymentSlipNumber) fd.append("paymentSlipNumber", body.paymentSlipNumber);
+  if (body.notes) fd.append("notes", body.notes);
+  if (body.slip) fd.append("slip", body.slip);
+  const res = await authedFetch(`/student-management/fees/advance`, { method: "POST", body: fd });
+  const parsed = await parseJson<{
+    data?: { paid: number; total: number; records: AcademyFeeRecord[] };
+    message?: string;
+  }>(res);
+  if (!res.ok || !parsed.data) throw new Error(parsed.message || `Payment failed (${res.status})`);
+  return parsed.data;
 }
 
 export async function payAcademyFees(body: {

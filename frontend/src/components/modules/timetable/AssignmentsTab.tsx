@@ -1,3 +1,5 @@
+import ClearFiltersButton from "@/components/modules/ClearFiltersButton";
+import { useSavedFilter } from "@/hooks/useSavedFilter";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -246,14 +248,14 @@ export default function AssignmentsTab({
   const role = (roleParam || "admin") as Role;
   const canEdit = caps.canCreate || caps.canEdit;
 
-  const [classId, setClassId] = useState("");
-  const [sectionId, setSectionId] = useState("");
+  const [classId, setClassId] = useSavedFilter("subject-teachers", "classId", "", { perSession: true, quiet: true });
+  const [sectionId, setSectionId] = useSavedFilter("subject-teachers", "sectionId", "", { perSession: true, quiet: true });
   const [internalSearch, setInternalSearch] = useState("");
   const search = searchProp ?? internalSearch;
   const setSearch = onSearchChange ?? setInternalSearch;
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
-  const [teacherFilter, setTeacherFilter] = useState("all");
-  const [sortMode, setSortMode] = useState<SortMode>("subject");
+  const [statusFilter, setStatusFilter] = useSavedFilter<StatusFilter>("subject-teachers", "statusFilter", "all");
+  const [teacherFilter, setTeacherFilter] = useSavedFilter("subject-teachers", "teacherFilter", "all");
+  const [sortMode, setSortMode] = useSavedFilter<SortMode>("subject-teachers", "sortMode", "subject");
   const [draftsBySection, setDraftsBySection] = useState<Record<string, SectionDraft>>({});
   const [fromDraftsBySection, setFromDraftsBySection] = useState<Record<string, SectionFromDraft>>({});
   const [dirtySections, setDirtySections] = useState<Set<string>>(() => new Set());
@@ -273,7 +275,7 @@ export default function AssignmentsTab({
     enabled: !!sessionId,
   });
 
-  const { data: classSections = [] } = useQuery({
+  const { data: classSections = [], isSuccess: sectionsLoaded } = useQuery({
     queryKey: ["config-sections", classId, sessionId],
     queryFn: () => fetchSections({ classId, sessionId }),
     enabled: !!classId,
@@ -300,8 +302,6 @@ export default function AssignmentsTab({
   const teachers = useMemo(() => rosterTeachers(teacherProfiles), [teacherProfiles]);
 
   useEffect(() => {
-    setClassId("");
-    setSectionId("");
     setDraftsBySection({});
     setFromDraftsBySection({});
     setDirtySections(new Set());
@@ -310,17 +310,18 @@ export default function AssignmentsTab({
 
   useEffect(() => {
     if (!classId && classes.length) setClassId(classes[0]._id);
-  }, [classes, classId]);
+  }, [classes, classId, setClassId]);
 
   useEffect(() => {
     if (!classId) {
       setSectionId("");
       return;
     }
-    if (!classSections.some((s) => s._id === sectionId)) {
+    // Wait for the list: an empty one while loading would drop the remembered section.
+    if (sectionsLoaded && !classSections.some((s) => s._id === sectionId)) {
       setSectionId(classSections[0]?._id || "");
     }
-  }, [classId, classSections, sectionId]);
+  }, [classId, classSections, sectionsLoaded, sectionId, setSectionId]);
 
   useEffect(() => {
     if (!classId || !subjects.length) return;
@@ -658,7 +659,11 @@ Use the row menu to change the start date if needed.`}
                             key={c._id}
                             active={c._id === classId}
                             dirty={classSecIds.some((id) => dirtySections.has(id))}
-                            onClick={() => setClassId(c._id)}
+                            onClick={() => {
+                        if (c._id === classId) return;
+                        setClassId(c._id);
+                        setSectionId("");
+                      }}
                           >
                             {classDisplayName(c)}
                           </Chip>
@@ -810,6 +815,7 @@ Use the row menu to change the start date if needed.`}
                     <option value="status">Sort By Status</option>
                     <option value="teacher">Sort By Teacher</option>
                   </select>
+                  <ClearFiltersButton scope="subject-teachers" />
                 </div>
               </div>
             </div>

@@ -1,11 +1,14 @@
-import { useMemo, useState } from "react";
+import { useSavedFilter } from "@/hooks/useSavedFilter";
+import { useMemo } from "react";
 import { matchesPanelSearch } from "@/lib/panelSearch";
 
 export function usePanelListSearch<T>(
   items: T[],
-  getValues: (item: T) => (string | number | null | undefined | boolean)[]
+  getValues: (item: T) => (string | number | null | undefined | boolean)[],
+  /** Saved-filter scope: keeps the search text until it is cleared. See useSavedFilter. */
+  scope = "",
 ) {
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useSavedFilter(scope, "search", "");
 
   const filtered = useMemo(() => {
     if (!search.trim()) return items;

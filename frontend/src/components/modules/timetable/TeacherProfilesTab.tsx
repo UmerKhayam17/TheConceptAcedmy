@@ -1,3 +1,5 @@
+import ClearFiltersButton from "@/components/modules/ClearFiltersButton";
+import { useSavedFilter } from "@/hooks/useSavedFilter";
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Card } from "@/components/ui/card";
@@ -226,7 +228,7 @@ export default function TeacherProfilesTab({ sessionId, caps }: { sessionId: str
     onError: (e: Error) => toast({ title: "Sync failed", description: e.message, variant: "destructive" }),
   });
 
-  const [availabilityFilter, setAvailabilityFilter] = useState<"" | "all" | "limited">("");
+  const [availabilityFilter, setAvailabilityFilter] = useSavedFilter<"" | "all" | "limited">("teacher-profiles", "availabilityFilter", "");
   const profilesByAvailability = availabilityFilter
     ? profiles.filter((p) => (availabilityFilter === "limited") === isLimited(p))
     : profiles;
@@ -238,7 +240,7 @@ export default function TeacherProfilesTab({ sessionId, caps }: { sessionId: str
     p.maxLecturesPerWeek,
     availabilitySummary(p),
     ...(p.preferredRooms || []).map((room) => room.name),
-  ]);
+  ], "teacher-profiles");
 
   if (!sessionId) return null;
 
@@ -298,6 +300,7 @@ export default function TeacherProfilesTab({ sessionId, caps }: { sessionId: str
             placeholder="Search teacher, email or room…"
             className="min-w-[12rem] flex-1 max-w-md"
           />
+          <ClearFiltersButton scope="teacher-profiles" />
           {caps.canCreate && (
             <FilterToolbarActions>
               <Button

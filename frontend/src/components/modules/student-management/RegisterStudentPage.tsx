@@ -327,7 +327,7 @@ export default function RegisterStudentPage({
   const listHref = routes?.list ?? "..";
   const detailHref = studentId && routes ? routes.detail(studentId) : listHref;
   const listBackLabel = routes?.list.includes("/students")
-    ? "Back to student records"
+    ? "Back to student list"
     : "Back to registration";
 
   const { data: existingStudent, isLoading: loadingStudent } = useQuery({
@@ -738,7 +738,7 @@ export default function RegisterStudentPage({
           toast({ title: "Student updated" });
         }
         if (asDialog) onOpenChange?.(false);
-        else navigate(detailHref);
+        else navigate(detailHref, { replace: true });
       } else {
         toast({ title: "Student registered", description: `ID: ${student.studentId}` });
         if (asDialog) onOpenChange?.(false);
@@ -915,7 +915,8 @@ export default function RegisterStudentPage({
 
   const handleClose = () => {
     if (asDialog) onOpenChange?.(false);
-    else navigate(isEdit || isActivate ? detailHref : listHref);
+    else if (isEdit || isActivate) navigate(detailHref, { replace: true });
+    else navigate(listHref);
   };
 
   if ((isEdit || isActivate) && (loadingStudent || !formReady)) {
@@ -950,11 +951,21 @@ export default function RegisterStudentPage({
       {!asDialog && (
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b pb-6">
           <div className="space-y-1">
-            <Button variant="ghost" size="sm" className="gap-1.5 -ml-2 mb-2" asChild>
-              <Link to={isEdit ? detailHref : listHref}>
-                <ArrowLeft className="h-4 w-4" /> {isEdit ? "Back to student" : listBackLabel}
-              </Link>
-            </Button>
+            <div className="mb-2 flex flex-wrap items-center gap-2">
+              <Button variant="outline" size="sm" className="gap-1.5" asChild>
+                <Link to={listHref}>
+                  <ArrowLeft className="h-4 w-4" /> {listBackLabel}
+                </Link>
+              </Button>
+              {isEdit && (
+                <Button variant="ghost" size="sm" asChild>
+                  {/* replace: otherwise "Back" on the student page would reopen this form */}
+                  <Link to={detailHref} replace>
+                    View student
+                  </Link>
+                </Button>
+              )}
+            </div>
             <h2 className="font-display text-xl sm:text-2xl font-semibold text-primary">
               {isActivate
                 ? "Complete admission & activate"
@@ -1989,7 +2000,7 @@ export default function RegisterStudentPage({
         if (!o) {
           setCredentials(null);
           if (asDialog) onOpenChange?.(false);
-          else navigate(detailHref);
+          else navigate(detailHref, { replace: true });
         }
       }}
     >
@@ -2035,7 +2046,7 @@ export default function RegisterStudentPage({
             onClick={() => {
               setCredentials(null);
               if (asDialog) onOpenChange?.(false);
-              else navigate(detailHref);
+              else navigate(detailHref, { replace: true });
             }}
           >
             Done

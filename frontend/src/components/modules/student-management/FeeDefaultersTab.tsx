@@ -1,3 +1,5 @@
+import ClearFiltersButton from "@/components/modules/ClearFiltersButton";
+import { useSavedFilter, useSavedPair } from "@/hooks/useSavedFilter";
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -449,10 +451,9 @@ export default function FeeDefaultersTab({
   const { apiSessionId, hasScope } = useSessionScope(sessionId);
 
   /** Billing-month range (From / To). Empty = all unpaid months. */
-  const [rangeFrom, setRangeFrom] = useState("");
-  const [rangeTo, setRangeTo] = useState("");
-  const [classFilter, setClassFilter] = useState("");
-  const [search, setSearch] = useState("");
+  const [rangeFrom, rangeTo, setRange] = useSavedPair("fee-defaulters", "range", "", "");
+  const [classFilter, setClassFilter] = useSavedFilter("fee-defaulters", "classFilter", "", { perSession: true });
+  const [search, setSearch] = useSavedFilter("fee-defaulters", "search", "");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   const [exportingMonthWise, setExportingMonthWise] = useState<DefaulterReportFormat | null>(null);
@@ -492,7 +493,6 @@ export default function FeeDefaultersTab({
   }, [rangeFrom, rangeTo, classFilter, search]);
 
   useEffect(() => {
-    setClassFilter("");
     setPage(1);
   }, [sessionId]);
 
@@ -599,8 +599,7 @@ export default function FeeDefaultersTab({
               from={rangeFrom}
               to={rangeTo}
               onChange={(nextFrom, nextTo) => {
-                setRangeFrom(nextFrom);
-                setRangeTo(nextTo);
+                setRange(nextFrom, nextTo);
               }}
               className="h-9"
             />
@@ -611,8 +610,7 @@ export default function FeeDefaultersTab({
                 size="icon"
                 className="h-9 w-9 shrink-0 text-muted-foreground"
                 onClick={() => {
-                  setRangeFrom("");
-                  setRangeTo("");
+                  setRange("", "");
                 }}
                 aria-label="Show all months"
                 title="Show all months"
@@ -653,6 +651,7 @@ export default function FeeDefaultersTab({
               </Button>
             ) : null}
           </div>
+          <ClearFiltersButton scope="fee-defaulters" className="h-9" />
           {canExport && (
             <DefaulterListDownload
               variant="default"

@@ -20,6 +20,8 @@ const Admissions = lazy(() => import("./pages/Admissions"));
 const Programs = lazy(() => import("./pages/Programs"));
 const Faculty = lazy(() => import("./pages/Faculty"));
 const Achievements = lazy(() => import("./pages/Achievements"));
+const Blog = lazy(() => import("./pages/Blog"));
+const BlogPost = lazy(() => import("./pages/BlogPost"));
 const Contact = lazy(() => import("./pages/Contact"));
 const Login = lazy(() => import("./pages/Login"));
 const Panel = lazy(() => import("./pages/Panel"));
@@ -169,6 +171,8 @@ const App = () => (
               <Route path="/admissions" element={<Admissions />} />
               <Route path="/faculty" element={<Faculty />} />
               <Route path="/achievements" element={<Achievements />} />
+              <Route path="/blog" element={<Blog />} />
+              <Route path="/blog/:slug" element={<BlogPost />} />
               <Route path="/contact" element={<Contact />} />
               <Route path="*" element={<NotFound />} />
             </Route>

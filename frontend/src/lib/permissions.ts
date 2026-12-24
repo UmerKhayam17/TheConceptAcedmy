@@ -88,6 +88,7 @@ export type ModuleKey =
   | "expenses"
   | "chat"
   | "announcements"
+  | "blog"
   | "reports"
   | "datasheets"
   | "settings"
@@ -287,6 +288,7 @@ export const MODULES: ModuleDef[] = [
     icon: "Bell",
     desc: "Announcements for assigned classes",
   },
+  { key: "blog", label: "Website Blog", shortLabel: "Blog", icon: "Newspaper", desc: "Write and publish blog posts on the website" },
   // Reports module hidden for now
   // { key: "reports", label: "Reports", icon: "BarChart3", desc: "Analytics & exports" },
   { key: "datasheets", label: "Datasheets", icon: "FileText", desc: "Create & manage spreadsheets" },
@@ -412,7 +414,7 @@ export const SIDEBAR_NAV_GROUPS: { id: string; label: string; modules: ModuleKey
   {
     id: "communication",
     label: "Communication",
-    modules: ["chat", "announcements", "notifications", "library", "school-calendar", "academic-calendar", "leave"],
+    modules: ["chat", "announcements", "blog", "notifications", "library", "school-calendar", "academic-calendar", "leave"],
   },
   // Reports module hidden for now
   // { id: "reports", label: "Reports", modules: ["reports", "datasheets"] },
@@ -657,6 +659,7 @@ export const BACKEND_MODULE_KEY_MAP: Record<string, ModuleKey> = {
   aiAttendance: "ai-attendance",
   fee: "fees",
   announcement: "announcements",
+  blog: "blog",
   chat: "chat",
   reports: "reports",
   datasheets: "datasheets",

@@ -1,3 +1,4 @@
+import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import {
   GraduationCap, Microscope, Users, Trophy, BookOpen, Sparkles,
@@ -14,7 +15,8 @@ import BlogCard from "@/components/BlogCard";
 import SwipeRow from "@/components/SwipeRow";
 import { Button } from "@/components/ui/button";
 import { institutions } from "@/data/institutions";
-import { events, blogs } from "@/data/highlights";
+import { events, blogs, toBlogItem } from "@/data/highlights";
+import { fetchPublicBlogs } from "@/lib/blogApi";
 
 const whyUs = [
   { icon: Trophy, title: "Proven Results", description: "Consistent board toppers and high MDCAT/ECAT acceptance rates year after year." },
@@ -41,6 +43,14 @@ const testimonials = [
 ];
 
 const Index = () => {
+  const blogQ = useQuery({
+    queryKey: ["public-blogs", 1, 6],
+    queryFn: () => fetchPublicBlogs(1, 6),
+    refetchOnMount: "always", // new posts show at once
+  });
+  const posts = blogQ.data?.posts ?? [];
+  const blogCards = posts.length ? posts.map(toBlogItem) : blogQ.isLoading ? [] : blogs;
+
   return (
     <>
       <SEO
@@ -184,7 +194,7 @@ const Index = () => {
             description="Practical advice from our mentors and admissions team — written to help students and parents make better decisions."
           />
           <SwipeRow ariaLabel="Latest blog posts">
-            {blogs.map((b) => <BlogCard key={b.title} post={b} />)}
+            {blogCards.map((b) => <BlogCard key={b.to ?? b.title} post={b} />)}
           </SwipeRow>
         </div>
       </section>

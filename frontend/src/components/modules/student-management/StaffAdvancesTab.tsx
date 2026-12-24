@@ -1,3 +1,5 @@
+import ClearFiltersButton from "@/components/modules/ClearFiltersButton";
+import { useSavedFilter } from "@/hooks/useSavedFilter";
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "react-router-dom";
@@ -86,10 +88,12 @@ export default function StaffAdvancesTab({
     }
   };
 
-  const [typeFilter, setTypeFilter] = useState<StaffAdvanceType | "">("");
-  const [statusFilter, setStatusFilter] = useState<StaffAdvanceStatus | "">(locked ? "" : "active");
-  const [search, setSearch] = useState("");
-  const [debounced, setDebounced] = useState("");
+  /** Saved for the main list only, not inside one staff member's page. */
+  const filterScope = locked ? "" : "staff-advances";
+  const [typeFilter, setTypeFilter] = useSavedFilter<StaffAdvanceType | "">(filterScope, "typeFilter", "");
+  const [statusFilter, setStatusFilter] = useSavedFilter<StaffAdvanceStatus | "">(filterScope, "statusFilter", locked ? "" : "active");
+  const [search, setSearch] = useSavedFilter(filterScope, "search", "");
+  const [debounced, setDebounced] = useState(search.trim());
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
 
@@ -227,6 +231,7 @@ export default function StaffAdvancesTab({
             </div>
           ) : null}
 
+          <ClearFiltersButton scope={filterScope} />
           <FilterToolbarActions className="sm:ml-auto">
             <DefaulterListDownload
               variant="outline"

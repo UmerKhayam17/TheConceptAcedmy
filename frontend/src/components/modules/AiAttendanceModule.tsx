@@ -1,3 +1,4 @@
+import { useSavedFilter } from "@/hooks/useSavedFilter";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -597,9 +598,9 @@ export default function AiAttendanceModule({ caps }: { caps: ModuleActionCaps })
     return () => socketService.offModuleSync(onSync);
   }, []);
   const [selected, setSelected] = useState<AiPerson | null>(null);
-  const [search, setSearch] = useState("");
-  const [enrollStatusFilter, setEnrollStatusFilter] = useState<EnrollStatusFilter>("all");
-  const [personGroup, setPersonGroup] = useState<PersonGroup>("all");
+  const [search, setSearch] = useSavedFilter("ai-attendance", "search", "");
+  const [enrollStatusFilter, setEnrollStatusFilter] = useSavedFilter<EnrollStatusFilter>("ai-attendance", "enrollStatusFilter", "all");
+  const [personGroup, setPersonGroup] = useSavedFilter<PersonGroup>("ai-attendance", "personGroup", "all");
   const [enrollMethod, setEnrollMethod] = useState<EnrollMethod>(() => {
     if (typeof window !== "undefined" && window.matchMedia("(max-width: 640px)").matches) {
       return "mobile";

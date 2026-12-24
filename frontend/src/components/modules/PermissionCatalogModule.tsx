@@ -1,3 +1,4 @@
+import { useSavedFilter } from "@/hooks/useSavedFilter";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Card } from "@/components/ui/card";
@@ -25,7 +26,7 @@ const PermissionCatalogModule = ({ role }: { role: Role }) => {
     queryFn: fetchPermissionCatalog,
   });
 
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useSavedFilter("permission-catalog", "search", "");
   const sorted = useMemo(() => sortRows(rows), [rows]);
   const sortedFiltered = useMemo(() => {
     if (!search.trim()) return sorted;

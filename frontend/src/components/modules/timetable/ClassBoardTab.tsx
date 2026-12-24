@@ -1,3 +1,4 @@
+import { useSavedFilter } from "@/hooks/useSavedFilter";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Card } from "@/components/ui/card";
@@ -244,7 +245,7 @@ export default function ClassBoardTab({
   const qc = useQueryClient();
   const canManage = caps.canEdit || caps.canCreate;
 
-  const [classId, setClassId] = useState("");
+  const [classId, setClassId] = useSavedFilter("class-board", "classId", "", { perSession: true });
   const [day, setDay] = useState<Weekday>(() => todayWeekday());
   const [versionMode, setVersionMode] = useState<ClassBoardVersionMode>("draft");
   const [viewMode, setViewMode] = useState<BoardViewMode>("week");
@@ -284,7 +285,6 @@ export default function ClassBoardTab({
   const skipClickRef = useRef(false);
 
   useEffect(() => {
-    setClassId("");
     setDay(todayWeekday());
     setVersionMode("draft");
     setDialog(null);

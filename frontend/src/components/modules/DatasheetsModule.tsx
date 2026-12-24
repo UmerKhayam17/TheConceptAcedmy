@@ -1,3 +1,4 @@
+import { useSavedFilter } from "@/hooks/useSavedFilter";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Card } from "@/components/ui/card";
@@ -55,7 +56,7 @@ const DatasheetsModule = ({ perm: _perm, caps }: { perm: PermLevel; caps: Module
   const [newName, setNewName] = useState("");
   const [newCols, setNewCols] = useState("Name, Email, Phone");
   const [newRowCount, setNewRowCount] = useState(5);
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useSavedFilter("datasheets", "search", "");
   const [draft, setDraft] = useState<Datasheet | null>(null);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 

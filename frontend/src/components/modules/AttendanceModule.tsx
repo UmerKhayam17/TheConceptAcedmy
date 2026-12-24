@@ -1,3 +1,5 @@
+import ClearFiltersButton from "@/components/modules/ClearFiltersButton";
+import { useSavedFilter, useSavedPair } from "@/hooks/useSavedFilter";
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { format, isValid, parseISO } from "date-fns";
@@ -181,13 +183,13 @@ function StaffAttendanceModule({ caps }: { caps: ModuleActionCaps }) {
   const { apiSessionId, writable, hasScope } = useSessionScope(sessionId);
 
   const [view, setView] = useState<AttendanceView>("mark");
-  const [dateFrom, setDateFrom] = useState(today());
-  const [dateTo, setDateTo] = useState(today());
-  const [classFilter, setClassFilter] = useState("");
-  const [sectionFilter, setSectionFilter] = useState("");
-  const [studentFilter, setStudentFilter] = useState("");
+  // Saved for today only: the To date decides which day is marked, so it must not carry over.
+  const [dateFrom, dateTo, setDateRange] = useSavedPair("attendance", "range", today(), today(), { todayOnly: true });
+  const [classFilter, setClassFilter] = useSavedFilter("attendance", "classFilter", "", { perSession: true });
+  const [sectionFilter, setSectionFilter] = useSavedFilter("attendance", "sectionFilter", "", { perSession: true });
+  const [studentFilter, setStudentFilter] = useSavedFilter("attendance", "studentFilter", "", { perSession: true });
   const [exporting, setExporting] = useState<AttendanceExportFormat | null>(null);
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useSavedFilter("attendance", "search", "");
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const canMark = writable && (caps.canCreate || caps.canEdit);
   const isAdmin = user?.role === "admin" || Boolean(user?.isSystemAdmin);
@@ -196,21 +198,6 @@ function StaffAttendanceModule({ caps }: { caps: ModuleActionCaps }) {
   const date = dateTo;
   const isRange = dateFrom !== dateTo;
   const rangeLabel = formatRangeLabel(dateFrom, dateTo);
-
-  useEffect(() => {
-    setClassFilter("");
-    setSectionFilter("");
-    setStudentFilter("");
-  }, [sessionId]);
-
-  useEffect(() => {
-    setSectionFilter("");
-    setStudentFilter("");
-  }, [classFilter]);
-
-  useEffect(() => {
-    setStudentFilter("");
-  }, [sectionFilter]);
 
   useEffect(() => {
     setSelectedIds(new Set());
@@ -624,16 +611,17 @@ function StaffAttendanceModule({ caps }: { caps: ModuleActionCaps }) {
             <DateRangePickerField
               from={dateFrom}
               to={dateTo}
-              onChange={(nextFrom, nextTo) => {
-                setDateFrom(nextFrom);
-                setDateTo(nextTo);
-              }}
+              onChange={setDateRange}
             />
             <ClassProgramSelect
               className="w-[16.5rem] shrink-0"
               label={false}
               value={classFilter}
-              onChange={setClassFilter}
+              onChange={(v) => {
+                setClassFilter(v);
+                setSectionFilter("");
+                setStudentFilter("");
+              }}
               classes={classes}
               allowAll
               disabled={!hasScope}
@@ -642,7 +630,10 @@ function StaffAttendanceModule({ caps }: { caps: ModuleActionCaps }) {
             <select
               className="h-10 rounded-md border border-input bg-background px-3 text-sm w-[10rem] shrink-0"
               value={sectionFilter}
-              onChange={(e) => setSectionFilter(e.target.value)}
+              onChange={(e) => {
+                setSectionFilter(e.target.value);
+                setStudentFilter("");
+              }}
               disabled={!classFilter || sections.length === 0}
               aria-label="Section filter"
             >
@@ -674,6 +665,7 @@ function StaffAttendanceModule({ caps }: { caps: ModuleActionCaps }) {
               placeholder="Search student, class, or section…"
               className="min-w-[12rem] flex-1 max-w-md"
             />
+            <ClearFiltersButton scope="attendance" />
             <FilterToolbarActions>
               <DefaulterListDownload
                 size="default"

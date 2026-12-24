@@ -1,3 +1,5 @@
+import ClearFiltersButton from "@/components/modules/ClearFiltersButton";
+import { useSavedFilter } from "@/hooks/useSavedFilter";
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -69,9 +71,9 @@ export default function ExpenseCategoriesTab({ caps }: { caps: ModuleActionCaps 
   const [open, setOpen] = useState(false);
   const [edit, setEdit] = useState<ExpenseCategoryConfig | null>(null);
   const [form, setForm] = useState({ name: "", description: "", isActive: true });
-  const [search, setSearch] = useState("");
-  const [status, setStatus] = useState<StatusFilter>("");
-  const [sort, setSort] = useState<SortKey>("name-asc");
+  const [search, setSearch] = useSavedFilter("expense-categories", "search", "");
+  const [status, setStatus] = useSavedFilter<StatusFilter>("expense-categories", "status", "");
+  const [sort, setSort] = useSavedFilter<SortKey>("expense-categories", "sort", "name-asc");
 
   const { data: categories = [], isLoading } = useQuery({
     queryKey: QK,
@@ -260,6 +262,7 @@ export default function ExpenseCategoriesTab({ caps }: { caps: ModuleActionCaps 
             <option value="newest">Sort By: Newest</option>
             <option value="usage">Sort By: Usage</option>
           </select>
+          <ClearFiltersButton scope="expense-categories" />
           {caps.canCreate && (
             <div className="flex w-full flex-col gap-2 sm:flex-row lg:w-auto">
               <Button

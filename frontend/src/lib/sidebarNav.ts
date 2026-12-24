@@ -38,6 +38,7 @@ import {
   Phone,
   HandCoins,
   DatabaseBackup,
+  Newspaper,
 } from "lucide-react";
 import type { Role } from "./auth";
 import type { ModuleKey } from "./permissions";
@@ -458,6 +459,13 @@ export const SIDEBAR_NAV: SidebarNavGroup[] = [
         icon: Bell,
         moduleKey: "announcements",
         href: (role) => moduleHref(role, "announcements"),
+      },
+      {
+        id: "blog",
+        label: "Website Blog",
+        icon: Newspaper,
+        moduleKey: "blog",
+        href: (role) => moduleHref(role, "blog"),
       },
       {
         id: "parent-meetings",

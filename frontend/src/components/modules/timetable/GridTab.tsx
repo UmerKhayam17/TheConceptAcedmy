@@ -1,3 +1,4 @@
+import { useSavedFilter } from "@/hooks/useSavedFilter";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Card } from "@/components/ui/card";
@@ -124,8 +125,8 @@ export default function GridTab({
 }) {
   const { toast } = useToast();
   const qc = useQueryClient();
-  const [classId, setClassId] = useState("");
-  const [sectionId, setSectionId] = useState("");
+  const [classId, setClassId] = useSavedFilter("timetable-grid", "classId", "", { perSession: true, quiet: true });
+  const [sectionId, setSectionId] = useSavedFilter("timetable-grid", "sectionId", "", { perSession: true, quiet: true });
   const [versionId, setVersionId] = useState("");
   const [viewMode, setViewMode] = useState<BoardViewMode>("week");
   const [focusDay, setFocusDay] = useState<Weekday>(() => todayWeekday());
@@ -162,8 +163,6 @@ export default function GridTab({
   const autoDraftForSectionRef = useRef<string | null>(null);
 
   useEffect(() => {
-    setClassId("");
-    setSectionId("");
     setVersionId("");
     setEditingLive(false);
     setViewMode("week");
@@ -217,7 +216,7 @@ export default function GridTab({
       setSectionId("");
       setVersionId("");
     }
-  }, [classes, classId]);
+  }, [classes, classId, setClassId, setSectionId]);
 
   // Default: first section of the selected class.
   useEffect(() => {
@@ -227,7 +226,7 @@ export default function GridTab({
       setVersionId("");
       setEditingLive(false);
     }
-  }, [classId, sections, sectionId]);
+  }, [classId, sections, sectionId, setSectionId]);
 
   const draftVersion = versions.find((v) => v.status === "draft");
   const publishedVersion = versions.find((v) => v.status === "published");

@@ -196,6 +196,16 @@ const payMany = catchAsync(async (req, res) => {
   });
 });
 
+const advanceQuote = catchAsync(async (req, res) => {
+  res.json({ success: true, data: await feeService.getAdvanceFeeQuote(req.params.studentId) });
+});
+
+const payAdvance = catchAsync(async (req, res) => {
+  const data = await feeService.collectAdvanceFees(req.body, req.user._id, req.file);
+  rt.feeCrud('updated', 'batch');
+  res.status(201).json({ success: true, data });
+});
+
 const waive = catchAsync(async (req, res) => {
   const data = await feeService.waiveFee(req.params.id, { reason: req.body.reason }, req.user._id);
   rt.feeCrud('updated', req.params.id);
@@ -540,6 +550,8 @@ module.exports = {
   update,
   pay,
   payMany,
+  advanceQuote,
+  payAdvance,
   reverse,
   refund,
   waive,

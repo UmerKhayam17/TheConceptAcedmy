@@ -6,6 +6,7 @@ import blogStudy from "@/assets/blog-studyhabits.jpg";
 import blogMentor from "@/assets/blog-mentor.jpg";
 import type { EventItem } from "@/components/EventCard";
 import type { BlogItem } from "@/components/BlogCard";
+import { formatBlogDate, publicBlogImage, type PublicBlogPost } from "@/lib/blogApi";
 
 export const events: EventItem[] = [
   {
@@ -46,6 +47,18 @@ export const events: EventItem[] = [
   },
 ];
 
+/** Website card for a published post; posts without a photo get a stock one. */
+export const toBlogItem = (post: PublicBlogPost): BlogItem => ({
+  image: post.coverImage ? publicBlogImage(post.slug, post.coverImage) : blogStudy,
+  category: post.category,
+  title: post.title,
+  excerpt: post.excerpt,
+  author: post.author || formatBlogDate(post.publishedAt),
+  readTime: `${post.readMinutes} min read`,
+  to: `/blog/${post.slug}`,
+});
+
+/** Sample cards, shown on the home page only until the first post is published. */
 export const blogs: BlogItem[] = [
   {
     image: blogMdcat,

@@ -1701,13 +1701,13 @@ export default function StudentDetailPage({
             {caps.canEdit &&
               (isPending ? (
                 <Button className="h-10 gap-2 px-4 font-semibold" asChild>
-                  <Link to={activateHref}>
+                  <Link to={activateHref} replace>
                     <UserCheck className="h-4 w-4" /> Complete & activate
                   </Link>
                 </Button>
               ) : (
                 <Button className="h-10 gap-2 px-5 font-semibold" asChild>
-                  <Link to={editHref}>
+                  <Link to={editHref} replace>
                     <Pencil className="h-4 w-4" /> Edit
                   </Link>
                 </Button>

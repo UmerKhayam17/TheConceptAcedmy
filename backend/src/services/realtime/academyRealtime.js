@@ -30,6 +30,7 @@ module.exports = {
   classTestCrud: (action, id) => syncResource('exam', 'classTests', action, id),
   timetableCrud: (action, id) => syncResource('timetable', 'timetable', action, id),
   announcementCrud: (action, id) => syncResource('announcement', 'announcements', action, id),
+  blogCrud: (action, id) => syncResource('blog', 'blogPosts', action, id),
   userCrud: (action, id) => syncResource('user', 'users', action, id),
   configCrud: (action, resource, id) => syncResource('config', resource, action, id),
 };

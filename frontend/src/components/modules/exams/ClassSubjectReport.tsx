@@ -1,3 +1,4 @@
+import { useSavedFilter } from "@/hooks/useSavedFilter";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Download, Eye, FileSpreadsheet, Loader2 } from "lucide-react";
@@ -79,9 +80,9 @@ export default function ClassSubjectReportBox() {
   const { user } = useAuth();
   const isTeacher = user?.role === "teacher";
   const { apiSessionId } = usePanelSession();
-  const [classId, setClassId] = useState("");
-  const [sectionId, setSectionId] = useState("");
-  const [subjectId, setSubjectId] = useState("");
+  const [classId, setClassId] = useSavedFilter("class-subject-report", "classId", "", { perSession: true });
+  const [sectionId, setSectionId] = useSavedFilter("class-subject-report", "sectionId", "", { perSession: true });
+  const [subjectId, setSubjectId] = useSavedFilter("class-subject-report", "subjectId", "", { perSession: true });
   const { busy, download, keyOf } = useClassSubjectReportDownload();
 
   const assignmentsQ = useQuery({

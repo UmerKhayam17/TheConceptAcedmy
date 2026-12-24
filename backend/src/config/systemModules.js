@@ -428,6 +428,16 @@ const SYSTEM_MODULES = [
     parentGroup: 'communication',
   },
   {
+    key: 'blog',
+    panelSlug: 'blog',
+    label: 'Website Blog',
+    icon: 'Newspaper',
+    description: 'Write and publish blog posts on the website',
+    order: 80.5,
+    actions: CRUD,
+    parentGroup: 'communication',
+  },
+  {
     key: 'chat',
     panelSlug: 'chat',
     label: 'Messages',

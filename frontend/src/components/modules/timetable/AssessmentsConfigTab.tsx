@@ -1,3 +1,5 @@
+import ClearFiltersButton from "@/components/modules/ClearFiltersButton";
+import { useSavedFilter } from "@/hooks/useSavedFilter";
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -62,8 +64,9 @@ export default function AssessmentsConfigTab({
   const nounTitle = category === "test" ? "Tests" : "Exams";
   const HeaderIcon = category === "test" ? ClipboardList : GraduationCap;
 
-  const [typeFilter, setTypeFilter] = useState("");
-  const [search, setSearch] = useState("");
+  const filterScope = `assessment-catalog-${category}`;
+  const [typeFilter, setTypeFilter] = useSavedFilter(filterScope, "typeFilter", "");
+  const [search, setSearch] = useSavedFilter(filterScope, "search", "");
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<AssessmentPlanItem | null>(null);
   const [form, setForm] = useState({ name: "", assessmentType: typesForCategory(category)[0] });
@@ -252,6 +255,7 @@ export default function AssessmentsConfigTab({
               </option>
             ))}
           </select>
+          <ClearFiltersButton scope={filterScope} />
           {canManage && (
             <FilterToolbarActions>
             <Button size="sm" className="h-10 gap-2" onClick={openCreate}>

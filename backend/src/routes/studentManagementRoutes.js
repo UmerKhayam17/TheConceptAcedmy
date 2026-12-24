@@ -56,6 +56,18 @@ function normalizeFeePayBody(req, _res, next) {
   next();
 }
 
+/** Multipart bodies carry the month list as JSON text. */
+function parseAdvanceMonths(req, _res, next) {
+  if (typeof req.body?.months === 'string') {
+    try {
+      req.body.months = JSON.parse(req.body.months);
+    } catch {
+      req.body.months = [];
+    }
+  }
+  next();
+}
+
 const router = Router();
 router.use(protect);
 
@@ -611,6 +623,19 @@ router.post(
   normalizeFeePayBody,
   validate(schemas.academyFeePayMany),
   feeCtrl.payMany
+);
+router.get(
+  '/fees/advance/:studentId',
+  requirePermission('manage_academy_fees'),
+  feeCtrl.advanceQuote
+);
+router.post(
+  '/fees/advance',
+  requirePermission('manage_academy_fees'),
+  uploadPaymentSlip.single('slip'),
+  parseAdvanceMonths,
+  validate(schemas.academyFeeAdvance),
+  feeCtrl.payAdvance
 );
 router.patch(
   '/fees/:id/pay',

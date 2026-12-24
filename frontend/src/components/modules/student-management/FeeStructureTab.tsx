@@ -1,3 +1,4 @@
+import { useSavedFilter } from "@/hooks/useSavedFilter";
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Card } from "@/components/ui/card";
@@ -55,7 +56,7 @@ export default function FeeStructureTab({ caps, sessionId }: { caps: ModuleActio
   const [open, setOpen] = useState(false);
   const [editRow, setEditRow] = useState<AcademyFeeStructure | null>(null);
   const [modalForm, setModalForm] = useState(emptyModalForm);
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useSavedFilter("fee-structure", "search", "");
   const { apiSessionId, writable, hasScope, isAll } = useSessionScope(sessionId);
 
   const { data: classes = [] } = useQuery({

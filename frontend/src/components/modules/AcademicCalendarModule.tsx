@@ -1,3 +1,5 @@
+import ClearFiltersButton from "@/components/modules/ClearFiltersButton";
+import { useSavedFilter } from "@/hooks/useSavedFilter";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -216,8 +218,8 @@ function AcademicCalendarPage() {
   const { toast } = useToast();
   const qc = useQueryClient();
   const { apiSessionId } = usePanelSession();
-  const [classId, setClassId] = useState("");
-  const [sectionId, setSectionId] = useState("");
+  const [classId, setClassId] = useSavedFilter("academic-calendar", "classId", "", { perSession: true });
+  const [sectionId, setSectionId] = useSavedFilter("academic-calendar", "sectionId", "", { perSession: true });
   const [view, setView] = useState<ViewMode>("month");
   const [hidden, setHidden] = useState<Set<CalendarEventKind>>(new Set());
   const [cursor, setCursor] = useState<{ y: number; m: number } | null>(null);
@@ -277,7 +279,7 @@ function AcademicCalendarPage() {
     if (!data) return;
     if (classId && !data.filters.classes.some((c) => c._id === classId)) setClassId("");
     if (sectionId && !data.filters.sections.some((s) => s._id === sectionId)) setSectionId("");
-  }, [data, classId, sectionId]);
+  }, [data, classId, sectionId, setClassId, setSectionId]);
 
   // Start on the current month if it is inside the session, otherwise on the session's first month.
   useEffect(() => {
@@ -520,6 +522,7 @@ function AcademicCalendarPage() {
               </option>
             ))}
           </select>
+          <ClearFiltersButton scope="academic-calendar" />
           <div className="inline-flex shrink-0 rounded-md border border-input p-0.5" role="tablist" aria-label="Calendar view">
             {(
               [

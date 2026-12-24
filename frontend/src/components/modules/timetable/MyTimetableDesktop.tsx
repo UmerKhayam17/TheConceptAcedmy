@@ -1,3 +1,5 @@
+import ClearFiltersButton from "@/components/modules/ClearFiltersButton";
+import { useSavedFilter } from "@/hooks/useSavedFilter";
 import { useMemo, useState } from "react";
 import { BookOpen, CalendarDays, ChevronLeft, ChevronRight, Clock, GraduationCap, Users } from "lucide-react";
 import { Card } from "@/components/ui/card";
@@ -53,8 +55,8 @@ export default function MyTimetableDesktop({
   const [viewMode, setViewMode] = useState<"week" | "day">("week");
   const todayKey = (["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"] as Weekday[])[new Date().getDay()];
   const [day, setDay] = useState<Weekday>(days.includes(todayKey) ? todayKey : days[0]);
-  const [classFilter, setClassFilter] = useState("all");
-  const [subjectFilter, setSubjectFilter] = useState("all");
+  const [classFilter, setClassFilter] = useSavedFilter("my-schedule", "classFilter", "all");
+  const [subjectFilter, setSubjectFilter] = useSavedFilter("my-schedule", "subjectFilter", "all");
 
   const classOptions = useMemo(() => {
     const m = new Map<string, string>();
@@ -186,6 +188,7 @@ export default function MyTimetableDesktop({
             ))}
           </div>
         </div>
+        <ClearFiltersButton scope="my-schedule" />
         <div className="flex items-center gap-2 sm:ml-auto">
           <Button type="button" variant="outline" size="icon" className="h-10 w-10" aria-label="Previous week" onClick={() => setWeekStart((w) => addDays(w, -7))}>
             <ChevronLeft className="h-4 w-4" />

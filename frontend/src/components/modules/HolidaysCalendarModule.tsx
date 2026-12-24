@@ -1,3 +1,5 @@
+import ClearFiltersButton from "@/components/modules/ClearFiltersButton";
+import { useSavedFilter } from "@/hooks/useSavedFilter";
 import { useMemo, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -210,8 +212,8 @@ export default function HolidaysCalendarModule({ caps }: { caps: ModuleActionCap
   const { apiSessionId, isAll, selected } = usePanelSession();
   const workingDays = useMemo(() => normalizeWorkingDays(selected?.workingDays), [selected?.workingDays]);
   const activeId = apiSessionId || "";
-  const [typeFilter, setTypeFilter] = useState<"" | HolidayCategory>("");
-  const [statusFilter, setStatusFilter] = useState<"" | HolidayStatus>("");
+  const [typeFilter, setTypeFilter] = useSavedFilter<"" | HolidayCategory>("holidays", "typeFilter", "");
+  const [statusFilter, setStatusFilter] = useSavedFilter<"" | HolidayStatus>("holidays", "statusFilter", "");
   const [cursor, setCursor] = useState(() => {
     const [y, m] = today.split("-").map(Number);
     return new Date(y, (m || 1) - 1, 1);
@@ -245,7 +247,7 @@ export default function HolidaysCalendarModule({ caps }: { caps: ModuleActionCap
     holiday.endDate,
     appliesLabel(holiday.appliesTo),
     holiday.notes,
-  ]);
+  ], "holidays");
 
   const invalidate = () => qc.invalidateQueries({ queryKey: ["session-holidays", activeId] });
 
@@ -413,6 +415,7 @@ export default function HolidaysCalendarModule({ caps }: { caps: ModuleActionCap
             placeholder="Search holidays…"
             className="min-w-[12rem] max-w-md flex-1"
           />
+          <ClearFiltersButton scope="holidays" />
           {canEdit && (
             <FilterToolbarActions>
               <Button className="h-10 gap-1.5" onClick={openCreate} disabled={!activeId}>

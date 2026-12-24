@@ -1,3 +1,5 @@
+import ClearFiltersButton from "@/components/modules/ClearFiltersButton";
+import { useSavedFilter } from "@/hooks/useSavedFilter";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Card } from "@/components/ui/card";
@@ -38,7 +40,7 @@ export default function RoomsTab({ sessionId, caps }: { sessionId: string; caps:
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
   const [edit, setEdit] = useState<Room | null>(null);
-  const [typeFilter, setTypeFilter] = useState("");
+  const [typeFilter, setTypeFilter] = useSavedFilter("rooms", "typeFilter", "");
   const [form, setForm] = useState({
     name: "",
     code: "",
@@ -74,7 +76,7 @@ export default function RoomsTab({ sessionId, caps }: { sessionId: string; caps:
     r.type,
     r.capacity,
     assignedClassLabel(r),
-  ]);
+  ], "rooms");
 
   const saveMut = useMutation({
     mutationFn: async () => {
@@ -160,6 +162,7 @@ export default function RoomsTab({ sessionId, caps }: { sessionId: string; caps:
             placeholder="Search code, name, class…"
             className="min-w-[12rem] flex-1 max-w-md"
           />
+          <ClearFiltersButton scope="rooms" />
           {caps.canCreate && (
             <FilterToolbarActions>
               <Button

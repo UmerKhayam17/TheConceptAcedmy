@@ -32,6 +32,8 @@ const academyFeeRecordSchema = new mongoose.Schema(
       recordedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
       createdAt: { type: Date, default: Date.now },
     }],
+    /** Collected before its billing month started (see collectAdvanceFees). */
+    paidInAdvance: { type: Boolean },
     receiptNumber: { type: String, trim: true },
     paymentMethod: { type: String, enum: ['cash', 'bank_transfer', 'online', 'other'], default: 'cash' },
     /** Uploaded bank or cash slip, stored under /uploads/payment-slips. */

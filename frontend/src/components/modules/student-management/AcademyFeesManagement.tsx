@@ -1,3 +1,5 @@
+import ClearFiltersButton from "@/components/modules/ClearFiltersButton";
+import { useSavedFilter, useSavedPair } from "@/hooks/useSavedFilter";
 import { useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -118,6 +120,7 @@ import {
   AssignSectionDialog,
   EnrollmentVoucherWizard,
 } from "./EnrollmentVoucherWizard";
+import AdvanceFeeDialog from "./AdvanceFeeDialog";
 import { AdditionalChargesChecklist } from "./AdditionalChargesChecklist";
 import {
   ChallanPrintDialog,
@@ -779,16 +782,20 @@ export default function AcademyFeesManagement({
   const month = String(now.getMonth() + 1);
   const year = String(now.getFullYear());
   /** From / To on both panels: the date the fee was paid (due date for unpaid). */
-  const [rangeFrom, setRangeFrom] = useState(() => localTodayYmd().slice(0, 8) + "01");
-  const [rangeTo, setRangeTo] = useState(() => {
-    const last = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
-    return `${localTodayYmd().slice(0, 8)}${String(last).padStart(2, "0")}`;
-  });
-  const [statusFilter, setStatusFilter] = useState(() =>
-    lockedStatus || (user?.role === "parent" ? "paid" : "")
+  const monthPrefix = localTodayYmd().slice(0, 8);
+  const monthLastDay = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+  /** Saved for the fees / paid panels only, not for parents or inside one student's page. */
+  const filterScope = isParent || studentId ? "" : `fees-${lockedStatus || "all"}`;
+  const [rangeFrom, rangeTo, setRange] = useSavedPair(
+    filterScope,
+    "range",
+    `${monthPrefix}01`,
+    `${monthPrefix}${String(monthLastDay).padStart(2, "0")}`,
   );
-  const [classFilter, setClassFilter] = useState("");
-  const [sectionFilter, setSectionFilter] = useState("");
+  const [statusFilter, setStatusFilter] = useSavedFilter(filterScope, "statusFilter", () =>
+    lockedStatus || (user?.role === "parent" ? "paid" : ""));
+  const [classFilter, setClassFilter] = useSavedFilter(filterScope, "classFilter", "", { perSession: true });
+  const [sectionFilter, setSectionFilter] = useSavedFilter(filterScope, "sectionFilter", "", { perSession: true });
   const [selectedParentStudentId, setSelectedParentStudentId] = useState<string>(() => {
     try {
       return localStorage.getItem("parent_selected_student_id") || "";
@@ -798,7 +805,7 @@ export default function AcademyFeesManagement({
   });
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useSavedFilter(filterScope, "search", "");
   const [payRecord, setPayRecord] = useState<AcademyFeeRecord | null>(null);
   const [waiveRecord, setWaiveRecord] = useState<AcademyFeeRecord | null>(null);
   const [waiveMode, setWaiveMode] = useState<"waive" | "unwaive">("waive");
@@ -838,6 +845,7 @@ export default function AcademyFeesManagement({
   const [exportingClassAccounts, setExportingClassAccounts] = useState<DefaulterReportFormat | null>(null);
   const [exportingClassCollection, setExportingClassCollection] = useState<DefaulterReportFormat | null>(null);
   const [enrollmentWizardOpen, setEnrollmentWizardOpen] = useState(false);
+  const [advanceOpen, setAdvanceOpen] = useState(false);
   const [assignSectionStudentId, setAssignSectionStudentId] = useState<string | null>(null);
   const [correction, setCorrection] = useState<{
     record: AcademyFeeRecord;
@@ -876,18 +884,11 @@ export default function AcademyFeesManagement({
 
   useEffect(() => {
     if (lockedStatus) setStatusFilter(lockedStatus);
-  }, [lockedStatus]);
+  }, [lockedStatus, setStatusFilter]);
 
   useEffect(() => {
     setPage(1);
-    setClassFilter("");
-    setSectionFilter("");
-  }, [statusFilter, effectiveStudentId, sessionId]);
-
-  useEffect(() => {
-    setSectionFilter("");
-    setPage(1);
-  }, [classFilter]);
+  }, [statusFilter, classFilter, effectiveStudentId, sessionId]);
 
   useEffect(() => {
     setPage(1);
@@ -2022,15 +2023,18 @@ export default function AcademyFeesManagement({
                     <DateRangePickerField
                       from={rangeFrom}
                       to={rangeTo}
-                      onChange={(nextFrom, nextTo) => {
-                        setRangeFrom(nextFrom);
-                        setRangeTo(nextTo);
-                      }}
+                      onChange={setRange}
                       className="h-9"
                     />
                   </FeeFilterField>
                   <FeeFilterField label="Class">
-                    <FeeFilterSelect value={classFilter} onChange={setClassFilter}>
+                    <FeeFilterSelect
+                      value={classFilter}
+                      onChange={(v) => {
+                        setClassFilter(v);
+                        setSectionFilter("");
+                      }}
+                    >
                       <ClassProgramOptions
                         classes={classes}
                         allowAll
@@ -2085,6 +2089,7 @@ export default function AcademyFeesManagement({
                     ) : null}
                   </div>
                 </div>
+                <ClearFiltersButton scope={filterScope} className="mt-3 h-9" />
               </>
             )}
           </div>
@@ -2113,6 +2118,17 @@ export default function AcademyFeesManagement({
                       }
                     />
                   </div>
+                )}
+                {showBulkActions && !studentId && (caps.canEdit || caps.canCreate) && writable && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="h-10 w-full justify-center gap-1.5 rounded-md border-border bg-background px-3 text-sm font-medium text-foreground hover:bg-muted hover:text-foreground sm:h-9 sm:w-auto sm:whitespace-nowrap"
+                    onClick={() => setAdvanceOpen(true)}
+                  >
+                    <CalendarRange className="h-4 w-4 shrink-0 text-primary" />
+                    Advance fee
+                  </Button>
                 )}
                 {showBulkActions && !studentId && (caps.canEdit || caps.canCreate) && writable && (
                   <Button
@@ -2316,7 +2332,14 @@ export default function AcademyFeesManagement({
                     {!childScoped && (
                       <td className="p-2.5 hidden md:table-cell">{classNameFromRecord(r)}</td>
                     )}
-                    <td className="p-2.5">{periodLabel(r)}</td>
+                    <td className="p-2.5">
+                      {periodLabel(r)}
+                      {r.paidInAdvance && r.status === "paid" ? (
+                        <span className="ml-1.5 inline-flex rounded-full bg-sky-100 px-2 py-0.5 text-[11px] font-semibold text-sky-800 dark:bg-sky-950/50 dark:text-sky-200">
+                          Advance
+                        </span>
+                      ) : null}
+                    </td>
                     <td className="p-2.5">{feeTypeLabel(r.feeType)}</td>
                     <td className="p-2.5 align-top">
                       <div className="text-sm font-semibold tabular-nums">{formatPkr(r.amount)}</div>
@@ -3279,6 +3302,7 @@ export default function AcademyFeesManagement({
         }}
       />
 
+      <AdvanceFeeDialog open={advanceOpen} onOpenChange={setAdvanceOpen} sessionId={apiSessionId} />
       <EnrollmentVoucherWizard
         open={enrollmentWizardOpen}
         onOpenChange={setEnrollmentWizardOpen}

@@ -1,3 +1,5 @@
+import ClearFiltersButton from "@/components/modules/ClearFiltersButton";
+import { useSavedFilter } from "@/hooks/useSavedFilter";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -29,8 +31,8 @@ export default function ClassesTab({ caps, sessionId }: { caps: ModuleActionCaps
   const navigate = useNavigate();
   const role = user?.role ?? "admin";
   const qc = useQueryClient();
-  const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState<"" | "active" | "inactive">("");
+  const [search, setSearch] = useSavedFilter("classes", "search", "");
+  const [statusFilter, setStatusFilter] = useSavedFilter<"" | "active" | "inactive">("classes", "statusFilter", "");
   const [open, setOpen] = useState(false);
   const [edit, setEdit] = useState<AcademyClass | null>(null);
   const [form, setForm] = useState({ className: "", status: "active" as "active" | "inactive" });
@@ -147,6 +149,7 @@ export default function ClassesTab({ caps, sessionId }: { caps: ModuleActionCaps
             placeholder="Search classes…"
             className="min-w-[12rem] flex-1 max-w-md"
           />
+          <ClearFiltersButton scope="classes" />
           {caps.canCreate && writable && (
             <FilterToolbarActions>
               <Button onClick={openCreate} className="gap-2 h-10" disabled={!hasScope}>

@@ -1,3 +1,5 @@
+import ClearFiltersButton from "@/components/modules/ClearFiltersButton";
+import { useSavedFilter } from "@/hooks/useSavedFilter";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
@@ -38,15 +40,13 @@ type SheetViewMode = "week" | "day";
 export default function SectionDashboardTab({ sessionId }: { sessionId: string }) {
   const { user } = useAuth();
   const role = user?.role || "admin";
-  const [program, setProgram] = useState<ProgramFilter>("all");
-  const [classId, setClassId] = useState("");
+  const [program, setProgram] = useSavedFilter<ProgramFilter>("section-dashboard", "program", "all");
+  const [classId, setClassId] = useSavedFilter("section-dashboard", "classId", "", { perSession: true });
   const [inspectSectionId, setInspectSectionId] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<SheetViewMode>("week");
   const [day, setDay] = useState<Weekday>("monday");
 
   useEffect(() => {
-    setProgram("all");
-    setClassId("");
     setInspectSectionId(null);
     setViewMode("week");
     setDay("monday");
@@ -200,6 +200,7 @@ export default function SectionDashboardTab({ sessionId }: { sessionId: string }
             ))}
           </select>
         </div>
+        <ClearFiltersButton scope="section-dashboard" />
       </div>
 
       {isLoading && <p className="text-sm text-muted-foreground">Loading section dashboard…</p>}

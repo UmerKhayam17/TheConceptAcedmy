@@ -41,6 +41,7 @@ const RESOURCE_KEYS: Record<string, string[][]> = {
     ["my-teacher-schedule"],
   ],
   announcements: [["announcements"]],
+  blogPosts: [["blog-posts"]],
   users: [["staff"], ["allUsers"], ["staffRoles"], ["moduleRegistry"], ["permissionCatalog"]],
 };
 

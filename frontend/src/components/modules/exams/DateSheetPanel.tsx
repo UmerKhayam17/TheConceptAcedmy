@@ -1,3 +1,5 @@
+import ClearFiltersButton from "@/components/modules/ClearFiltersButton";
+import { useSavedFilter } from "@/hooks/useSavedFilter";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
@@ -62,14 +64,10 @@ export default function DateSheetPanel() {
     return active?._id || sessions[0]?._id || "";
   }, [sessions]);
 
-  const [classFilter, setClassFilter] = useState("");
-  const [sectionFilter, setSectionFilter] = useState("");
-  const [categoryFilter, setCategoryFilter] = useState<CategoryFilter>("");
-  const [search, setSearch] = useState("");
-
-  useEffect(() => {
-    setSectionFilter("");
-  }, [classFilter]);
+  const [classFilter, setClassFilter] = useSavedFilter("date-sheet", "classFilter", "");
+  const [sectionFilter, setSectionFilter] = useSavedFilter("date-sheet", "sectionFilter", "");
+  const [categoryFilter, setCategoryFilter] = useSavedFilter<CategoryFilter>("date-sheet", "categoryFilter", "");
+  const [search, setSearch] = useSavedFilter("date-sheet", "search", "");
 
   const { data: classes = [] } = useQuery({
     queryKey: ["academy-classes", effectiveSessionId],
@@ -235,7 +233,10 @@ export default function DateSheetPanel() {
             className="w-[16.5rem] shrink-0"
             label={false}
             value={classFilter}
-            onChange={setClassFilter}
+            onChange={(v) => {
+              setClassFilter(v);
+              setSectionFilter("");
+            }}
             classes={classes}
             allowAll
             selectClassName="rounded-md border-input h-10"
@@ -254,6 +255,7 @@ export default function DateSheetPanel() {
               </option>
             ))}
           </select>
+        <ClearFiltersButton scope="date-sheet" />
         </FilterToolbar>
       </div>
 

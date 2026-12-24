@@ -395,6 +395,26 @@ const academyFeePayMany = Joi.object({
   paidAt: Joi.string().pattern(/^\d{4}-\d{2}-\d{2}$/).optional(),
 });
 
+const academyFeeAdvance = Joi.object({
+  studentId: objectId.required(),
+  months: Joi.array()
+    .items(
+      Joi.object({
+        month: Joi.number().integer().min(1).max(12).required(),
+        year: Joi.number().integer().min(2000).max(2100).required(),
+      })
+    )
+    .min(1)
+    .max(12)
+    .required(),
+  /** Total shown to the cashier; refused when the fee changed in between. */
+  expectedTotal: Joi.number().positive().max(100000000).required(),
+  paymentMethod: Joi.string().valid('cash', 'bank_transfer', 'online', 'other').default('cash'),
+  paymentSlipNumber: Joi.string().trim().allow('').max(100).optional(),
+  notes: Joi.string().trim().allow('').max(500).optional(),
+  paidAt: Joi.string().pattern(/^\d{4}-\d{2}-\d{2}$/).optional(),
+});
+
 const academyFeeApplyCharges = Joi.object({
   feeRecordIds: Joi.array().items(objectId).min(1).max(24).required(),
   chargeIds: Joi.array().items(objectId).max(50).default([]),
@@ -789,6 +809,7 @@ module.exports = {
   academyStudentPatch,
   academyFeePay,
   academyFeePayMany,
+  academyFeeAdvance,
   academyFeeApplyCharges,
   academyFeeGenerate,
   academyFeeResyncCharges,

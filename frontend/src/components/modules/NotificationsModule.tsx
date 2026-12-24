@@ -1,3 +1,4 @@
+import { useSavedFilter } from "@/hooks/useSavedFilter";
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -39,7 +40,7 @@ export default function NotificationsModule() {
   const navigate = useNavigate();
   const { toast } = useToast();
   const qc = useQueryClient();
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useSavedFilter("notifications", "search", "");
   const [unreadOnly, setUnreadOnly] = useState(false);
 
   const { data, isLoading, isError, error } = useQuery({

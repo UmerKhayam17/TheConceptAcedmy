@@ -1,3 +1,4 @@
+import { useSavedFilter } from "@/hooks/useSavedFilter";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { Weekday } from "@/lib/configApi";
@@ -36,8 +37,8 @@ export default function MyScheduleTab({ sessionId }: { sessionId: string }) {
   const [viewMode, setViewMode] = useState<ViewMode>(() =>
     typeof window !== "undefined" && window.matchMedia("(max-width: 767px)").matches ? "day" : "week",
   );
-  const [classFilter, setClassFilter] = useState("all");
-  const [subjectFilter, setSubjectFilter] = useState("all");
+  const [classFilter, setClassFilter] = useSavedFilter("my-schedule", "classFilter", "all");
+  const [subjectFilter, setSubjectFilter] = useSavedFilter("my-schedule", "subjectFilter", "all");
   const [dayFocus, setDayFocus] = useState<Weekday>(() => {
     const d = new Date().getDay();
     const map: Weekday[] = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];

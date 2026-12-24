@@ -1,3 +1,4 @@
+import { useSavedFilter } from "@/hooks/useSavedFilter";
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Card } from "@/components/ui/card";
@@ -130,10 +131,10 @@ const AnnouncementsModule = ({
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
   const [audience, setAudience] = useState<AnnouncementAudience>("all");
-  const [search, setSearch] = useState("");
-  const [audienceFilter, setAudienceFilter] = useState<
+  const [search, setSearch] = useSavedFilter("announcements", "search", "");
+  const [audienceFilter, setAudienceFilter] = useSavedFilter<
     "" | AnnouncementAudience
-  >("");
+  >("announcements", "audienceFilter", "");
   const [open, setOpen] = useState(false);
   const [toDelete, setToDelete] = useState<Announcement | null>(null);
   const openNew = () => setOpen(true);

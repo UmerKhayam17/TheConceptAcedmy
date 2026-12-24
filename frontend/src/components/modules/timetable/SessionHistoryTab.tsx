@@ -1,3 +1,5 @@
+import ClearFiltersButton from "@/components/modules/ClearFiltersButton";
+import { useSavedFilter } from "@/hooks/useSavedFilter";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Card } from "@/components/ui/card";
@@ -101,7 +103,7 @@ export default function SessionHistoryTab({ caps }: { caps: ModuleActionCaps }) 
   const selected = sessions.find((s) => s._id === selectedId);
   const status = selected ? sessionStatus(selected) : null;
 
-  const [statusFilter, setStatusFilter] = useState<"" | SessionStatus>("");
+  const [statusFilter, setStatusFilter] = useSavedFilter<"" | SessionStatus>("session-history", "statusFilter", "");
   const sessionsByStatus = statusFilter
     ? sessions.filter((s) => sessionStatus(s) === statusFilter)
     : sessions;
@@ -111,7 +113,7 @@ export default function SessionHistoryTab({ caps }: { caps: ModuleActionCaps }) 
     sessionStatus(s),
     s.startDate,
     s.endDate,
-  ]);
+  ], "session-history");
 
   return (
     <div className="min-h-full bg-slate-50 px-4 sm:px-6 lg:px-8 py-6 space-y-4">
@@ -163,6 +165,7 @@ export default function SessionHistoryTab({ caps }: { caps: ModuleActionCaps }) 
             placeholder="Search sessions…"
             className="min-w-[12rem] flex-1 max-w-md"
           />
+          <ClearFiltersButton scope="session-history" />
         </FilterToolbar>
       </Card>
 

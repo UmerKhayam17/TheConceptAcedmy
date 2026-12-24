@@ -21,6 +21,7 @@ const navLinks = [
   { to: "/programs", label: "Programs" },
   { to: "/faculty", label: "Faculty" },
   { to: "/achievements", label: "Achievers" },
+  { to: "/blog", label: "Blog" },
   { to: "/contact", label: "Contact" },
 ];
 
@@ -73,7 +74,7 @@ const Navbar = () => {
           {navLinks.map((link) =>
             link.children ? (
               <div key={link.label} className="relative group">
-                <button className="flex items-center gap-1 px-4 py-2 text-sm font-medium text-foreground hover:text-primary transition-smooth">
+                <button className="flex items-center gap-1 px-2.5 xl:px-4 py-2 text-sm font-medium text-foreground hover:text-primary transition-smooth">
                   {link.label}
                   <ChevronDown className="h-4 w-4 transition-transform group-hover:rotate-180" />
                 </button>
@@ -100,7 +101,7 @@ const Navbar = () => {
                 key={link.to}
                 to={link.to!}
                 className={({ isActive }) =>
-                  `relative px-4 py-2 text-sm font-medium transition-smooth ${
+                  `relative px-2.5 xl:px-4 py-2 text-sm font-medium transition-smooth ${
                     isActive ? "text-primary" : "text-foreground hover:text-primary"
                   }`
                 }

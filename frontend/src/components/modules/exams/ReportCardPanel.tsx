@@ -1,4 +1,6 @@
 // import ClassSubjectReportBox from "@/components/modules/exams/ClassSubjectReport"; // hidden for now
+import ClearFiltersButton from "@/components/modules/ClearFiltersButton";
+import { useSavedFilter } from "@/hooks/useSavedFilter";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
@@ -182,23 +184,14 @@ export default function ReportCardPanel({ caps: _caps }: { caps: ModuleActionCap
     [sessions]
   );
 
-  const [kind, setKind] = useState<ReportKind>("all");
-  const [classId, setClassId] = useState("");
-  const [sectionId, setSectionId] = useState("");
-  const [search, setSearch] = useState("");
+  const [kind, setKind] = useSavedFilter<ReportKind>("report-cards", "kind", "all");
+  const [classId, setClassId] = useSavedFilter("report-cards", "classId", "");
+  const [sectionId, setSectionId] = useSavedFilter("report-cards", "sectionId", "");
+  const [search, setSearch] = useSavedFilter("report-cards", "search", "");
 
   const effectiveSessionId = activeSessionId;
   const showTests = kind === "all" || kind === "test";
   const showExams = kind === "all" || kind === "exam";
-
-  useEffect(() => {
-    setClassId("");
-    setSectionId("");
-  }, [effectiveSessionId]);
-
-  useEffect(() => {
-    setSectionId("");
-  }, [classId]);
 
   const { data: classes = [] } = useQuery({
     queryKey: ["academy-classes", effectiveSessionId, "report-card"],
@@ -633,7 +626,10 @@ export default function ReportCardPanel({ caps: _caps }: { caps: ModuleActionCap
                 className="w-[16.5rem] shrink-0"
                 label={false}
                 value={classId}
-                onChange={setClassId}
+                onChange={(v) => {
+              setClassId(v);
+              setSectionId("");
+            }}
                 classes={classes}
                 allowAll
                 selectClassName="rounded-md border-input h-10"
@@ -652,6 +648,7 @@ export default function ReportCardPanel({ caps: _caps }: { caps: ModuleActionCap
                   </option>
                 ))}
               </select>
+              <ClearFiltersButton scope="report-cards" />
               <FilterToolbarActions>
                 <Button
                   className="h-10 gap-1.5 shrink-0"

@@ -1,3 +1,4 @@
+import { useSavedFilter } from "@/hooks/useSavedFilter";
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Card } from "@/components/ui/card";
@@ -92,7 +93,7 @@ const PermissionsModule = ({ perm: _perm, caps }: { perm: PermLevel; caps: Modul
   const [editing, setEditing] = useState<UserWithAccess | null>(null);
   const [apiPermIds, setApiPermIds] = useState<Set<string>>(() => new Set());
   const [modulePerms, setModulePerms] = useState<Record<string, string[]>>({});
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useSavedFilter("permissions", "search", "");
 
   const usersFiltered = useMemo(() => {
     if (!search.trim()) return users;

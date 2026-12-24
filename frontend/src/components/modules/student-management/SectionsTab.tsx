@@ -1,3 +1,5 @@
+import ClearFiltersButton from "@/components/modules/ClearFiltersButton";
+import { useSavedFilter } from "@/hooks/useSavedFilter";
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Card } from "@/components/ui/card";
@@ -83,11 +85,11 @@ function sessionLabelOf(
 export default function SectionsTab({ caps, sessionId }: { caps: ModuleActionCaps; sessionId: string }) {
   const { toast } = useToast();
   const qc = useQueryClient();
-  const [classFilter, setClassFilter] = useState("");
+  const [classFilter, setClassFilter] = useSavedFilter("sections", "classFilter", "", { perSession: true });
   const [open, setOpen] = useState(false);
   const [edit, setEdit] = useState<AcademySection | null>(null);
-  const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState<"" | "active" | "inactive">("");
+  const [search, setSearch] = useSavedFilter("sections", "search", "");
+  const [statusFilter, setStatusFilter] = useSavedFilter<"" | "active" | "inactive">("sections", "statusFilter", "");
   const [page, setPage] = useState(1);
   const [form, setForm] = useState({
     classId: "",
@@ -106,15 +108,8 @@ export default function SectionsTab({ caps, sessionId }: { caps: ModuleActionCap
   const selectedClass = classes.find((c) => c._id === classFilter);
 
   useEffect(() => {
-    setClassFilter("");
-    setSearch("");
-    setStatusFilter("");
     setPage(1);
-  }, [sessionId]);
-
-  useEffect(() => {
-    setPage(1);
-  }, [classFilter, search, statusFilter]);
+  }, [sessionId, classFilter, search, statusFilter]);
 
   const { data: allSections = [], isLoading: sectionsLoading } = useQuery({
     queryKey: ["academy-sections", "session", sessionId, apiSessionId, classFilter],
@@ -358,6 +353,7 @@ export default function SectionsTab({ caps, sessionId }: { caps: ModuleActionCap
             placeholder="Search sections…"
             className="min-w-[12rem] flex-1 max-w-md"
           />
+          <ClearFiltersButton scope="sections" />
           <FilterToolbarActions>
             <span className="inline-flex h-10 items-center justify-center rounded-md border bg-muted/40 px-3 text-xs font-medium text-muted-foreground">
               {filtered.length} section(s)

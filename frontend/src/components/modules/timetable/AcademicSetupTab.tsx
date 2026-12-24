@@ -1,3 +1,5 @@
+import ClearFiltersButton from "@/components/modules/ClearFiltersButton";
+import { useSavedFilter } from "@/hooks/useSavedFilter";
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -73,8 +75,8 @@ export default function AcademicSetupTab({
   const [form, setForm] = useState({ name: "", startDate: "", endDate: "" });
   const [newWorkingDays, setNewWorkingDays] = useState<Weekday[]>(NEW_SESSION_WORKING_DAYS);
   const [importForm, setImportForm] = useState<SessionImportFormState>(defaultSessionImportForm);
-  const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState<"" | "active" | "completed" | "archived">("");
+  const [search, setSearch] = useSavedFilter("sessions", "search", "");
+  const [statusFilter, setStatusFilter] = useSavedFilter<"" | "active" | "completed" | "archived">("sessions", "statusFilter", "");
 
   const { data: sessions = [], isLoading } = useQuery({
     queryKey: ["academic-sessions"],
@@ -221,6 +223,7 @@ export default function AcademicSetupTab({
             placeholder="Search sessions…"
             className="min-w-[12rem] flex-1 max-w-md"
           />
+          <ClearFiltersButton scope="sessions" />
           {caps.canCreate && (
             <FilterToolbarActions>
               <Button

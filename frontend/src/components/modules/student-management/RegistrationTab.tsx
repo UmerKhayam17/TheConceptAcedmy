@@ -1,3 +1,5 @@
+import ClearFiltersButton from "@/components/modules/ClearFiltersButton";
+import { useSavedFilter } from "@/hooks/useSavedFilter";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -210,10 +212,10 @@ export default function RegistrationTab({
   const { user } = useAuth();
   const qc = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
-  const [search, setSearch] = useState("");
-  const [classFilter, setClassFilter] = useState("");
-  const [sectionFilter, setSectionFilter] = useState("");
-  const [statusFilter, setStatusFilter] = useState<"" | AcademyStudentStatus>("");
+  const [search, setSearch] = useSavedFilter("students", "search", "");
+  const [classFilter, setClassFilter] = useSavedFilter("students", "classFilter", "", { perSession: true });
+  const [sectionFilter, setSectionFilter] = useSavedFilter("students", "sectionFilter", "", { perSession: true });
+  const [statusFilter, setStatusFilter] = useSavedFilter<"" | AcademyStudentStatus>("students", "statusFilter", "");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   const [intakeOpen, setIntakeOpen] = useState(false);
@@ -249,15 +251,8 @@ export default function RegistrationTab({
   }, [searchParams, setSearchParams, showIntake]);
 
   useEffect(() => {
-    setClassFilter("");
-    setSectionFilter("");
     setPage(1);
-  }, [sessionId]);
-
-  useEffect(() => {
-    setSectionFilter("");
-    setPage(1);
-  }, [classFilter]);
+  }, [sessionId, classFilter]);
 
   useEffect(() => {
     setSelectedIds([]);
@@ -560,6 +555,7 @@ export default function RegistrationTab({
             value={classFilter}
             onChange={(v) => {
               setClassFilter(v);
+              setSectionFilter("");
               setPage(1);
             }}
             classes={classes}
@@ -612,6 +608,7 @@ export default function RegistrationTab({
             }
             className="min-w-[12rem] flex-1 max-w-md"
           />
+          <ClearFiltersButton scope="students" onCleared={() => setPage(1)} />
           <FilterToolbarActions>
             {showIntake && (
               canIntake ? (

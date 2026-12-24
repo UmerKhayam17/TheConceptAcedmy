@@ -1,3 +1,5 @@
+import ClearFiltersButton from "@/components/modules/ClearFiltersButton";
+import { useSavedFilter } from "@/hooks/useSavedFilter";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -224,14 +226,15 @@ export default function AssignAssessmentsPanel({
     queryFn: () => fetchSessions(),
   });
   const activeId = useMemo(() => sessions.find((s) => s.isActive)?._id || sessions[0]?._id || "", [sessions]);
-  const [sessionId, setSessionId] = useState("");
+  const filterScope = `assessments-${category}`;
+  const [sessionId, setSessionId] = useSavedFilter(filterScope, "sessionId", "");
   const effectiveSessionId = sessionId || activeId;
 
   const branch = category;
-  const [search, setSearch] = useState("");
-  const [classFilter, setClassFilter] = useState("");
-  const [sectionFilter, setSectionFilter] = useState("");
-  const [statusFilter, setStatusFilter] = useState("");
+  const [search, setSearch] = useSavedFilter(filterScope, "search", "");
+  const [classFilter, setClassFilter] = useSavedFilter(filterScope, "classFilter", "");
+  const [sectionFilter, setSectionFilter] = useSavedFilter(filterScope, "sectionFilter", "");
+  const [statusFilter, setStatusFilter] = useSavedFilter(filterScope, "statusFilter", "");
   const [assignOpen, setAssignOpen] = useState(false);
   const [configAssignment, setConfigAssignment] = useState<AssessmentAssignment | null>(null);
   const [subjectsAssignment, setSubjectsAssignment] = useState<AssessmentAssignment | null>(null);
@@ -569,6 +572,7 @@ export default function AssignAssessmentsPanel({
               </select>
             </div>
           </div>
+          <ClearFiltersButton scope={filterScope} />
           {canManage && branch === "test" && isTeacher && (
             <Button size="sm" className="h-10 w-full shrink-0 gap-2 lg:w-auto" onClick={() => setAssignOpen(true)} disabled={!catalogReady || !scopeRows.length}>
               <Plus className="h-4 w-4" />

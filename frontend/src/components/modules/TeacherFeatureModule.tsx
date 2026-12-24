@@ -1,3 +1,4 @@
+import { useSavedFilter } from "@/hooks/useSavedFilter";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { BookOpen, GraduationCap, Layers, Search } from "lucide-react";
@@ -208,9 +209,9 @@ function MyClassesPanel() {
 
 /** Desktop My Classes: standard page header, filter bar, then the class cards. */
 function MyClassesDesktop({ rows }: { rows: ClassRow[] }) {
-  const [search, setSearch] = useState("");
-  const [classFilter, setClassFilter] = useState("");
-  const [subjectFilter, setSubjectFilter] = useState("");
+  const [search, setSearch] = useSavedFilter("my-classes", "search", "");
+  const [classFilter, setClassFilter] = useSavedFilter("my-classes", "classFilter", "");
+  const [subjectFilter, setSubjectFilter] = useSavedFilter("my-classes", "subjectFilter", "");
   const classOptions = useMemo(() => [...new Set(rows.map((r) => r.className))].sort(), [rows]);
   const subjectOptions = useMemo(
     () => [...new Set(rows.flatMap((r) => r.subjects.map((s) => s.subjectName)))].sort(),
@@ -420,8 +421,8 @@ function MySubjectsPhoneTable({ rows }: { rows: SubjectRow[] }) {
 
 /** My Subjects: standard page header, filter bar, then one card per subject with its classes. */
 function MySubjectsView({ rows }: { rows: SubjectRow[] }) {
-  const [search, setSearch] = useState("");
-  const [classFilter, setClassFilter] = useState("");
+  const [search, setSearch] = useSavedFilter("my-subjects", "search", "");
+  const [classFilter, setClassFilter] = useSavedFilter("my-subjects", "classFilter", "");
   const classOptions = useMemo(
     () => [...new Set(rows.flatMap((r) => r.placements.map((p) => p.className)))].sort(),
     [rows],

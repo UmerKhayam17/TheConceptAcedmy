@@ -1,3 +1,5 @@
+import ClearFiltersButton from "@/components/modules/ClearFiltersButton";
+import { useSavedFilter } from "@/hooks/useSavedFilter";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Card } from "@/components/ui/card";
@@ -170,10 +172,10 @@ function CollectionAdjustmentsSection({ report }: { report: CollectionAdjustment
 }
 
 export default function AcademyDiscountReport() {
-  const [search, setSearch] = useState("");
-  const [classId, setClassId] = useState("");
-  const [reliefType, setReliefType] = useState<DiscountReliefFilter>("");
-  const [category, setCategory] = useState("");
+  const [search, setSearch] = useSavedFilter("discount-report", "search", "");
+  const [classId, setClassId] = useSavedFilter("discount-report", "classId", "");
+  const [reliefType, setReliefType] = useSavedFilter<DiscountReliefFilter>("discount-report", "reliefType", "");
+  const [category, setCategory] = useSavedFilter("discount-report", "category", "");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
 
@@ -282,6 +284,7 @@ export default function AcademyDiscountReport() {
             </select>
           </div>
         ) : null}
+        <ClearFiltersButton scope="discount-report" onCleared={() => setPage(1)} />
       </div>
 
       {summary ? (

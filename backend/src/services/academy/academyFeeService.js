@@ -2172,6 +2172,153 @@ async function recordPayments(feeRecordIds, payload, userId, slipFile) {
   };
 }
 
+/** How far ahead fees can be collected, in months. */
+const MAX_ADVANCE_MONTHS = 12;
+const ADVANCE_NOTE = 'Paid in advance';
+
+/**
+ * Upcoming months one student can pay now: next month up to the end of the academic
+ * session (12 at most). Months without a voucher yet are priced from the student's
+ * current monthly fee.
+ */
+async function getAdvanceFeeQuote(studentId) {
+  const student = await AcademyStudent.findById(studentId);
+  if (!student) throw new ApiError(404, 'Student not found');
+  if (student.status !== 'active') {
+    throw new ApiError(400, 'Advance fee can be collected for active students only');
+  }
+
+  const current = currentPeriodIndex();
+  const cls = student.classId ? await AcademyClass.findById(student.classId).select('sessionId').lean() : null;
+  const session = cls?.sessionId ? await Session.findById(cls.sessionId).select('name endDate').lean() : null;
+  let last = current + MAX_ADVANCE_MONTHS;
+  if (session?.endDate) {
+    const [endYear, endMonth] = formatDateInTz(session.endDate).split('-').map(Number);
+    last = Math.min(last, periodIndex(endMonth, endYear));
+  }
+
+  const records = await AcademyFeeRecord.find({ studentId: student._id });
+  const monthlyAmount = roundMoney(monthlyBillAmount(student));
+  const months = [];
+  for (let index = current + 1; index <= last; index += 1) {
+    const month = ((index - 1) % 12) + 1;
+    const year = (index - month) / 12;
+    const inMonth = records.filter((r) => r.month === month && r.year === year);
+    const monthly = inMonth.find((r) => r.feeType === 'monthly');
+    // An admission voucher already includes that month's tuition.
+    const covering = inMonth.find((r) => r.feeType === 'admission') || monthly;
+    let status = 'available';
+    if (covering && (covering !== monthly || covering.status === 'paid')) status = 'paid';
+    else if (covering?.status === 'waived') status = 'waived';
+    months.push({
+      month,
+      year,
+      status,
+      amount: status === 'available' && monthly ? feeBalance(monthly) : monthlyAmount,
+      feeRecordId: monthly ? String(monthly._id) : null,
+    });
+  }
+
+  const dues = records.filter((r) => feeBalance(r) > 0 && periodIndex(r.month, r.year) <= current);
+  return {
+    student: {
+      _id: String(student._id),
+      studentId: student.studentId,
+      studentName: student.studentName,
+      fatherName: student.fatherName,
+    },
+    monthlyAmount,
+    sessionName: session?.name || '',
+    months,
+    /** Vouchers up to the current month that are still unpaid. */
+    dues: {
+      count: dues.length,
+      total: roundMoney(dues.reduce((sum, r) => sum + feeBalance(r), 0)),
+    },
+  };
+}
+
+/**
+ * Collect upcoming months in full. Missing vouchers are created and paid here, so the
+ * monthly run later finds them and does not bill those months again.
+ */
+async function collectAdvanceFees({ studentId, months, expectedTotal, ...payment }, userId, slipFile) {
+  const quote = await getAdvanceFeeQuote(studentId);
+  const wanted = [];
+  for (const { month, year } of months) {
+    const label = `${MONTH_NAMES[month - 1]} ${year}`;
+    const row = quote.months.find((m) => m.month === month && m.year === year);
+    if (!row) throw new ApiError(400, `${label} cannot be paid in advance`);
+    if (row.status !== 'available') throw new ApiError(400, `${label} is already ${row.status}`);
+    if (row.amount <= 0) throw new ApiError(400, `${label} has no fee to collect`);
+    if (!wanted.includes(row)) wanted.push(row);
+  }
+  const total = roundMoney(wanted.reduce((sum, row) => sum + row.amount, 0));
+  if (Math.abs(total - Number(expectedTotal)) > 0.009) {
+    throw new ApiError(409, `The fee changed: the total is now ${total}. Check the amount and try again`);
+  }
+  // Check the date before any voucher is created.
+  resolvePaidAt(payment.paidAt);
+
+  const student = await AcademyStudent.findById(studentId);
+  const createdIds = [];
+  try {
+    for (const row of wanted) {
+      if (row.feeRecordId) continue;
+      const { amount, components } = composeMonthlyComponents(student, row.month, [], row.amount, { chargeIds: [] });
+      const record = await AcademyFeeRecord.create({
+        studentId: student._id,
+        month: row.month,
+        year: row.year,
+        amount,
+        components,
+        feeType: 'monthly',
+        status: 'pending',
+        dueDate: resolveMonthlyDueDate(row.month, row.year),
+        receiptNumber: receiptNumber(student, row.month, row.year, 'monthly'),
+        createdBy: userId,
+        recordedBy: userId,
+        // Paid straight away: no "unpaid challan" notice.
+        pendingNoticeAt: new Date(),
+      });
+      row.feeRecordId = String(record._id);
+      createdIds.push(record._id);
+    }
+
+    const note = String(payment.notes || '').trim();
+    const result = await recordPayments(
+      wanted.map((row) => row.feeRecordId),
+      {
+        paymentMethod: payment.paymentMethod,
+        paymentSlipNumber: payment.paymentSlipNumber,
+        paidAt: payment.paidAt,
+        amountReceived: total,
+        notes: note ? `${ADVANCE_NOTE} · ${note}` : ADVANCE_NOTE,
+      },
+      userId,
+      slipFile
+    );
+    await AcademyFeeRecord.updateMany(
+      { _id: { $in: result.records.map((r) => r._id) }, status: 'paid' },
+      { $set: { paidInAdvance: true } }
+    );
+    return result;
+  } catch (err) {
+    // Never leave a future month behind as an unpaid due because the payment failed.
+    if (createdIds.length) {
+      await AcademyFeeRecord.deleteMany({
+        _id: { $in: createdIds },
+        status: 'pending',
+        paidAmount: { $in: [0, null] },
+      });
+    }
+    if (err?.code === 11000) {
+      throw new ApiError(409, 'One of these months was just billed by someone else. Please try again');
+    }
+    throw err;
+  }
+}
+
 function unpaidStatusFromDueDate(dueDate) {
   if (!dueDate) return 'pending';
   const startOfToday = startOfSchoolToday();
@@ -2234,6 +2381,7 @@ async function reversePayment(id, { reason, kind = 'reverse' } = {}, userId) {
         paidAt: 1,
         paymentSlip: 1,
         paymentSlipNumber: 1,
+        paidInAdvance: 1,
         recordedBy: 1,
         ...(hadAdjustment ? { originalAmount: 1, adjustment: 1 } : {}),
       },
@@ -2352,6 +2500,7 @@ async function transferPayment(id, { targetStudentId, targetFeeRecordId, reason 
         paidAt: 1,
         paymentSlip: 1,
         paymentSlipNumber: 1,
+        paidInAdvance: 1,
         recordedBy: 1,
         ...(sourceHadAdjustment ? { originalAmount: 1, adjustment: 1 } : {}),
       },
@@ -3892,6 +4041,8 @@ module.exports = {
   monthlyBillAmount,
   recordPayment,
   recordPayments,
+  getAdvanceFeeQuote,
+  collectAdvanceFees,
   feeBalance,
   receivedSoFar,
   reversePayment,

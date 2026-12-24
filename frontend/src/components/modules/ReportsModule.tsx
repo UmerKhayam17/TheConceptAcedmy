@@ -1,3 +1,4 @@
+import { useSavedFilter } from "@/hooks/useSavedFilter";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Card } from "@/components/ui/card";
@@ -14,7 +15,7 @@ import AcademyDiscountReport from "@/components/modules/student-management/Acade
 import { matchesPanelSearch } from "@/lib/panelSearch";
 
 const ReportsModule = () => {
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useSavedFilter("reports", "search", "");
   const now = new Date();
   const period = { month: now.getMonth() + 1, year: now.getFullYear() };
 

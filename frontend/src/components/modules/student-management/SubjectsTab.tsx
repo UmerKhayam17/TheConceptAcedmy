@@ -1,3 +1,5 @@
+import ClearFiltersButton from "@/components/modules/ClearFiltersButton";
+import { useSavedFilter } from "@/hooks/useSavedFilter";
 import { useEffect, useMemo, useState, type ComponentType } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Card } from "@/components/ui/card";
@@ -147,8 +149,8 @@ function StatCard({
 export default function SubjectsTab({ caps, sessionId }: { caps: ModuleActionCaps; sessionId: string }) {
   const { toast } = useToast();
   const qc = useQueryClient();
-  const [classId, setClassId] = useState("");
-  const [statusFilter, setStatusFilter] = useState<"" | "active" | "inactive">("");
+  const [classId, setClassId] = useSavedFilter("subjects", "classId", "", { perSession: true });
+  const [statusFilter, setStatusFilter] = useSavedFilter<"" | "active" | "inactive">("subjects", "statusFilter", "");
   const [open, setOpen] = useState(false);
   const [edit, setEdit] = useState<AcademySubject | null>(null);
   const [form, setForm] = useState({
@@ -164,7 +166,7 @@ export default function SubjectsTab({ caps, sessionId }: { caps: ModuleActionCap
   ]);
   const [siblingSubjectRows, setSiblingSubjectRows] = useState<GroupSubjectRow[]>([emptyGroupSubjectRow()]);
   const [codeManuallyEdited, setCodeManuallyEdited] = useState(false);
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useSavedFilter("subjects", "search", "");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   const { apiSessionId, writable, hasScope, isAll } = useSessionScope(sessionId);
@@ -176,10 +178,6 @@ export default function SubjectsTab({ caps, sessionId }: { caps: ModuleActionCap
   });
 
   const selectedClass = classes.find((c) => c._id === classId);
-
-  useEffect(() => {
-    setClassId("");
-  }, [sessionId]);
 
   useEffect(() => {
     setPage(1);
@@ -644,6 +642,7 @@ export default function SubjectsTab({ caps, sessionId }: { caps: ModuleActionCap
             />
           </div>
 
+          <ClearFiltersButton scope="subjects" />
           {writable && (caps.canCreate || caps.canEdit) ? (
             <div className="flex w-full min-w-0 max-w-full flex-col gap-2 sm:flex-row sm:flex-wrap sm:justify-end lg:ml-auto lg:w-auto">
               {caps.canCreate ? (

@@ -1,3 +1,4 @@
+import { useSavedFilter } from "@/hooks/useSavedFilter";
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -63,10 +64,10 @@ export default function TeacherAppointments({ adminView = false }: { adminView?:
   const [view, setView] = useState<View>("meetings");
   const [action, setAction] = useState<Action>(null);
   const [moving, setMoving] = useState<Appointment | null>(null);
-  const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState<"" | AppointmentStatus>("");
-  const [when, setWhen] = useState<When>("all");
-  const [teacherFilter, setTeacherFilter] = useState("");
+  const [search, setSearch] = useSavedFilter("appointments", "search", "");
+  const [statusFilter, setStatusFilter] = useSavedFilter<"" | AppointmentStatus>("appointments", "statusFilter", "");
+  const [when, setWhen] = useSavedFilter<When>("appointments", "when", "all");
+  const [teacherFilter, setTeacherFilter] = useSavedFilter("appointments", "teacherFilter", "");
 
   const listQ = useQuery({ queryKey: ["appointments", "teacher"], queryFn: () => fetchAppointments() });
   const everything = useMemo(() => listQ.data || [], [listQ.data]);

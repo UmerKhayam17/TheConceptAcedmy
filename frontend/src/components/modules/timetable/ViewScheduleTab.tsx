@@ -1,3 +1,4 @@
+import { useSavedFilter } from "@/hooks/useSavedFilter";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Card } from "@/components/ui/card";
@@ -21,14 +22,12 @@ type SheetViewMode = "week" | "day";
 
 /** Section timetable — same Class Board period-sheet design. */
 export default function ViewScheduleTab({ sessionId }: { sessionId: string }) {
-  const [classId, setClassId] = useState("");
-  const [sectionId, setSectionId] = useState("");
+  const [classId, setClassId] = useSavedFilter("view-schedule", "classId", "", { perSession: true });
+  const [sectionId, setSectionId] = useSavedFilter("view-schedule", "sectionId", "", { perSession: true });
   const [viewMode, setViewMode] = useState<SheetViewMode>("week");
   const [day, setDay] = useState<Weekday>("monday");
 
   useEffect(() => {
-    setClassId("");
-    setSectionId("");
     setViewMode("week");
     setDay("monday");
   }, [sessionId]);

@@ -1,3 +1,5 @@
+import ClearFiltersButton from "@/components/modules/ClearFiltersButton";
+import { useSavedFilter } from "@/hooks/useSavedFilter";
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Card } from "@/components/ui/card";
@@ -82,7 +84,7 @@ export default function DisciplinesTab({
 }) {
   const { toast } = useToast();
   const qc = useQueryClient();
-  const [classId, setClassId] = useState("");
+  const [classId, setClassId] = useSavedFilter("disciplines", "classId", "", { perSession: true });
   const [createClassId, setCreateClassId] = useState("");
   const [open, setOpen] = useState(false);
   const [edit, setEdit] = useState<AcademyDiscipline | null>(null);
@@ -92,7 +94,7 @@ export default function DisciplinesTab({
     status: "active" as "active" | "inactive",
     subjectIds: [] as string[],
   });
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useSavedFilter("disciplines", "search", "");
   const { apiSessionId, writable, hasScope } = useSessionScope(sessionId);
 
   const { data: classes = [], isLoading: classesLoading } = useQuery({
@@ -100,10 +102,6 @@ export default function DisciplinesTab({
     queryFn: () => fetchAcademyClasses({ sessionId: apiSessionId }),
     enabled: hasScope,
   });
-
-  useEffect(() => {
-    setClassId("");
-  }, [sessionId]);
 
   const { data: discResult, isLoading: discLoading } = useQuery({
     queryKey: ["academy-disciplines", apiSessionId ?? "all", classId || "all"],
@@ -378,6 +376,7 @@ export default function DisciplinesTab({
               placeholder="Search disciplines…"
               className="w-full flex-none sm:w-56"
             />
+            <ClearFiltersButton scope="disciplines" />
             <p className="inline-flex items-center gap-2 text-sm text-slate-500">
               <span className="inline-flex h-6 min-w-6 items-center justify-center rounded-full bg-[#EEF5FF] px-2 text-xs font-semibold text-[#1769E0]">
                 {search.trim() ? disciplinesFiltered.length : totalCount}

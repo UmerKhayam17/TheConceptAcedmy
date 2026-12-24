@@ -40,6 +40,7 @@ const Footer = () => {
               ["Programs", "/programs"],
               ["Admissions", "/admissions"],
               ["Faculty", "/faculty"],
+              ["Blog", "/blog"],
               ["Contact", "/contact"],
             ].map(([label, to]) => (
               <li key={to}>

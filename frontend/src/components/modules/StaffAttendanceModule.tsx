@@ -1,3 +1,5 @@
+import ClearFiltersButton from "@/components/modules/ClearFiltersButton";
+import { useSavedFilter, useSavedPair } from "@/hooks/useSavedFilter";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import TeacherMobileMyAttendance from "@/components/modules/teacher/TeacherMobileMyAttendance";
@@ -199,15 +201,22 @@ function StaffAttendancePage({ caps }: { caps: ModuleActionCaps; perm?: string }
   const lockedUserId = user?.isSystemAdmin ? undefined : user?.id;
   const now = new Date();
 
-  const [view, setView] = useState<"daily" | "monthly">("daily");
-  const [date, setDate] = useState(() => localTodayYmd());
-  const [month, setMonth] = useState(now.getMonth() + 1);
-  const [year, setYear] = useState(now.getFullYear());
-  const [monthTeacherFilter, setMonthTeacherFilter] = useState("");
-  const [roleFilter, setRoleFilter] = useState("");
-  const [teacherSearch, setTeacherSearch] = useState("");
-  const [reviewOnly, setReviewOnly] = useState(false);
-  const [reportStaffId, setReportStaffId] = useState("");
+  const [view, setView] = useSavedFilter<"daily" | "monthly">("staff-attendance", "view", "daily", { quiet: true });
+  // Saved for today only: this is the day being marked, so it must not carry over.
+  const [date, setDate] = useSavedFilter("staff-attendance", "date", () => localTodayYmd(), { todayOnly: true });
+  const [monthText, yearText, setPeriod] = useSavedPair(
+    "staff-attendance",
+    "period",
+    String(now.getMonth() + 1),
+    String(now.getFullYear()),
+  );
+  const month = Number(monthText);
+  const year = Number(yearText);
+  const [monthTeacherFilter, setMonthTeacherFilter] = useSavedFilter("staff-attendance", "monthTeacherFilter", "");
+  const [roleFilter, setRoleFilter] = useSavedFilter("staff-attendance", "roleFilter", "");
+  const [teacherSearch, setTeacherSearch] = useSavedFilter("staff-attendance", "teacherSearch", "");
+  const [reviewOnly, setReviewOnly] = useSavedFilter("staff-attendance", "reviewOnly", false);
+  const [reportStaffId, setReportStaffId] = useSavedFilter("staff-attendance", "reportStaffId", "");
   const [drafts, setDrafts] = useState<Record<string, PeriodDraft>>({});
   const [savingAll, setSavingAll] = useState(false);
   const [exporting, setExporting] = useState<StaffAttendanceExportFormat | null>(null);
@@ -765,7 +774,7 @@ function StaffAttendancePage({ caps }: { caps: ModuleActionCaps; perm?: string }
               <select
                 className="h-10 rounded-md border border-input bg-background px-3 text-sm w-[10rem] shrink-0"
                 value={month}
-                onChange={(e) => setMonth(Number(e.target.value))}
+                onChange={(e) => setPeriod(e.target.value, yearText)}
                 aria-label="Month"
               >
                 {MONTH_NAMES.map((name, idx) => (
@@ -777,7 +786,7 @@ function StaffAttendancePage({ caps }: { caps: ModuleActionCaps; perm?: string }
               <select
                 className="h-10 rounded-md border border-input bg-background px-3 text-sm w-[7rem] shrink-0"
                 value={year}
-                onChange={(e) => setYear(Number(e.target.value))}
+                onChange={(e) => setPeriod(monthText, e.target.value)}
                 aria-label="Year"
               >
                 {Array.from({ length: 6 }, (_, i) => now.getFullYear() - 2 + i).map((y) => (
@@ -817,6 +826,7 @@ function StaffAttendancePage({ caps }: { caps: ModuleActionCaps; perm?: string }
             />
           )}
 
+          <ClearFiltersButton scope="staff-attendance" />
           <FilterToolbarActions>
             {view === "daily" && (
               <button

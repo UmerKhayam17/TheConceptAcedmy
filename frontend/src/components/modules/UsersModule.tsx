@@ -1,3 +1,4 @@
+import { useSavedFilter } from "@/hooks/useSavedFilter";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -453,14 +454,14 @@ const UsersModule = ({
   });
 
   const [credentialExporting, setCredentialExporting] = useState<ReportFileFormat | null>(null);
-  const [roleFilter, setRoleFilter] = useState("");
-  const [statusFilter, setStatusFilter] = useState<"" | "active" | "inactive">("");
-  const [payTypeFilter, setPayTypeFilter] = useState<"" | "fixed" | "percentage">("");
+  const [roleFilter, setRoleFilter] = useSavedFilter(`users-${scope}`, "roleFilter", "");
+  const [statusFilter, setStatusFilter] = useSavedFilter<"" | "active" | "inactive">(`users-${scope}`, "statusFilter", "");
+  const [payTypeFilter, setPayTypeFilter] = useSavedFilter<"" | "fixed" | "percentage">(`users-${scope}`, "payTypeFilter", "");
   /** Designation (job) filter; "__other" = any title outside STAFF_DESIGNATIONS. */
-  const [designationFilter, setDesignationFilter] = useState("");
-  const [moduleFilter, setModuleFilter] = useState("");
-  const [classFilter, setClassFilter] = useState("");
-  const [sectionFilter, setSectionFilter] = useState("");
+  const [designationFilter, setDesignationFilter] = useSavedFilter(`users-${scope}`, "designationFilter", "");
+  const [moduleFilter, setModuleFilter] = useSavedFilter(`users-${scope}`, "moduleFilter", "");
+  const [classFilter, setClassFilter] = useSavedFilter(`users-${scope}`, "classFilter", "");
+  const [sectionFilter, setSectionFilter] = useSavedFilter(`users-${scope}`, "sectionFilter", "");
   const [page, setPage] = useState(1);
   /** Default 50 rows per page (same as student management). */
   const [pageSize, setPageSize] = useState(50);
@@ -512,7 +513,7 @@ const UsersModule = ({
       s.className ?? "",
       s.sectionName ?? "",
     ]),
-  ]);
+  ], `users-${scope}`);
 
   const roleOptions = useMemo(() => {
     const names = new Set<string>();
@@ -634,20 +635,12 @@ const UsersModule = ({
     }
   };
 
-  // Switching Parents ↔ Staff ↔ Admins reuses this component — reset filters.
+  // Switching Parents ↔ Staff ↔ Admins reuses this component; each list has its own saved filters.
   useEffect(() => {
-    setRoleFilter("");
-    setStatusFilter("");
-    setPayTypeFilter("");
-    setDesignationFilter("");
-    setModuleFilter("");
-    setClassFilter("");
-    setSectionFilter("");
-    setSearch("");
     setPage(1);
     setSelectedIds(new Set());
     setRevealedPasswords(new Set());
-  }, [scope, setSearch]);
+  }, [scope]);
 
   useEffect(() => {
     setPage(1);

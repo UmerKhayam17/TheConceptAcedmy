@@ -1,3 +1,5 @@
+import ClearFiltersButton from "@/components/modules/ClearFiltersButton";
+import { useSavedFilter, useSavedPair } from "@/hooks/useSavedFilter";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { format, isValid, parseISO } from "date-fns";
 import { Link } from "react-router-dom";
@@ -232,13 +234,12 @@ export default function AcademyExpensesManagement({ caps }: { caps: ModuleAction
   const { user } = useAuth();
   const qc = useQueryClient();
   const initialRange = useMemo(() => currentMonthRange(), []);
-  const [dateFrom, setDateFrom] = useState(initialRange.from);
-  const [dateTo, setDateTo] = useState(initialRange.to);
-  const [categoryFilter, setCategoryFilter] = useState("");
-  const [statusFilter, setStatusFilter] = useState("");
+  const [dateFrom, dateTo, setDateRange] = useSavedPair("expenses", "range", initialRange.from, initialRange.to);
+  const [categoryFilter, setCategoryFilter] = useSavedFilter("expenses", "categoryFilter", "");
+  const [statusFilter, setStatusFilter] = useSavedFilter("expenses", "statusFilter", "");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useSavedFilter("expenses", "search", "");
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<AcademyExpense | null>(null);
   const [form, setForm] = useState(emptyForm);
@@ -554,10 +555,7 @@ export default function AcademyExpensesManagement({ caps }: { caps: ModuleAction
             <DateRangePickerField
               from={dateFrom}
               to={dateTo}
-              onChange={(from, to) => {
-                setDateFrom(from);
-                setDateTo(to);
-              }}
+              onChange={setDateRange}
               className="h-10 rounded-lg border-slate-200 bg-white text-sm shadow-none"
             />
             <div className="grid min-w-0 flex-1 grid-cols-2 gap-2.5">
@@ -604,6 +602,8 @@ export default function AcademyExpensesManagement({ caps }: { caps: ModuleAction
               ) : null}
             </span>
           </label>
+
+          <ClearFiltersButton scope="expenses" />
 
           <div className="flex min-w-0 flex-col gap-2 border-t border-slate-100 pt-3 sm:flex-row sm:flex-wrap sm:justify-end xl:shrink-0 xl:border-l xl:border-t-0 xl:pl-3 xl:pt-0">
             {caps.canEdit && selectedIds.length > 0 && (

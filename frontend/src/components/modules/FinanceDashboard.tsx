@@ -1,3 +1,4 @@
+import { useSavedFilter, useSavedPair } from "@/hooks/useSavedFilter";
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
@@ -535,18 +536,26 @@ const FinanceDashboard = () => {
   const sessionFrom = sessionYmd(financeSession?.startDate);
   const sessionTo = sessionYmd(financeSession?.endDate);
 
-  const [periodView, setPeriodView] = useState<PeriodView>("monthly");
-  const [classFilter, setClassFilter] = useState("all");
-  const [methodFilter, setMethodFilter] = useState<"all" | PaymentMethod>("all");
-  const [txStatusFilter, setTxStatusFilter] = useState<"all" | TxStatus>("all");
-  const [txTypeFilter, setTxTypeFilter] = useState<"all" | TxType>("all");
-  const [dueSearch, setDueSearch] = useState("");
+  const [periodView, setPeriodView] = useSavedFilter<PeriodView>("finance-dashboard", "periodView", "monthly");
+  const [classFilter, setClassFilter] = useSavedFilter("finance-dashboard", "classFilter", "all");
+  const [methodFilter, setMethodFilter] = useSavedFilter<"all" | PaymentMethod>("finance-dashboard", "methodFilter", "all");
+  const [txStatusFilter, setTxStatusFilter] = useSavedFilter<"all" | TxStatus>("finance-dashboard", "txStatusFilter", "all");
+  const [txTypeFilter, setTxTypeFilter] = useSavedFilter<"all" | TxType>("finance-dashboard", "txTypeFilter", "all");
+  const [dueSearch, setDueSearch] = useSavedFilter("finance-dashboard", "dueSearch", "");
   const [txPage, setTxPage] = useState(1);
   const [duePage, setDuePage] = useState(1);
   const [selectedTx, setSelectedTx] = useState<FinanceTransaction | null>(null);
   const [printingSheet, setPrintingSheet] = useState(false);
-  const [sheetFrom, setSheetFrom] = useState("");
-  const [sheetTo, setSheetTo] = useState("");
+  /** Default range: the academic session, or the last 12 months when no session has dates. */
+  const [defaultFrom, defaultTo] = useMemo(() => {
+    if (sessionFrom && sessionTo) return [sessionFrom, sessionTo];
+    if (sessionsLoading) return ["", ""];
+    const now = new Date();
+    return [toYmd(new Date(now.getFullYear(), now.getMonth() - 11, 1)), toYmd(now)];
+  }, [sessionFrom, sessionTo, sessionsLoading]);
+  const [sheetFrom, sheetTo, setSheetRange] = useSavedPair("finance-dashboard", "range", defaultFrom, defaultTo, {
+    perSession: true,
+  });
   const pageSize = 5;
 
   const rangeReady = Boolean(sheetFrom && sheetTo && sheetFrom <= sheetTo);
@@ -575,17 +584,6 @@ const FinanceDashboard = () => {
   });
 
   useEffect(() => {
-    if (sessionFrom && sessionTo) {
-      setSheetFrom(sessionFrom);
-      setSheetTo(sessionTo);
-      setTxPage(1);
-      return;
-    }
-    if (sessionsLoading) return;
-    const now = new Date();
-    const from = new Date(now.getFullYear(), now.getMonth() - 11, 1);
-    setSheetFrom(toYmd(from));
-    setSheetTo(toYmd(now));
     setTxPage(1);
   }, [financeSession?._id, sessionFrom, sessionTo, sessionsLoading]);
 
@@ -913,10 +911,7 @@ const FinanceDashboard = () => {
     setDueSearch("");
     setTxPage(1);
     setDuePage(1);
-    if (sessionFrom && sessionTo) {
-      setSheetFrom(sessionFrom);
-      setSheetTo(sessionTo);
-    }
+    setSheetRange(defaultFrom, defaultTo);
   };
 
   const feesHref = moduleHref(r, "fees");
@@ -978,8 +973,7 @@ const FinanceDashboard = () => {
                 from={sheetFrom}
                 to={sheetTo}
                 onChange={(nextFrom, nextTo) => {
-                  setSheetFrom(nextFrom);
-                  setSheetTo(nextTo);
+                  setSheetRange(nextFrom, nextTo);
                   setTxPage(1);
                 }}
               />

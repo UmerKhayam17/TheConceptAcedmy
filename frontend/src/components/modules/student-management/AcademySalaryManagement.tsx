@@ -1,3 +1,5 @@
+import ClearFiltersButton from "@/components/modules/ClearFiltersButton";
+import { useSavedFilter, useSavedPair } from "@/hooks/useSavedFilter";
 import { Fragment, useEffect, useMemo, useState, type ComponentType, type CSSProperties } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useParams } from "react-router-dom";
@@ -224,13 +226,17 @@ export default function AcademySalaryManagement({ caps }: { caps: ModuleActionCa
   const { toast } = useToast();
   const qc = useQueryClient();
   const now = new Date();
-  const [month, setMonth] = useState(String(now.getMonth() + 1));
-  const [year, setYear] = useState(String(now.getFullYear()));
-  const [statusFilter, setStatusFilter] = useState("");
-  const [roleFilter, setRoleFilter] = useState<"" | "teacher" | "accountant" | "non_teaching_staff">("");
+  const [month, year, setPeriod] = useSavedPair(
+    "salaries",
+    "period",
+    String(now.getMonth() + 1),
+    String(now.getFullYear()),
+  );
+  const [statusFilter, setStatusFilter] = useSavedFilter("salaries", "statusFilter", "");
+  const [roleFilter, setRoleFilter] = useSavedFilter<"" | "teacher" | "accountant" | "non_teaching_staff">("salaries", "roleFilter", "");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useSavedFilter("salaries", "search", "");
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [payRecord, setPayRecord] = useState<AcademySalaryRecord | null>(null);
   const [bulkPayOpen, setBulkPayOpen] = useState(false);
@@ -626,7 +632,7 @@ export default function AcademySalaryManagement({ caps }: { caps: ModuleActionCa
           <select
             className={selectClass}
             value={month}
-            onChange={(e) => setMonth(e.target.value)}
+            onChange={(e) => setPeriod(e.target.value, year)}
             aria-label="Month"
           >
             {FULL_MONTH_NAMES.map((name, i) => (
@@ -638,7 +644,7 @@ export default function AcademySalaryManagement({ caps }: { caps: ModuleActionCa
           <select
             className={cn(selectClass, "min-w-[5.5rem]")}
             value={year}
-            onChange={(e) => setYear(e.target.value)}
+            onChange={(e) => setPeriod(month, e.target.value)}
             aria-label="Year"
           >
             {Array.from({ length: 6 }, (_, i) => now.getFullYear() - 2 + i).map((y) => (
@@ -679,6 +685,7 @@ export default function AcademySalaryManagement({ caps }: { caps: ModuleActionCa
             />
           </div>
 
+          <ClearFiltersButton scope="salaries" />
           <FilterToolbarActions className="sm:ml-0 sm:w-full sm:basis-full sm:justify-end sm:border-t sm:border-slate-200 sm:pt-3">
             {canGenerate ? (
               <Button
