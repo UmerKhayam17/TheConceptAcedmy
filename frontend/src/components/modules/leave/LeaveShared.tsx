@@ -13,7 +13,7 @@ export function LeaveStatusPill({ status }: { status: LeaveStatus }) {
 }
 
 /** Opens the attached photo in a dialog, a PDF in the PDF viewer. The file is private, so it is fetched with the login. */
-export function AttachmentButton({ request }: { request: LeaveRequest }) {
+export function AttachmentButton({ request, className }: { request: LeaveRequest; className?: string }) {
   const { toast } = useToast();
   const [photo, setPhoto] = useState("");
   const [loading, setLoading] = useState(false);
@@ -35,7 +35,7 @@ export function AttachmentButton({ request }: { request: LeaveRequest }) {
   const Icon = loading ? Loader2 : pdf ? FileText : ImageIcon;
   return (
     <>
-      <Button type="button" size="sm" variant="outline" className="h-8 gap-1.5" disabled={loading} onClick={() => void open()}>
+      <Button type="button" size="sm" variant="outline" className={cn("h-8 gap-1.5", className)} disabled={loading} onClick={() => void open()}>
         <Icon className={cn("h-3.5 w-3.5", loading && "animate-spin")} /> Attachment
       </Button>
       <Dialog open={Boolean(photo)} onOpenChange={(o) => !o && setPhoto("")}>

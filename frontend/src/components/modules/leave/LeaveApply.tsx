@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, CalendarCheck2, CalendarDays, CalendarOff, CalendarX2, Hourglass, Paperclip, Plus, Send, X } from "lucide-react";
@@ -354,40 +354,80 @@ export default function LeaveApply({ role, creating }: { role: Role; creating: b
   );
 }
 
+/** Edge and date tile colours of the phone card. */
+const CARD_TONE: Record<LeaveStatus, { edge: string; tile: string }> = {
+  pending: { edge: "border-l-amber-400", tile: "bg-amber-500" },
+  approved: { edge: "border-l-emerald-500", tile: "bg-emerald-600" },
+  rejected: { edge: "border-l-rose-500", tile: "bg-rose-600" },
+  cancelled: { edge: "border-l-slate-300", tile: "bg-slate-400" },
+};
+
+const shortDate = (date: Date, options: Intl.DateTimeFormatOptions) => date.toLocaleDateString("en-GB", options);
+
+/** Label left, value right, as in the phone fee voucher. */
+function CardRow({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="flex items-start justify-between gap-4 border-b border-[#EEF2F6] py-2.5 last:border-b-0">
+      <dt className="shrink-0 text-[13px] font-medium text-[#94A3B8]">{label}</dt>
+      <dd className="min-w-0 break-words text-right text-[14px] font-bold text-[#102A43]">{children}</dd>
+    </div>
+  );
+}
+
+const cardAction = "h-12 flex-1 gap-1.5 rounded-none border-0 bg-transparent text-[14px] font-bold shadow-none";
+
+function PhoneLeaveCard({ request: r, onWithdraw }: { request: LeaveRequest; onWithdraw: (r: LeaveRequest) => void }) {
+  const tone = CARD_TONE[r.status];
+  const first = new Date(`${r.startDate}T12:00:00`);
+  return (
+    <article className={cn(phoneCard, "overflow-hidden border-l-4 p-0", tone.edge)}>
+      <div className="flex items-center gap-3 px-4 pt-4">
+        <span className="w-12 shrink-0 overflow-hidden rounded-xl border border-[#E2E8F0] bg-white text-center" aria-hidden>
+          <span className={cn("block py-0.5 text-[10.5px] font-bold uppercase tracking-wide text-white", tone.tile)}>
+            {shortDate(first, { month: "short" })}
+          </span>
+          <span className="block py-1 text-[19px] font-extrabold leading-none text-[#0F172A]">{first.getDate()}</span>
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="text-[15.5px] font-extrabold leading-snug text-[#0F172A]">{r.dateLabel}</p>
+          <p className="mt-0.5 text-[12.5px] font-semibold text-[#64748B]">
+            {r.startDate === r.endDate ? `${shortDate(first, { weekday: "long" })} · ` : ""}
+            {daysText(r.schoolDays)}
+          </p>
+        </div>
+        <LeaveStatusPill status={r.status} />
+      </div>
+      <dl className="mt-3 border-t border-[#EEF2F6] px-4">
+        <CardRow label="Reason">{r.reason}</CardRow>
+        <CardRow label="Applied on">{shortDate(new Date(r.createdAt), { day: "numeric", month: "short", year: "numeric" })}</CardRow>
+        {r.adminNote ? <CardRow label="Admin note">{r.adminNote}</CardRow> : null}
+      </dl>
+      {r.attachmentType || r.canCancel ? (
+        <div className="flex divide-x divide-[#EEF2F6] border-t border-[#EEF2F6] bg-[#F8FAFC]">
+          <AttachmentButton request={r} className={cn(cardAction, "text-[#0867cc] hover:bg-[#EFF6FF] hover:text-[#0867cc]")} />
+          {r.canCancel ? (
+            <Button
+              type="button"
+              variant="ghost"
+              className={cn(cardAction, "text-rose-600 hover:bg-rose-50 hover:text-rose-700")}
+              onClick={() => onWithdraw(r)}
+            >
+              <X className="h-4 w-4" /> Withdraw
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
+    </article>
+  );
+}
+
 function PhoneSection({ title, items, onWithdraw }: { title: string; items: LeaveRequest[]; onWithdraw: (r: LeaveRequest) => void }) {
   if (!items.length) return null;
   return (
     <section className="space-y-3">
       <h3 className="px-1 text-[13px] font-extrabold uppercase tracking-wide text-[#64748B]">{title}</h3>
       {items.map((r) => (
-        <article key={r._id} className={phoneCard}>
-          <div className="flex items-start justify-between gap-2">
-            <div className="min-w-0">
-              <p className="flex items-center gap-1.5 text-[15px] font-extrabold text-[#0F172A]">
-                <CalendarDays className="h-4 w-4 shrink-0 text-[#0867cc]" /> {r.dateLabel}
-              </p>
-              <p className="mt-0.5 text-[12.5px] font-semibold text-[#64748B]">{daysText(r.schoolDays)}</p>
-            </div>
-            <LeaveStatusPill status={r.status} />
-          </div>
-          <p className="mt-2 break-words text-[13px] text-[#475569]">{r.reason}</p>
-          {r.adminNote ? (
-            <p className="mt-2 break-words rounded-xl bg-[#F1F5F9] px-3 py-2 text-[12.5px] text-[#334155]">
-              <span className="font-bold">Admin note: </span>
-              {r.adminNote}
-            </p>
-          ) : null}
-          {r.attachmentType || r.canCancel ? (
-            <div className="mt-3 flex flex-wrap gap-2">
-              <AttachmentButton request={r} />
-              {r.canCancel ? (
-                <Button type="button" size="sm" variant="outline" className="h-8" onClick={() => onWithdraw(r)}>
-                  Withdraw
-                </Button>
-              ) : null}
-            </div>
-          ) : null}
-        </article>
+        <PhoneLeaveCard key={r._id} request={r} onWithdraw={onWithdraw} />
       ))}
     </section>
   );
