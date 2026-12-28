@@ -186,16 +186,16 @@ export function useInvalidateAdvances() {
 }
 
 // ── Modal styling — same as Student Fee Details ─────────────────────────
-const formLabelClass = "text-sm font-medium text-muted-foreground";
+export const formLabelClass = "text-sm font-medium text-muted-foreground";
 const formControlClass =
   "h-10 min-w-0 rounded-md border-input bg-background text-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-0";
 const formSelectClass =
   "h-10 w-full rounded-md border border-input bg-background px-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring disabled:opacity-70";
-const sectionTitleClass = "text-sm font-semibold text-primary";
-const sectionCardClass = "rounded-md border bg-background p-4 space-y-4";
+export const sectionTitleClass = "text-sm font-semibold text-primary";
+export const sectionCardClass = "rounded-md border bg-background p-4 space-y-4";
 export const cancelBtnClass =
   "h-10 w-full gap-2 border-primary text-primary hover:bg-primary/5 hover:text-primary sm:w-auto";
-const primaryBtnClass = "h-10 w-full gap-2 sm:w-auto";
+export const primaryBtnClass = "h-10 w-full gap-2 sm:w-auto";
 
 export function dialogShellClass(width: string) {
   return cn(
