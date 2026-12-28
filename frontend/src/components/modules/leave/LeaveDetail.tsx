@@ -32,6 +32,7 @@ import { fetchLeaveRequests, LEAVE_KEY, LEAVE_STATUS, leavePerson, useLeaveLiveR
 import { moduleHref } from "@/lib/panelMenus";
 import { resolveUploadUrl } from "@/lib/api";
 import { cn } from "@/lib/utils";
+import { EQUAL_COLUMNS } from "./equalColumns";
 import { AttachmentButton, LeaveStatusPill } from "./LeaveShared";
 import { useLeaveAnswer } from "./useLeaveAnswer";
 
@@ -310,7 +311,7 @@ export default function LeaveDetail({ id, canDecide }: { id: string; canDecide: 
           >
             {r.markedDays.map((day, i) => (
               <tr key={day} className="border-b last:border-0 hover:bg-muted/20">
-                <td className="w-12 p-3 text-slate-600">{i + 1}</td>
+                <td className="p-3 text-slate-600">{i + 1}</td>
                 <td className="whitespace-nowrap p-3 font-semibold text-[#1a2b4b]">{dayText(day)}</td>
                 <td className="p-3">
                   <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">Leave</span>
@@ -330,12 +331,12 @@ export default function LeaveDetail({ id, canDecide }: { id: string; canDecide: 
             <tr key={x._id} className="border-b last:border-0 hover:bg-muted/20">
               <td className="whitespace-nowrap p-3 font-semibold text-[#1a2b4b]">{x.dateLabel}</td>
               <td className="p-3 text-slate-600">{x.schoolDays}</td>
-              <td className="max-w-[24rem] break-words p-3 text-slate-600">{x.reason}</td>
+              <td className="max-w-[20rem] break-words p-3 text-slate-600">{x.reason}</td>
               <td className="p-3">
                 <LeaveStatusPill status={x.status} />
               </td>
-              <td className="p-3 text-right">
-                <Button asChild variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground hover:text-primary">
+              <td className="p-3">
+                <Button asChild variant="ghost" size="icon" className="-ml-2 h-8 w-8 text-muted-foreground hover:text-primary">
                   <Link to={`${listHref}/${x._id}`} aria-label={`View request for ${x.dateLabel}`} title="View details">
                     <Eye className="h-4 w-4" />
                   </Link>
@@ -355,11 +356,11 @@ function Table({ columns, empty, children }: { columns: string[]; empty: string;
   return (
     <Card className="overflow-hidden border-border/80 shadow-sm">
       <div className="overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead className="border-b bg-muted/40">
-            <tr>
+        <table className={EQUAL_COLUMNS} style={{ gridTemplateColumns: `repeat(${columns.length}, auto)` }}>
+          <thead>
+            <tr className="border-b bg-muted/40">
               {columns.map((label) => (
-                <th key={label} className={cn("whitespace-nowrap p-3 font-medium", label === "Actions" ? "text-right" : "text-left")}>
+                <th key={label} className="whitespace-nowrap p-3 text-left font-medium">
                   {label}
                 </th>
               ))}
@@ -370,7 +371,7 @@ function Table({ columns, empty, children }: { columns: string[]; empty: string;
               children
             ) : (
               <tr>
-                <td colSpan={columns.length} className="p-10 text-center text-muted-foreground">
+                <td colSpan={columns.length} className="col-span-full p-10 text-center text-muted-foreground">
                   {empty}
                 </td>
               </tr>

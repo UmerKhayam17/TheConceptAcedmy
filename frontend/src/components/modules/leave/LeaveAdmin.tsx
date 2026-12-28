@@ -28,6 +28,7 @@ import {
 import { localTodayYmd } from "@/lib/localDate";
 import { moduleHref } from "@/lib/panelMenus";
 import { cn } from "@/lib/utils";
+import { EQUAL_COLUMNS } from "./equalColumns";
 import { LeaveStatusPill } from "./LeaveShared";
 import { useLeaveAnswer } from "./useLeaveAnswer";
 
@@ -35,7 +36,7 @@ const SCOPE = "leave-requests";
 const selectClass = "h-10 rounded-md border border-input bg-background px-3 text-sm";
 
 /** Only what is needed to decide; everything else is on the detail page. */
-const COLUMNS = ["Name", "Type", "Class", "Section", "Applied by", "Dates", "Days", "Reason", "Status"];
+const COLUMNS = ["Name", "Type", "Class", "Section", "Applied by", "Applied on", "Dates", "Days", "Reason", "Status"];
 
 const countText = (n: number) => `${n} request${n === 1 ? "" : "s"}`;
 
@@ -172,9 +173,9 @@ export default function LeaveAdmin({ canDecide }: { canDecide: boolean }) {
 
       <Card className="overflow-hidden border-border/80 shadow-sm">
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[56rem] text-sm">
-            <thead className="border-b bg-muted/40">
-              <tr>
+          <table className={EQUAL_COLUMNS} style={{ gridTemplateColumns: `2.5rem repeat(${COLUMNS.length + 1}, auto)` }}>
+            <thead>
+              <tr className="border-b bg-muted/40">
                 <th className="w-10 p-3 text-center">
                   {canDecide ? (
                     <SquareCheckbox
@@ -190,13 +191,13 @@ export default function LeaveAdmin({ canDecide }: { canDecide: boolean }) {
                     {label}
                   </th>
                 ))}
-                <th className="p-3 text-right font-medium">Actions</th>
+                <th className="p-3 text-left font-medium">Actions</th>
               </tr>
             </thead>
             <tbody>
               {!pageRows.length ? (
                 <tr>
-                  <td colSpan={COLUMNS.length + 2} className="p-10 text-center text-muted-foreground">
+                  <td colSpan={COLUMNS.length + 2} className="col-span-full p-10 text-center text-muted-foreground">
                     {listQ.isLoading
                       ? "Loading…"
                       : listQ.isError
@@ -249,6 +250,9 @@ export default function LeaveAdmin({ canDecide }: { canDecide: boolean }) {
                   <td className="whitespace-nowrap p-3 text-slate-600">{r.student?.className || "—"}</td>
                   <td className="whitespace-nowrap p-3 text-slate-600">{r.student?.sectionName || "—"}</td>
                   <td className="whitespace-nowrap p-3 text-slate-600">{r.kind === "staff" ? "Self" : r.applicant?.name || "—"}</td>
+                  <td className="whitespace-nowrap p-3 text-slate-600" title={new Date(r.createdAt).toLocaleString("en-GB")}>
+                    {new Date(r.createdAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}
+                  </td>
                   <td className="whitespace-nowrap p-3 text-slate-600">{r.dateLabel}</td>
                   <td className="whitespace-nowrap p-3 text-slate-600">{r.schoolDays}</td>
                   <td className="max-w-[16rem] p-3 text-slate-600">
@@ -263,7 +267,7 @@ export default function LeaveAdmin({ canDecide }: { canDecide: boolean }) {
                     <LeaveStatusPill status={r.status} />
                   </td>
                   <td className="p-3" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
-                    <div className="flex justify-end gap-0.5">
+                    <div className="-ml-2 flex gap-0.5">
                       <Button
                         variant="ghost"
                         size="icon"
