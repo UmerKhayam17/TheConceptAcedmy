@@ -10,9 +10,10 @@ import ListPagination from "@/components/modules/student-management/ListPaginati
 import { DEFAULT_PAGE_SIZE } from "@/components/modules/student-management/PageSizeSelect";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { DateRangePickerField } from "@/components/ui/date-range-picker";
 import { Input } from "@/components/ui/input";
 import { SquareCheckbox } from "@/components/ui/square-checkbox";
-import { useSavedFilter } from "@/hooks/useSavedFilter";
+import { useSavedFilter, useSavedPair } from "@/hooks/useSavedFilter";
 import { useToast } from "@/hooks/use-toast";
 import {
   answerLeaves,
@@ -49,6 +50,7 @@ export default function LeaveAdmin({ canDecide }: { canDecide: boolean }) {
   const [search, setSearch] = useSavedFilter(SCOPE, "search", "");
   const [status, setStatus] = useSavedFilter<"" | LeaveStatus>(SCOPE, "status", "");
   const [kind, setKind] = useSavedFilter<"" | LeaveRequest["kind"]>(SCOPE, "kind", "");
+  const [dateFrom, dateTo, setDateRange] = useSavedPair(SCOPE, "range", "", "");
 
   const { ask, answerDialog } = useLeaveAnswer();
   const navigate = useNavigate();
@@ -58,7 +60,7 @@ export default function LeaveAdmin({ canDecide }: { canDecide: boolean }) {
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [bulkAction, setBulkAction] = useState<"approve" | "reject" | null>(null);
-  useEffect(() => setPage(1), [search, status, kind, pageSize]);
+  useEffect(() => setPage(1), [search, status, kind, dateFrom, dateTo, pageSize]);
 
   const listQ = useQuery({ queryKey: LEAVE_KEY, queryFn: fetchLeaveRequests, refetchOnMount: "always" });
   const all = useMemo(() => listQ.data || [], [listQ.data]);
@@ -68,13 +70,15 @@ export default function LeaveAdmin({ canDecide }: { canDecide: boolean }) {
     const q = search.trim().toLowerCase();
     return all
       .filter((r) => (!status || r.status === status) && (!kind || r.kind === kind))
+      // Any leave with at least one day inside the chosen dates.
+      .filter((r) => (!dateFrom || r.endDate >= dateFrom) && (!dateTo || r.startDate <= dateTo))
       .filter((r) =>
         [r.applicant?.name, r.applicant?.phone, r.student?.name, r.student?.rollNumber, r.student?.className, r.student?.sectionName, r.reason].some((v) =>
           (v || "").toLowerCase().includes(q),
         ),
       )
       .sort((a, b) => Number(b.status === "pending") - Number(a.status === "pending"));
-  }, [all, search, status, kind]);
+  }, [all, search, status, kind, dateFrom, dateTo]);
 
   const totalPages = Math.max(1, Math.ceil(rows.length / pageSize));
   const safePage = Math.min(page, totalPages);
@@ -134,6 +138,7 @@ export default function LeaveAdmin({ canDecide }: { canDecide: boolean }) {
 
       <div className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm sm:p-4">
         <FilterToolbar>
+          <DateRangePickerField from={dateFrom} to={dateTo} onChange={setDateRange} />
           <select className={selectClass} value={status} onChange={(e) => setStatus(e.target.value as "" | LeaveStatus)} aria-label="Status">
             <option value="">All statuses</option>
             {Object.entries(LEAVE_STATUS).map(([value, { label }]) => (
