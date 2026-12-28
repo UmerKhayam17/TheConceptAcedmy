@@ -118,8 +118,8 @@ const About = () => (
               src={ceo}
               alt="Mian Imran Khaliq, Founder and CEO of The Concept Educational System"
               loading="lazy"
-              width={768}
-              height={896}
+              width={1300}
+              height={1516}
               className="relative rounded-3xl shadow-elegant w-full"
             />
           </div>
