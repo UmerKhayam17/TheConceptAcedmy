@@ -6,7 +6,7 @@ const { syncResource } = require('./realtime/realtimeService');
 
 /** Students printed in the academy brochure. */
 const BROCHURE_ACHIEVERS = [
-  { category: 'position', name: 'Maryam Ghaffar', result: '2nd Position', note: 'FBISE SSC Exams 2023-24' },
+  { category: 'position', name: 'Maryum Gaffar', result: '2nd Position', note: 'FBISE SSC Exams 2023-24' },
   { category: 'class12', name: 'Maryum Gaffar', result: '97%' },
   { category: 'class12', name: 'Muhammad Anas', result: '96%' },
   { category: 'class12', name: 'Hafsa', result: '95%' },

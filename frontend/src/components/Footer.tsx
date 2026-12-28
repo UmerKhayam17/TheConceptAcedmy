@@ -29,11 +29,11 @@ const Footer = () => {
             {socialLinks.map(({ label, href, icon: Icon }) => (
               <a
                 key={label}
-                href={href || undefined}
+                href={href}
                 target="_blank"
                 rel="noreferrer"
                 title={label}
-                aria-label={href ? `The Concept Academy on ${label} (opens in a new tab)` : label}
+                aria-label={`The Concept Academy on ${label} (opens in a new tab)`}
                 className="h-9 w-9 grid place-items-center rounded-full bg-primary-foreground/10 hover:bg-accent hover:text-accent-foreground transition-smooth"
               >
                 <Icon className="h-4 w-4" />
