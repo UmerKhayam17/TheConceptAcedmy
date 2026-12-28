@@ -60,7 +60,9 @@ import { subjectTheme } from "@/lib/subjectTheme";
 import { gradeRemarks, letterGrade } from "@/lib/examGrading";
 import { recordIsAbsent } from "@/lib/marksValidation";
 import { cn } from "@/lib/utils";
+import { useNavigate } from "react-router-dom";
 import { useToast } from "@/hooks/use-toast";
+import { moduleHref } from "@/lib/panelMenus";
 import academyLogo from "@/assets/logo.png";
 
 const ACADEMY = {
@@ -246,6 +248,7 @@ function StackedField({ label, value }: { label: string; value: string }) {
 export default function ParentReportCardPanel() {
   const { user } = useAuth();
   const { toast } = useToast();
+  const navigate = useNavigate();
   const [childId, setChildId] = useState("");
   const [termTab, setTermTab] = useState("all");
   const [viewRow, setViewRow] = useState<ReportRow | null>(null);
@@ -1015,11 +1018,7 @@ export default function ParentReportCardPanel() {
                     {
                       label: "Apply for Leave",
                       icon: CalendarDays,
-                      onClick: () =>
-                        toast({
-                          title: "Coming soon",
-                          description: "Leave applications will be available shortly.",
-                        }),
+                      onClick: () => navigate(`${moduleHref("parent", "leave")}/new`),
                     },
                   ].map((a) => (
                     <li key={a.label}>

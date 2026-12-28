@@ -25,6 +25,8 @@ const staffAttendanceSchema = new mongoose.Schema(
     confidence: { type: Number },
     notes: { type: String, trim: true },
     markedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    /** Set when an approved leave request marked this day. */
+    leaveRequest: { type: mongoose.Schema.Types.ObjectId, ref: 'LeaveRequest' },
   },
   { timestamps: true, collection: 'staff_attendances' }
 );

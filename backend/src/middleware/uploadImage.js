@@ -36,4 +36,11 @@ const uploadPaymentSlip = multer({
   fileFilter: strictFilter(SLIP_TYPES, 'Payment slip must be a JPG, PNG, GIF, WebP image or a PDF'),
 });
 
-module.exports = { uploadImage, uploadPaymentSlip };
+/** Leave requests: doctor's note or application, photo or PDF, up to 5 MB. */
+const uploadLeaveFile = multer({
+  storage,
+  limits: { fileSize: 5 * 1024 * 1024 },
+  fileFilter: strictFilter(SLIP_TYPES, 'The attachment must be a JPG, PNG, GIF, WebP image or a PDF'),
+});
+
+module.exports = { uploadImage, uploadPaymentSlip, uploadLeaveFile };

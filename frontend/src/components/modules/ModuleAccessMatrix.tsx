@@ -20,10 +20,12 @@ const GROUP_LABELS: Record<string, string> = {
   "academic-setup": "Academic Setup",
   "student-management": "Student Management",
   "teacher-management": "Teacher Management",
+  "attendance-leave": "Attendance & Leave",
   examinations: "Examination",
   teaching: "Teaching",
   finance: "Finance",
   communication: "Communication",
+  website: "Website Management",
   reports: "Reports",
   administration: "Administration",
 };

@@ -55,7 +55,9 @@ import {
 } from "@/components/modules/timetable/constants";
 import { subjectIcon } from "@/lib/subjectTheme";
 import { cn, formatWallClock } from "@/lib/utils";
+import { useNavigate } from "react-router-dom";
 import { useToast } from "@/hooks/use-toast";
+import { moduleHref } from "@/lib/panelMenus";
 import timetableBooks from "@/assets/timetable/timetable-books.png";
 
 type ViewMode = "upcoming" | "past" | "full";
@@ -241,6 +243,7 @@ function statusTone(status: string) {
 export default function ParentDateSheetPanel() {
   const { user } = useAuth();
   const { toast } = useToast();
+  const navigate = useNavigate();
   const [childId, setChildId] = useState("");
   const [viewMode, setViewMode] = useState<ViewMode>("upcoming");
   const [typeFilter, setTypeFilter] = useState("all");
@@ -1039,11 +1042,7 @@ export default function ParentDateSheetPanel() {
                       label: "Apply for Leave",
                       hint: "Request leave for exams",
                       icon: CalendarDays,
-                      onClick: () =>
-                        toast({
-                          title: "Coming soon",
-                          description: "Leave applications will be available shortly.",
-                        }),
+                      onClick: () => navigate(`${moduleHref("parent", "leave")}/new`),
                     },
                   ].map((a) => (
                     <li key={a.label}>

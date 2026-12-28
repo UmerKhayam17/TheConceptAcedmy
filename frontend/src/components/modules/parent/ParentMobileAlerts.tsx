@@ -44,6 +44,7 @@ function hrefFor(n: AppNotification, role: AlertRole): string | null {
 function visualFor(n: AppNotification): { label: string; Icon: LucideIcon } {
   const blob = `${n.type} ${n.moduleKey} ${n.resource} ${n.path} ${n.title}`.toLowerCase();
   if (/appointment|meeting/.test(blob)) return { label: "Meetings", Icon: CalendarClock };
+  if (n.moduleKey === "leave") return { label: "Leave", Icon: CalendarDays };
   if (/chat|message/.test(blob)) return { label: "Chat", Icon: MessageSquare };
   if (/lesson/.test(blob)) return { label: "Lesson Plans", Icon: Monitor };
   if (/attendance|absent/.test(blob)) return { label: "Attendance", Icon: CalendarDays };
@@ -149,6 +150,8 @@ export default function ParentMobileAlerts({ role = "parent" }: { role?: AlertRo
 
   const { data, isLoading, isError } = useQuery({
     queryKey: ["notifications-inbox", false],
+    // The list saved on the phone can miss alerts that came while the app was closed.
+    refetchOnMount: "always",
     queryFn: () => fetchNotifications({ limit: 80 }),
     enabled: Boolean(user),
   });

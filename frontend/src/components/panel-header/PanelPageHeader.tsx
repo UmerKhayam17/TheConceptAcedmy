@@ -68,6 +68,7 @@ function PageIdentity({
 function teacherPhoneTitle(pathname: string, title: string) {
   if (/\/exams\/(enter-tests|term-exams)(\/|$)/.test(pathname)) return "Mark Exams";
   if (/\/exams\/report-card(\/|$)/.test(pathname)) return "Results";
+  if (/\/leave\/new$/.test(pathname)) return "Apply for Leave";
   return title;
 }
 
@@ -141,6 +142,7 @@ export default function PanelPageHeader({
       pathname.startsWith("/panel/parent/settings") ||
       pathname.startsWith("/panel/parent/contact") ||
       pathname.startsWith("/panel/parent/parent-meetings") ||
+      pathname.startsWith("/panel/parent/leave") ||
       pathname.startsWith("/panel/parent/students"));
 
   const isTeacher = user.role === "teacher";

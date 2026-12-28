@@ -59,6 +59,10 @@ const uploadsRoot = path.join(__dirname, '../uploads');
 app.use('/uploads/ai-faces', (req, res) => {
   res.status(403).json({ success: false, message: 'Face images are not publicly accessible' });
 });
+// Leave attachments (medical notes) — only through /leave-requests/:id/attachment
+app.use('/uploads/leave', (req, res) => {
+  res.status(403).json({ success: false, message: 'Leave attachments are private' });
+});
 // All other uploads require a valid access JWT (Bearer or httpOnly cookie)
 app.use(
   '/uploads',

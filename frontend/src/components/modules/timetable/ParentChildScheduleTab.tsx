@@ -599,7 +599,7 @@ export default function ParentChildScheduleTab({ sessionId }: { sessionId: strin
                 </span>
               </button>
               <Link
-                to={moduleHref(role, "attendance")}
+                to={`${moduleHref(role, "leave")}/new`}
                 className="flex w-full items-start gap-3 rounded-xl border px-3 py-2.5 text-left hover:bg-muted/40 transition-colors"
               >
                 <CalendarPlus className="h-4 w-4 mt-0.5 text-sky-600 shrink-0" />

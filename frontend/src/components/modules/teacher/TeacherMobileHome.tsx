@@ -6,6 +6,7 @@ import {
   BookOpen,
   CalendarClock,
   CalendarDays,
+  CalendarOff,
   CalendarRange,
   ChevronRight,
   ClipboardCheck,
@@ -81,6 +82,7 @@ const ROWS: Row[] = [
   { id: "date-sheet", label: "Date Sheet", hint: "Upcoming test & exam dates", Icon: CalendarRange, wrap: "bg-[#E0E7FF]", icon: "text-[#4338CA]" },
   { id: "academic-calendar", label: "Academic Calendar", hint: "Holidays, events & important dates", Icon: CalendarRange, wrap: "bg-[#FEF3C7]", icon: "text-[#B45309]" },
   { id: "staff-attendance", label: "My Attendance", hint: "Your check-in & check-out record", Icon: Clock, wrap: "bg-[#BBF7D0]", icon: "text-[#16A34A]" },
+  { id: "leave", label: "Leave Requests", hint: "Apply for leave & see the answers", Icon: CalendarOff, wrap: "bg-[#FFE4E6]", icon: "text-[#BE123C]" },
 ];
 
 function getGreeting() {

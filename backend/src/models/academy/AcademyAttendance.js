@@ -26,6 +26,8 @@ const academyAttendanceSchema = new mongoose.Schema(
     subjectId: { type: mongoose.Schema.Types.ObjectId, ref: 'AcademySubject' },
     notes: { type: String, trim: true },
     markedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    /** Set when an approved leave request marked this day. */
+    leaveRequest: { type: mongoose.Schema.Types.ObjectId, ref: 'LeaveRequest' },
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
     /** When absent parent alerts were confirmed/sent (null = pending admin confirm). */
     parentNotifiedAt: { type: Date, default: null },

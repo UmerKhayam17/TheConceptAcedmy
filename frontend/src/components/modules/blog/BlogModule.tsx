@@ -85,7 +85,7 @@ export default function BlogModule({ caps, role }: { caps: ModuleActionCaps; rol
           <Newspaper className="h-5 w-5 text-primary-foreground" />
         </span>
         <div className="min-w-0">
-          <h2 className="text-lg font-bold leading-tight text-[#1a2b4b] sm:text-xl">Website Blog</h2>
+          <h2 className="text-lg font-bold leading-tight text-[#1a2b4b] sm:text-xl">Website Blogs</h2>
           <p className="mt-0.5 text-xs text-slate-500 sm:text-sm">
             Published posts appear on the website home page and Blog page. Drafts stay private.
           </p>

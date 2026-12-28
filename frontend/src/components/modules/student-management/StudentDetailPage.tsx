@@ -100,6 +100,7 @@ import { FreeStudentBadge, isFullFeeWaiver } from "./FeeModeSelector";
 import { feeReliefSummary } from "./registerStudentForm";
 import { useIsAdminPanel, useOneStepBack } from "@/hooks/useOneStepBack";
 import AdminBackButton from "@/components/modules/AdminBackButton";
+import InfoSection from "./InfoSection";
 
 const FULL_MONTH_NAMES = [
   "January",
@@ -258,59 +259,6 @@ function initialsOf(name?: string) {
   const parts = String(name || "").trim().split(/\s+/).filter(Boolean);
   if (!parts.length) return "?";
   return (parts[0][0] + (parts.length > 1 ? parts[parts.length - 1][0] : "")).toUpperCase();
-}
-
-type InfoItem = { icon: LucideIcon; iconClass?: string; label: string; value: React.ReactNode } | null | false;
-
-/** Navy title bar + 3 columns of icon / label / value, faded icon on the right (student page). */
-function InfoSection({
-  title,
-  icon: Icon,
-  watermark: Watermark,
-  columns,
-  extra,
-}: {
-  title: React.ReactNode;
-  icon: LucideIcon;
-  watermark: LucideIcon;
-  columns: InfoItem[][];
-  extra?: React.ReactNode;
-}) {
-  return (
-    <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-      <div className="flex items-center gap-2.5 bg-primary px-4 py-2 text-primary-foreground">
-        <Icon className="h-4 w-4 shrink-0" />
-        <h3 className="text-[14.5px] font-bold">{title}</h3>
-      </div>
-      <div className="relative bg-gradient-to-r from-white via-white to-[#e8effa] px-4 py-3 pr-4 sm:pr-28">
-        <div className="grid gap-x-6 gap-y-2.5 sm:grid-cols-2 lg:grid-cols-3">
-          {columns.map((col, ci) => (
-            <div key={ci} className="space-y-2.5">
-              {col.filter(Boolean).map((it) => {
-                const item = it as Exclude<InfoItem, null | false>;
-                const empty = item.value === undefined || item.value === null || item.value === "";
-                return (
-                  <div key={item.label} className="flex items-start gap-2.5">
-                    <item.icon className={cn("mt-0.5 h-4 w-4 shrink-0", item.iconClass || "text-[#2a4a7f]")} />
-                    <div className="min-w-0">
-                      <p className="text-[10.5px] font-semibold uppercase tracking-wide text-slate-500">{item.label}</p>
-                      <p className="break-words text-[13.5px] font-bold text-[#10244A]">{empty ? "—" : item.value}</p>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          ))}
-        </div>
-        {extra}
-        <Watermark
-          aria-hidden
-          strokeWidth={1.2}
-          className="pointer-events-none absolute right-6 top-1/2 hidden h-16 w-16 -translate-y-1/2 text-[#5b7fc0]/60 sm:block"
-        />
-      </div>
-    </section>
-  );
 }
 
 /** Small navy-header card with label → value rows; header toggles it open/closed. */

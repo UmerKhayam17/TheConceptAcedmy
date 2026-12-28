@@ -257,10 +257,10 @@ export const MODULES: ModuleDef[] = [
   },
   {
     key: "leave",
-    label: "Leave Management",
+    label: "Leave Requests",
     shortLabel: "Leave",
     icon: "Palmtree",
-    desc: "Apply for leave and track status",
+    desc: "Apply for leave and see the answers",
   },
   {
     key: "finance-dashboard",
@@ -288,7 +288,7 @@ export const MODULES: ModuleDef[] = [
     icon: "Bell",
     desc: "Announcements for assigned classes",
   },
-  { key: "blog", label: "Website Blog", shortLabel: "Blog", icon: "Newspaper", desc: "Write and publish blog posts on the website" },
+  { key: "blog", label: "Website Blogs", shortLabel: "Blog", icon: "Newspaper", desc: "Write and publish blog posts on the website" },
   // Reports module hidden for now
   // { key: "reports", label: "Reports", icon: "BarChart3", desc: "Analytics & exports" },
   { key: "datasheets", label: "Datasheets", icon: "FileText", desc: "Create & manage spreadsheets" },
@@ -376,8 +376,6 @@ export const SIDEBAR_NAV_GROUPS: { id: string; label: string; modules: ModuleKey
     modules: [
       "student-registration",
       "students",
-      "attendance",
-      "ai-attendance",
       "change-section",
       "timetable-view",
     ],
@@ -385,7 +383,12 @@ export const SIDEBAR_NAV_GROUPS: { id: string; label: string; modules: ModuleKey
   {
     id: "teacher-management",
     label: "Teacher Management",
-    modules: ["teachers", "subject-teachers", "staff-attendance"],
+    modules: ["teachers", "subject-teachers"],
+  },
+  {
+    id: "attendance-leave",
+    label: "Attendance & Leave",
+    modules: ["attendance", "staff-attendance", "ai-attendance", "leave"],
   },
   {
     id: "teaching",
@@ -414,8 +417,9 @@ export const SIDEBAR_NAV_GROUPS: { id: string; label: string; modules: ModuleKey
   {
     id: "communication",
     label: "Communication",
-    modules: ["chat", "announcements", "blog", "notifications", "library", "school-calendar", "academic-calendar", "leave"],
+    modules: ["chat", "announcements", "notifications", "library", "school-calendar", "academic-calendar"],
   },
+  { id: "website", label: "Website Management", modules: ["blog"] },
   // Reports module hidden for now
   // { id: "reports", label: "Reports", modules: ["reports", "datasheets"] },
   { id: "reports", label: "Reports", modules: ["datasheets"] },
@@ -529,6 +533,7 @@ export const DEFAULT_PERMISSIONS: Record<Role, Record<ModuleKey, PermLevel>> = {
     settings: "view",
     contact: "view",
     "parent-meetings": "view",
+    leave: "mark",
   }),
   student: modulePermMatrix({
     dashboard: "view",
@@ -823,6 +828,8 @@ export function resolveHubAnyLeafCaps(
   );
 }
 
+const LEAVE_APPLICANT_ROLES: (Role | undefined)[] = ["teacher", "accountant", "parent"];
+
 export function resolveModuleCaps(
   moduleKey: ModuleKey,
   rolePermLevel: PermLevel,
@@ -846,6 +853,8 @@ export function resolveModuleCaps(
   if (moduleKey === "parent-meetings" && (role === "parent" || role === "teacher")) {
     return capsFromPermLevel(role === "teacher" ? "grade" : "view");
   }
+  // Applying for leave is always on for these roles; the API lets only admins answer.
+  if (moduleKey === "leave" && LEAVE_APPLICANT_ROLES.includes(role)) return capsFromPermLevel("mark");
 
   const expanded = expandBackendModulePermissions(backendPerms);
 
@@ -999,6 +1008,7 @@ export function applyBackendModulePermissions(
   if (role === "teacher" && (!next["parent-meetings"] || next["parent-meetings"] === "none")) {
     next["parent-meetings"] = "grade";
   }
+  if (LEAVE_APPLICANT_ROLES.includes(role)) next.leave = "mark";
 
   return next;
 }

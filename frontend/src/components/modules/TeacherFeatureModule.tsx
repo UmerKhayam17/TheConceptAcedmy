@@ -57,10 +57,6 @@ const COPY: Partial<Record<ModuleKey, { title: string; body: string }>> = {
     title: "Notifications",
     body: "View your in-app notifications.",
   },
-  leave: {
-    title: "Leave Management",
-    body: "Apply for leave and track approval status.",
-  },
   "staff-attendance": {
     title: "Staff Attendance",
     body: "View and mark your attendance (manual time in / out and AI check-in).",

@@ -2,6 +2,7 @@ import { type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import {
   CalendarClock,
+  CalendarOff,
   ChevronRight,
   Facebook,
   LogOut,
@@ -172,6 +173,13 @@ export default function ParentMobileSidebar({
               icon={<CalendarClock className="h-[18px] w-[18px]" strokeWidth={2} />}
               label="Meet a Teacher"
               to={meetingsHref}
+              onClick={onClose}
+            />
+            <RowDivider />
+            <NavRow
+              icon={<CalendarOff className="h-[18px] w-[18px]" strokeWidth={2} />}
+              label="Leave Requests"
+              to={moduleHref("parent", "leave")}
               onClick={onClose}
             />
           </MenuCard>

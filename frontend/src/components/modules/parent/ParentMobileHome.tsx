@@ -6,6 +6,7 @@ import {
   BarChart3,
   CalendarClock,
   CalendarDays,
+  CalendarOff,
   CalendarRange,
   Check,
   ChevronRight,
@@ -150,6 +151,14 @@ const ROWS: {
     Icon: UsersRound,
     wrap: "bg-[#DBEAFE]",
     icon: "text-[#0867cc]",
+  },
+  {
+    label: "Leave Requests",
+    hint: "Apply for your child's leave",
+    to: moduleHref(ROLE, "leave"),
+    Icon: CalendarOff,
+    wrap: "bg-[#FFE4E6]",
+    icon: "text-[#BE123C]",
   },
 ];
 

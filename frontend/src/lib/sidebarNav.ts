@@ -15,7 +15,9 @@ import {
   Table2,
   UserPlus,
   ClipboardList,
+  CalendarCheck,
   CalendarDays,
+  CalendarOff,
   CalendarClock,
   Calendar,
   Award,
@@ -38,6 +40,7 @@ import {
   Phone,
   HandCoins,
   DatabaseBackup,
+  Globe,
   Newspaper,
 } from "lucide-react";
 import type { Role } from "./auth";
@@ -247,24 +250,6 @@ export const SIDEBAR_NAV: SidebarNavGroup[] = [
         href: (role) => moduleHref(role, "students"),
       },
       {
-        id: "student-attendance",
-        label: "Student Attendance",
-        icon: ClipboardList,
-        moduleKey: "attendance",
-        href: (role) => moduleHref(role, "attendance"),
-        isActive: (pathname, role) => {
-          const base = moduleHref(role, "attendance");
-          return pathname === base || pathname.startsWith(`${base}/`);
-        },
-      },
-      {
-        id: "ai-attendance",
-        label: "AI Attendance",
-        icon: ScanFace,
-        moduleKey: "ai-attendance",
-        href: (role) => moduleHref(role, "ai-attendance"),
-      },
-      {
         id: "change-section",
         label: "Change Section",
         icon: ArrowLeftRight,
@@ -307,6 +292,25 @@ export const SIDEBAR_NAV: SidebarNavGroup[] = [
         isActive: (pathname, role) =>
           pathname.startsWith(`${p(role)}/system-config/subject-teachers`),
       },
+    ],
+  },
+  {
+    id: "attendance-leave",
+    label: "Attendance & Leave",
+    icon: CalendarCheck,
+    collapsible: true,
+    items: [
+      {
+        id: "student-attendance",
+        label: "Student Attendance",
+        icon: ClipboardList,
+        moduleKey: "attendance",
+        href: (role) => moduleHref(role, "attendance"),
+        isActive: (pathname, role) => {
+          const base = moduleHref(role, "attendance");
+          return pathname === base || pathname.startsWith(`${base}/`);
+        },
+      },
       {
         id: "staff-attendance",
         label: "Staff Attendance",
@@ -322,6 +326,20 @@ export const SIDEBAR_NAV: SidebarNavGroup[] = [
             pathname.includes("/teacher-attendance")
           );
         },
+      },
+      {
+        id: "ai-attendance",
+        label: "AI Attendance",
+        icon: ScanFace,
+        moduleKey: "ai-attendance",
+        href: (role) => moduleHref(role, "ai-attendance"),
+      },
+      {
+        id: "leave",
+        label: "Leave Requests",
+        icon: CalendarOff,
+        moduleKey: "leave",
+        href: (role) => moduleHref(role, "leave"),
       },
     ],
   },
@@ -461,18 +479,26 @@ export const SIDEBAR_NAV: SidebarNavGroup[] = [
         href: (role) => moduleHref(role, "announcements"),
       },
       {
-        id: "blog",
-        label: "Website Blog",
-        icon: Newspaper,
-        moduleKey: "blog",
-        href: (role) => moduleHref(role, "blog"),
-      },
-      {
         id: "parent-meetings",
         label: "Parent Meetings",
         icon: CalendarClock,
         moduleKey: "parent-meetings",
         href: (role) => moduleHref(role, "parent-meetings"),
+      },
+    ],
+  },
+  {
+    id: "website",
+    label: "Website Management",
+    icon: Globe,
+    collapsible: true,
+    items: [
+      {
+        id: "blog",
+        label: "Website Blogs",
+        icon: Newspaper,
+        moduleKey: "blog",
+        href: (role) => moduleHref(role, "blog"),
       },
     ],
   },
@@ -777,8 +803,8 @@ export const TEACHER_SIDEBAR_NAV: SidebarNavGroup[] = [
       },
       {
         id: "leave",
-        label: "Leave Management",
-        icon: Calendar,
+        label: "Leave Requests",
+        icon: CalendarOff,
         moduleKey: "leave",
         href: (role) => moduleHref(role, "leave"),
       },
@@ -922,6 +948,13 @@ export const PARENT_SIDEBAR_NAV: SidebarNavGroup[] = [
         icon: CalendarClock,
         moduleKey: "parent-meetings",
         href: (role) => moduleHref(role, "parent-meetings"),
+      },
+      {
+        id: "leave",
+        label: "Leave Requests",
+        icon: CalendarOff,
+        moduleKey: "leave",
+        href: (role) => moduleHref(role, "leave"),
       },
       {
         id: "contact",
@@ -1126,8 +1159,8 @@ export const ACCOUNTANT_SIDEBAR_NAV: SidebarNavGroup[] = [
       },
       {
         id: "leave",
-        label: "Leave Management",
-        icon: Calendar,
+        label: "Leave Requests",
+        icon: CalendarOff,
         moduleKey: "leave",
         href: (role) => moduleHref(role, "leave"),
       },

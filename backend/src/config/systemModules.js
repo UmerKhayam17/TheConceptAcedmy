@@ -351,7 +351,7 @@ const SYSTEM_MODULES = [
     description: 'Daily student attendance',
     order: 40,
     actions: ['view', 'create', 'edit', 'delete', 'correct'],
-    parentGroup: 'student-management',
+    parentGroup: 'attendance-leave',
   },
   {
     key: 'staffAttendance',
@@ -361,7 +361,7 @@ const SYSTEM_MODULES = [
     description: 'Mark and review teacher / staff attendance',
     order: 41,
     actions: ['view', 'create'],
-    parentGroup: 'teacher-management',
+    parentGroup: 'attendance-leave',
   },
   {
     key: 'aiAttendance',
@@ -371,7 +371,7 @@ const SYSTEM_MODULES = [
     description: 'Face enrollment, cameras, and sync with recognition service',
     order: 42,
     actions: ['view', 'create', 'edit'],
-    parentGroup: 'student-management',
+    parentGroup: 'attendance-leave',
   },
 
   // ── Finance ─────────────────────────────────────────────────────
@@ -430,12 +430,12 @@ const SYSTEM_MODULES = [
   {
     key: 'blog',
     panelSlug: 'blog',
-    label: 'Website Blog',
+    label: 'Website Blogs',
     icon: 'Newspaper',
     description: 'Write and publish blog posts on the website',
     order: 80.5,
     actions: CRUD,
-    parentGroup: 'communication',
+    parentGroup: 'website',
   },
   {
     key: 'chat',
@@ -677,13 +677,13 @@ const SYSTEM_MODULES = [
   {
     key: 'leave',
     panelSlug: 'leave',
-    label: 'Leave Management',
+    label: 'Leave Requests',
     icon: 'Palmtree',
-    description: 'Apply for leave and track status',
+    // Applying is always open to teachers, accountants and parents; these actions are for admins.
+    description: 'See and approve leave requests of staff and students',
     order: 92,
-    actions: ['view', 'create'],
-    parentGroup: 'communication',
-    showInPermissions: false,
+    actions: ['view', 'approve'],
+    parentGroup: 'attendance-leave',
   },
 ];
 
