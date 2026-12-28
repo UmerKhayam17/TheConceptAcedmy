@@ -10,6 +10,7 @@ export type Institution = {
   overview: string;
   programs: string[];
   facilities: string[];
+  /** Empty: the page asks visitors to contact the academy. */
   timings: { label: string; hours: string }[];
   image: string;
   /** Set while the institution is planned but not open yet: its Home page card shows "Coming soon" with this text. */
@@ -76,29 +77,27 @@ export const institutions: Institution[] = [
   {
     slug: "academy",
     title: "The Concept Academy",
-    tagline: "Test Prep · MDCAT, ECAT, O/A Levels, CSS",
+    tagline: "Coaching · Classes 9 to 12, MDCAT & ECAT",
     shortDescription:
-      "Result-driven coaching for the country's most competitive entrance and professional exams.",
+      "Concept-based coaching for Classes 9 to 12, MDCAT and ECAT.",
     overview:
-      "The Concept Academy is our flagship coaching wing — a focused environment designed for high performers. From MDCAT and ECAT to O/A Levels and CSS foundation, our expert mentors deliver structured curriculum, weekly mocks, and one-to-one mentorship.",
+      "The Concept Academy is an academic coaching center in Islamabad, established in 2016 and dedicated to concept-based, result-oriented learning. We help students move beyond rote memorization and build deep conceptual clarity, problem-solving skills and genuine academic confidence.",
     programs: [
-      "MDCAT Comprehensive Preparation",
-      "ECAT Engineering Preparation",
-      "O Levels & A Levels Coaching",
-      "CSS / PMS Foundation Course",
-      "IELTS Preparation",
+      "Classes 9 and 10 (SSC)",
+      "Classes 11 and 12 (HSSC)",
+      "MDCAT Preparation",
+      "ECAT Preparation",
+      "Crash Program: revision and test series",
     ],
     facilities: [
-      "Weekly full-length mock examinations",
-      "Detailed performance analytics for every student",
-      "One-to-one doubt-clearing sessions",
-      "Curated test-prep notes and question banks",
-      "Quiet study halls with extended hours",
+      "Well-lit, ventilated and air-conditioned classrooms",
+      "Visual aids and interactive tools in classrooms",
+      "Safe, disciplined, clean and organized campus",
+      "Regular class tests and full-length papers",
+      "QR code attendance, visible to parents online",
+      "Results on the web portal and app",
     ],
-    timings: [
-      { label: "Day Sessions", hours: "Monday – Saturday · 9:00 AM – 1:00 PM" },
-      { label: "Evening Sessions", hours: "Monday – Saturday · 4:00 PM – 9:00 PM" },
-    ],
+    timings: [],
     image: academyImg,
   },
 ];

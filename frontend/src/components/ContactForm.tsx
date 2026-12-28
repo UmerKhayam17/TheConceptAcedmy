@@ -5,6 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/hooks/use-toast";
+import { sendContact } from "@/lib/inquiryApi";
 
 const schema = z.object({
   name: z.string().trim().min(2, "Name is required").max(100),
@@ -20,13 +21,14 @@ const ContactForm = () => {
   const [data, setData] = useState<FormState>({ name: "", email: "", subject: "", message: "" });
   const [errors, setErrors] = useState<Errors>({});
   const [submitting, setSubmitting] = useState(false);
+  const [website, setWebsite] = useState("");
 
   const update = (k: keyof FormState) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     setData((d) => ({ ...d, [k]: e.target.value }));
     if (errors[k]) setErrors((er) => ({ ...er, [k]: undefined }));
   };
 
-  const onSubmit = (e: React.FormEvent) => {
+  const onSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const result = schema.safeParse(data);
     if (!result.success) {
@@ -36,17 +38,33 @@ const ContactForm = () => {
       return;
     }
     setSubmitting(true);
-    setTimeout(() => {
-      setSubmitting(false);
+    try {
+      const { name, email, subject, message } = result.data;
+      await sendContact({ name, email, subject, message, website });
       setData({ name: "", email: "", subject: "", message: "" });
       toast({ title: "Message sent", description: "We'll get back to you shortly." });
-    }, 700);
+    } catch (err) {
+      toast({ title: "Your message was not sent", description: (err as Error).message, variant: "destructive" });
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const cls = (k: keyof FormState) => (errors[k] ? "border-destructive focus-visible:ring-destructive" : "");
 
   return (
     <form onSubmit={onSubmit} className="grid gap-5" noValidate>
+      {/* Hidden from people; bots fill it in and are ignored. */}
+      <input
+        type="text"
+        name="website"
+        value={website}
+        onChange={(e) => setWebsite(e.target.value)}
+        tabIndex={-1}
+        autoComplete="off"
+        aria-hidden="true"
+        className="hidden"
+      />
       <div className="grid gap-5 sm:grid-cols-2">
         <div>
           <Label htmlFor="cname">Name *</Label>

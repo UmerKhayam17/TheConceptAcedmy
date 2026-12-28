@@ -20,14 +20,14 @@ interface Slide {
 const slides: Slide[] = [
   {
     image: slide1,
-    eyebrow: "Trusted Educational Brand · Islamabad",
+    eyebrow: "The Concept Academy · Islamabad",
     title: (
       <>
         Where Young Minds <span className="text-accent">Read, Rise</span> & Radiate.
       </>
     ),
     description:
-      "The Concept brings together a forward-thinking School, an ambitious College, and a results-driven Academy: one trusted ecosystem from foundation years to professional success.",
+      "Concept-based coaching for Classes 9 to 12, MDCAT and ECAT in Islamabad, with experienced teachers, regular tests and personal attention.",
     primary: { label: "Apply for Admission", to: "/admissions" },
     secondary: { label: "Discover The Concept", to: "/about" },
   },
@@ -50,15 +50,15 @@ const slides: Slide[] = [
   },
   {
     image: slide3,
-    eyebrow: "Class of 2025 · Proven Outcomes",
+    eyebrow: "Our High Achievers",
     title: (
       <>
         Shaping <span className="text-accent">Tomorrow's Leaders</span>, Today.
       </>
     ),
     description:
-      "From board toppers to MDCAT, ECAT and CSS achievers, our alumni walk into the country's best institutions with confidence.",
-    primary: { label: "Meet Our Alumni", to: "/about" },
+      "From 2nd Position in the FBISE SSC Exams 2023-24 to MDCAT success, our students show what strong concepts can do.",
+    primary: { label: "Meet Our Achievers", to: "/achievements" },
     secondary: { label: "Why The Concept", to: "/about" },
   },
 ];
@@ -138,12 +138,12 @@ const HeroSlider = () => {
           {!slides[active].note && (
             <div className="mt-14 grid grid-cols-3 gap-6 max-w-xl animate-fade-up [animation-delay:360ms]">
               {[
-                ["3", "Institutions"],
-                ["20+", "Years of Trust"],
-                ["5,000+", "Alumni"],
+                ["2016", "Established"],
+                ["2nd", "Position in FBISE SSC"],
+                ["98%", "Top Class 10 Result"],
               ].map(([n, l]) => (
                 <div key={l} className="border-l-2 border-accent pl-4">
-                  <div className="font-display text-3xl md:text-4xl font-bold text-accent">{n}</div>
+                  <div className="font-display text-3xl md:text-4xl font-bold lining-nums text-accent">{n}</div>
                   <div className="text-xs uppercase tracking-wider text-primary-foreground/70 mt-1">
                     {l}
                   </div>

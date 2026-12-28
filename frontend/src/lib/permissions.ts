@@ -89,6 +89,7 @@ export type ModuleKey =
   | "chat"
   | "announcements"
   | "blog"
+  | "inquiries"
   | "reports"
   | "datasheets"
   | "settings"
@@ -289,6 +290,7 @@ export const MODULES: ModuleDef[] = [
     desc: "Announcements for assigned classes",
   },
   { key: "blog", label: "Website Blogs", shortLabel: "Blog", icon: "Newspaper", desc: "Write and publish blog posts on the website" },
+  { key: "inquiries", label: "Website Inquiries", shortLabel: "Inquiries", icon: "Inbox", desc: "Admission applications and messages sent from the website" },
   // Reports module hidden for now
   // { key: "reports", label: "Reports", icon: "BarChart3", desc: "Analytics & exports" },
   { key: "datasheets", label: "Datasheets", icon: "FileText", desc: "Create & manage spreadsheets" },
@@ -419,7 +421,7 @@ export const SIDEBAR_NAV_GROUPS: { id: string; label: string; modules: ModuleKey
     label: "Communication",
     modules: ["chat", "announcements", "notifications", "library", "school-calendar", "academic-calendar"],
   },
-  { id: "website", label: "Website Management", modules: ["blog"] },
+  { id: "website", label: "Website Management", modules: ["inquiries", "blog"] },
   // Reports module hidden for now
   // { id: "reports", label: "Reports", modules: ["reports", "datasheets"] },
   { id: "reports", label: "Reports", modules: ["datasheets"] },
@@ -665,6 +667,7 @@ export const BACKEND_MODULE_KEY_MAP: Record<string, ModuleKey> = {
   fee: "fees",
   announcement: "announcements",
   blog: "blog",
+  inquiry: "inquiries",
   chat: "chat",
   reports: "reports",
   datasheets: "datasheets",

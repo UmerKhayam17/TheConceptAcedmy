@@ -2,9 +2,11 @@ interface PageHeaderProps {
   eyebrow?: string;
   title: React.ReactNode;
   description?: string;
+  /** Extra content under the description. */
+  children?: React.ReactNode;
 }
 
-const PageHeader = ({ eyebrow, title, description }: PageHeaderProps) => (
+const PageHeader = ({ eyebrow, title, description, children }: PageHeaderProps) => (
   <section className="bg-hero-gradient text-primary-foreground relative overflow-hidden">
     <div className="absolute inset-0 opacity-20" style={{
       backgroundImage:
@@ -24,6 +26,7 @@ const PageHeader = ({ eyebrow, title, description }: PageHeaderProps) => (
           {description}
         </p>
       )}
+      {children}
     </div>
   </section>
 );

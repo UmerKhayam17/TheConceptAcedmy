@@ -438,6 +438,16 @@ const SYSTEM_MODULES = [
     parentGroup: 'website',
   },
   {
+    key: 'inquiry',
+    panelSlug: 'inquiries',
+    label: 'Website Inquiries',
+    icon: 'Inbox',
+    description: 'Admission applications and messages sent from the website',
+    order: 80.6,
+    actions: ['view', 'edit', 'delete'],
+    parentGroup: 'website',
+  },
+  {
     key: 'chat',
     panelSlug: 'chat',
     label: 'Messages',

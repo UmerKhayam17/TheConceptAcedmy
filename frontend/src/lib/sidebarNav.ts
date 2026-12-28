@@ -42,6 +42,7 @@ import {
   DatabaseBackup,
   Globe,
   Newspaper,
+  Inbox,
 } from "lucide-react";
 import type { Role } from "./auth";
 import type { ModuleKey } from "./permissions";
@@ -493,6 +494,13 @@ export const SIDEBAR_NAV: SidebarNavGroup[] = [
     icon: Globe,
     collapsible: true,
     items: [
+      {
+        id: "inquiries",
+        label: "Website Inquiries",
+        icon: Inbox,
+        moduleKey: "inquiries",
+        href: (role) => moduleHref(role, "inquiries"),
+      },
       {
         id: "blog",
         label: "Website Blogs",

@@ -14,15 +14,15 @@ const Footer = () => {
     <footer className="bg-primary text-primary-foreground mt-24">
       <div className="container py-16 grid gap-10 md:grid-cols-2 lg:grid-cols-4">
         <div>
-          <div className="flex items-center gap-3 mb-4">
-            <img src={logo} alt="The Concept Academy logo" className="h-12 w-auto bg-background/95 rounded p-1" width={120} height={48} loading="lazy" />
+          <div className="mb-4 space-y-4">
+            <img src={logo} alt="The Concept Academy logo" className="h-20 w-auto [clip-path:inset(3.5%_1.5%_5.5%_0.5%_round_13px)]" width={113} height={80} loading="lazy" />
             <div>
               <div className="font-display text-xl font-bold">The Concept Academy</div>
               <div className="text-[10px] tracking-[0.2em] uppercase text-accent">Read | Rise | Radiate</div>
             </div>
           </div>
           <p className="text-sm text-primary-foreground/75 leading-relaxed">
-            A complete educational ecosystem nurturing minds from foundation to professional excellence: School, College & Academy under one trusted brand.
+            Concept-based coaching for Classes 9 to 12, MDCAT and ECAT in Islamabad, since 2016.
           </p>
           <div className="flex gap-3 mt-6">
             {socialLinks.map(({ label, href, icon: Icon }) => (
@@ -66,14 +66,15 @@ const Footer = () => {
           <h3 className="font-display text-lg font-semibold mb-4 text-accent">Institutions</h3>
           <ul className="space-y-2 text-sm">
             {[
-              ["The Concept School", "/institutions/school"],
-              ["The Concept College", "/institutions/college"],
-              ["The Concept Academy", "/institutions/academy"],
-            ].map(([label, to]) => (
+              { label: "The Concept Academy", to: "/institutions/academy", soon: false },
+              { label: "The Concept School", to: "/institutions/school", soon: true },
+              { label: "The Concept College", to: "/institutions/college", soon: true },
+            ].map(({ label, to, soon }) => (
               <li key={to}>
                 <Link to={to} className="text-primary-foreground/75 hover:text-accent transition-smooth">
                   {label}
                 </Link>
+                {soon && <span className="ml-2 text-xs text-accent">Coming soon</span>}
               </li>
             ))}
           </ul>

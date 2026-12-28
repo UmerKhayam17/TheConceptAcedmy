@@ -13,9 +13,9 @@ const navLinks = [
   {
     label: "Institutions",
     children: [
-      { to: "/institutions/school", label: "School" },
-      { to: "/institutions/college", label: "College" },
-      { to: "/institutions/academy", label: "Academy" },
+      { to: "/institutions/academy", label: "Academy", soon: false },
+      { to: "/institutions/school", label: "School", soon: true },
+      { to: "/institutions/college", label: "College", soon: true },
     ],
   },
   { to: "/programs", label: "Programs" },
@@ -24,6 +24,10 @@ const navLinks = [
   { to: "/blog", label: "Blog" },
   { to: "/contact", label: "Contact" },
 ];
+
+const SoonBadge = () => (
+  <span className="ml-2 whitespace-nowrap rounded-full bg-accent/20 px-2 py-0.5 text-[10px] font-semibold text-primary">Coming soon</span>
+);
 
 const Navbar = () => {
   const [scrolled, setScrolled] = useState(false);
@@ -91,6 +95,7 @@ const Navbar = () => {
                         }
                       >
                         {c.label}
+                        {c.soon && <SoonBadge />}
                       </NavLink>
                     ))}
                   </div>
@@ -178,6 +183,7 @@ const Navbar = () => {
                         className="px-3 py-2 text-sm text-muted-foreground hover:text-primary"
                       >
                         {c.label}
+                        {c.soon && <SoonBadge />}
                       </NavLink>
                     ))}
                   </div>

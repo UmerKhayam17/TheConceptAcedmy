@@ -25,6 +25,7 @@ router.use(roleRoutes);
 router.use(examRoutes);
 router.use('/announcements', announcementRoutes);
 router.use('/blog', require('./blogRoutes'));
+router.use('/inquiries', require('./websiteInquiryRoutes'));
 router.use('/config', configRoutes);
 router.use('/config', holidayRoutes);
 router.use('/timetable', timetableRoutes);

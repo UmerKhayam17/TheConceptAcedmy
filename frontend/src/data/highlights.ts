@@ -1,51 +1,8 @@
-import eventSports from "@/assets/event-sports.jpg";
-import eventScience from "@/assets/event-sciencefair.jpg";
-import eventPtm from "@/assets/event-ptm.jpg";
 import blogMdcat from "@/assets/blog-mdcat.jpg";
 import blogStudy from "@/assets/blog-studyhabits.jpg";
 import blogMentor from "@/assets/blog-mentor.jpg";
-import type { EventItem } from "@/components/EventCard";
 import type { BlogItem } from "@/components/BlogCard";
 import { formatBlogDate, publicBlogImage, type PublicBlogPost } from "@/lib/blogApi";
-
-export const events: EventItem[] = [
-  {
-    image: eventSports,
-    date: "16 May",
-    year: "2026",
-    title: "Annual Sports Gala 2026",
-    location: "Main Campus Ground",
-    description:
-      "A full day of athletics, team sports and house competitions across all three institutions.",
-  },
-  {
-    image: eventScience,
-    date: "08 Jun",
-    year: "2026",
-    title: "Inter-House Science Fair",
-    location: "College Auditorium",
-    description:
-      "Students showcase original projects in physics, chemistry, biology and computing, judged by industry experts.",
-  },
-  {
-    image: eventPtm,
-    date: "24 May",
-    year: "2026",
-    title: "Parent Teacher Meeting",
-    location: "All Campuses",
-    description:
-      "Term-end progress review with subject teachers, mentors and academic coordinators.",
-  },
-  {
-    image: eventSports,
-    date: "12 Jul",
-    year: "2026",
-    title: "MDCAT Mock Test Marathon",
-    location: "Academy Block",
-    description:
-      "Six full-length, full-syllabus mock tests in three days with detailed performance analytics.",
-  },
-];
 
 /** Website card for a published post; posts without a photo get a stock one. */
 export const toBlogItem = (post: PublicBlogPost): BlogItem => ({

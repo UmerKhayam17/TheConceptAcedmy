@@ -6,13 +6,13 @@ import ContactForm from "@/components/ContactForm";
 const Contact = () => (
   <>
     <SEO
-      title="Contact Us — The Concept Educational System"
-      description="Get in touch with The Concept Educational System in Islamabad — phone, email and business hours for our School, College and Academy."
+      title="Contact Us | The Concept Educational System"
+      description="Get in touch with The Concept Academy in Islamabad: phone, email and business hours."
     />
     <PageHeader
       eyebrow="Contact"
       title="We'd love to hear from you."
-      description="Whether you're a parent, student, or partner — our team is ready to help."
+      description="Whether you're a parent, student, or partner, our team is ready to help."
     />
 
     <section className="py-20 md:py-28">

@@ -5,6 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/hooks/use-toast";
+import { sendAdmission } from "@/lib/inquiryApi";
 
 const schema = z.object({
   studentName: z.string().trim().min(2, "Student name is required").max(100),
@@ -36,13 +37,14 @@ const AdmissionForm = () => {
   const [data, setData] = useState<FormState>(initial);
   const [errors, setErrors] = useState<Errors>({});
   const [submitting, setSubmitting] = useState(false);
+  const [website, setWebsite] = useState("");
 
   const update = (k: keyof FormState) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
     setData((d) => ({ ...d, [k]: e.target.value }));
     if (errors[k]) setErrors((er) => ({ ...er, [k]: undefined }));
   };
 
-  const onSubmit = (e: React.FormEvent) => {
+  const onSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const result = schema.safeParse(data);
     if (!result.success) {
@@ -56,14 +58,19 @@ const AdmissionForm = () => {
       return;
     }
     setSubmitting(true);
-    setTimeout(() => {
-      setSubmitting(false);
+    try {
+      const { studentName, fatherName, program, phone, email, message } = result.data;
+      await sendAdmission({ name: studentName, fatherName, program, phone, email, message: message ?? "", website });
       setData(initial);
       toast({
         title: "Application received",
         description: "Thank you! Our admissions team will reach out within 24 hours.",
       });
-    }, 800);
+    } catch (err) {
+      toast({ title: "Your application was not sent", description: (err as Error).message, variant: "destructive" });
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const field = (k: keyof FormState) =>
@@ -71,6 +78,17 @@ const AdmissionForm = () => {
 
   return (
     <form onSubmit={onSubmit} className="grid gap-5 md:grid-cols-2" noValidate>
+      {/* Hidden from people; bots fill it in and are ignored. */}
+      <input
+        type="text"
+        name="website"
+        value={website}
+        onChange={(e) => setWebsite(e.target.value)}
+        tabIndex={-1}
+        autoComplete="off"
+        aria-hidden="true"
+        className="hidden"
+      />
       <div>
         <Label htmlFor="studentName">Student Name *</Label>
         <Input id="studentName" value={data.studentName} onChange={update("studentName")} className={field("studentName")} maxLength={100} />
@@ -90,21 +108,20 @@ const AdmissionForm = () => {
           className={`flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${field("program")}`}
         >
           <option value="">Select A Program…</option>
-          <optgroup label="School">
-            <option>Pre-Nursery To Class 5</option>
-            <option>Class 6 To 8</option>
-            <option>Matric (9–10)</option>
+          <optgroup label="Board Classes">
+            <option>Pre-9</option>
+            <option>Class 9</option>
+            <option>Class 10</option>
+            <option>Class 11</option>
+            <option>Class 12</option>
           </optgroup>
-          <optgroup label="College">
-            <option>FSc Pre-Medical</option>
-            <option>FSc Pre-Engineering</option>
-            <option>ICS / I.Com / FA</option>
-          </optgroup>
-          <optgroup label="Academy">
+          <optgroup label="Entry Tests">
             <option>MDCAT Preparation</option>
             <option>ECAT Preparation</option>
-            <option>O / A Levels Coaching</option>
-            <option>CSS / PMS Foundation</option>
+            <option>Other Entry Test (NUST-NET, ETEA, GRE, SAT)</option>
+          </optgroup>
+          <optgroup label="Special Programs">
+            <option>Crash Program</option>
           </optgroup>
         </select>
         {errors.program && <p className="text-xs text-destructive mt-1">{errors.program}</p>}

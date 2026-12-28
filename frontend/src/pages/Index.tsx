@@ -1,8 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import {
-  GraduationCap, Microscope, Users, Trophy, BookOpen, Sparkles,
-  Calculator, FlaskConical, Globe, Code, ShieldCheck, HeartHandshake, ArrowRight,
+  GraduationCap, Users, Trophy, BookOpen, Sparkles, Calculator, FlaskConical, ShieldCheck,
+  HeartHandshake, ArrowRight, Award, ClipboardCheck, Compass, MonitorCheck, PartyPopper, Timer, Volleyball,
 } from "lucide-react";
 import SEO from "@/components/SEO";
 import HeroSlider from "@/components/HeroSlider";
@@ -10,39 +10,42 @@ import SectionHeading from "@/components/SectionHeading";
 import InstitutionCard from "@/components/InstitutionCard";
 import ProgramCard from "@/components/ProgramCard";
 import TestimonialCard from "@/components/TestimonialCard";
-import EventCard from "@/components/EventCard";
 import BlogCard from "@/components/BlogCard";
 import SwipeRow from "@/components/SwipeRow";
 import { Button } from "@/components/ui/button";
+import { parentReviews } from "@/data/achievers";
 import { institutions } from "@/data/institutions";
-import { events, blogs, toBlogItem } from "@/data/highlights";
+import { blogs, toBlogItem } from "@/data/highlights";
 import { fetchPublicBlogs } from "@/lib/blogApi";
 
 const whyUs = [
-  { icon: Trophy, title: "Proven Results", description: "Consistent board toppers and high MDCAT/ECAT acceptance rates year after year." },
-  { icon: Users, title: "Expert Faculty", description: "Vetted, experienced mentors who treat teaching as a craft, not a job." },
-  { icon: Microscope, title: "Modern Facilities", description: "Smart classrooms, fully-equipped labs and a well-stocked library." },
-  { icon: ShieldCheck, title: "Safe Environment", description: "A monitored campus, vetted staff, and a culture of respect and discipline." },
-  { icon: HeartHandshake, title: "Personal Mentorship", description: "Small cohorts and one-to-one guidance to ensure no student is left behind." },
-  { icon: Sparkles, title: "Holistic Growth", description: "Academics, character, sports, and creativity. We develop the whole student." },
+  { icon: BookOpen, title: "Concept-Based Learning", description: "We build clear understanding first, then practise it with class tests and full-length papers." },
+  { icon: Users, title: "Experienced Teachers", description: "Subject specialists who are supportive, approachable and committed to student success." },
+  { icon: HeartHandshake, title: "Personal Attention", description: "Limited class strength, with mentorship and guidance for each student." },
+  { icon: MonitorCheck, title: "Parents Stay Informed", description: "Attendance and results are shared online, with regular parent and teacher meetings." },
+  { icon: ShieldCheck, title: "Safe Environment", description: "A safe, disciplined campus with clean, well-lit and air-conditioned classrooms." },
+  { icon: Trophy, title: "Recognised Results", description: "2nd Position in the FBISE SSC Exams 2023-24, and Class 10 results up to 98%." },
 ];
 
 /** The open institution first, then the planned ones. */
 const homeInstitutions = [...institutions].sort((a, b) => Number(!!a.comingSoon) - Number(!!b.comingSoon));
 
 const programs = [
-  { icon: BookOpen, title: "Foundation School", description: "Pre-Nursery through Matric with a modern integrated curriculum.", level: "School" },
-  { icon: GraduationCap, title: "Intermediate Sciences", description: "FSc Pre-Medical, Pre-Engineering, ICS with the Federal Board.", level: "College" },
-  { icon: FlaskConical, title: "MDCAT Preparation", description: "Structured year-long medical college entry-test coaching.", level: "Academy" },
-  { icon: Calculator, title: "ECAT Preparation", description: "Targeted engineering college entry-test program.", level: "Academy" },
-  { icon: Globe, title: "O / A Levels", description: "Cambridge curriculum coaching by subject specialists.", level: "Academy" },
-  { icon: Code, title: "CSS Foundation", description: "Foundation pathway for civil services aspirants.", level: "Academy" },
+  { icon: BookOpen, title: "Classes 9 and 10", description: "SSC coaching with regular tests on the FBISE pattern.", level: "SSC" },
+  { icon: GraduationCap, title: "Classes 11 and 12", description: "HSSC coaching that builds concepts for board exams and entry tests.", level: "HSSC" },
+  { icon: FlaskConical, title: "MDCAT Preparation", description: "Preparation for the medical college entry test.", level: "Entry Test" },
+  { icon: Calculator, title: "ECAT Preparation", description: "Preparation for the engineering college entry test.", level: "Entry Test" },
+  { icon: Timer, title: "Crash Program", description: "Rapid revision with daily chapter tests and full-length model papers.", level: "Revision" },
+  { icon: Trophy, title: "FBISE Position Plan", description: "Monthly tests, a Grand Mock Series and remedial classes for top board results.", level: "Board Exams" },
 ];
 
-const testimonials = [
-  { quote: "The Concept gave my daughter not just grades, but the confidence to dream bigger. The mentorship here is genuine.", name: "Ayesha Saleem", role: "Parent · Class 10" },
-  { quote: "I cleared MDCAT in my first attempt. The mock-test culture and individual feedback at the Academy made the difference.", name: "Hamza Tariq", role: "Alumnus · MBBS Student" },
-  { quote: "Twelve years with The Concept and the same commitment to quality every single year. A truly trusted institution.", name: "Dr. Faiza Ahmed", role: "Parent of two alumni" },
+const academyLife = [
+  { icon: Compass, title: "Workshops and Career Guidance", description: "Career counselling, subject workshops and study-skills training." },
+  { icon: Award, title: "Annual Award Distribution", description: "A yearly ceremony to honour outstanding students and dedicated teachers." },
+  { icon: Volleyball, title: "Sports and Trips", description: "Inter-class sports events and occasional recreational trips." },
+  { icon: Sparkles, title: "Parent Engagement", description: "Result sharing, attendance updates and academic review meetings." },
+  { icon: ClipboardCheck, title: "Math Assessment Test", description: "Regular concept-based tests and remedial sessions to strengthen Math skills." },
+  { icon: PartyPopper, title: "Pre-Exam Farewell", description: "A special event with exam strategies and last-minute tips before the FBISE exams." },
 ];
 
 const Index = () => {
@@ -58,7 +61,7 @@ const Index = () => {
     <>
       <SEO
         title="The Concept Academy"
-        description="The Concept Academy: focused coaching for MDCAT, ECAT, O/A Levels and CSS in Islamabad."
+        description="The Concept Academy: concept-based coaching for Classes 9 to 12, MDCAT and ECAT in Islamabad."
       />
       <HeroSlider />
 
@@ -150,8 +153,8 @@ const Index = () => {
         <div className="container">
           <SectionHeading
             eyebrow="Programs"
-            title="Pathways across every stage of learning."
-            description="From the first lessons of childhood to the toughest professional exams, we have a program for every ambition."
+            title="From Class 9 to entry tests."
+            description="Board classes, entry test preparation and special programs at The Concept Academy."
           />
           <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
             {programs.map((p, i) => (
@@ -166,17 +169,19 @@ const Index = () => {
         </div>
       </section>
 
-      {/* Upcoming Events — slider */}
+      {/* Life at the academy */}
       <section className="py-20 md:py-28">
         <div className="container">
           <SectionHeading
-            eyebrow="Campus Life"
-            title="Upcoming events & milestones."
-            description="From sports galas to mock-test marathons, these are moments that shape character beyond the classroom."
+            eyebrow="Academy Life"
+            title="More than classrooms."
+            description="Events and activities that build confidence, teamwork and a love of learning."
           />
-          <SwipeRow ariaLabel="Upcoming events">
-            {events.map((e) => <EventCard key={e.title} event={e} />)}
-          </SwipeRow>
+          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
+            {academyLife.map((a, i) => (
+              <ProgramCard key={a.title} {...a} index={i} />
+            ))}
+          </div>
         </div>
       </section>
 
@@ -185,11 +190,11 @@ const Index = () => {
         <div className="container">
           <SectionHeading
             eyebrow="Voices of The Concept"
-            title="What students and parents say."
+            title="What parents say."
           />
           <div className="grid md:grid-cols-3 gap-6">
-            {testimonials.map((t, i) => (
-              <TestimonialCard key={t.name} {...t} index={i} />
+            {parentReviews.map((r, i) => (
+              <TestimonialCard key={r.name} {...r} role="Parent" index={i} />
             ))}
           </div>
         </div>
@@ -221,7 +226,7 @@ const Index = () => {
                 Begin your child's journey at The Concept today.
               </h2>
               <p className="text-primary-foreground/80 text-lg mb-8 max-w-2xl">
-                Limited seats available across our School, College, and Academy programs for the new academic session.
+                The Concept Academy is open for Classes 9 to 12, MDCAT and ECAT. Class strength is limited so every student gets individual attention.
               </p>
               <div className="flex flex-wrap gap-4">
                 <Button asChild variant="hero" size="lg">

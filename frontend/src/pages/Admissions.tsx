@@ -6,13 +6,13 @@ import AdmissionForm from "@/components/AdmissionForm";
 const Admissions = () => (
   <>
     <SEO
-      title="Admissions — The Concept Educational System"
-      description="Apply for admission to The Concept School, College or Academy. Submit our online application form and our admissions team will reach out within 24 hours."
+      title="Admissions | The Concept Academy"
+      description="Apply for admission to The Concept Academy, Islamabad: Classes 9 to 12, MDCAT and ECAT. Submit our online application form and our admissions team will reach out within 24 hours."
     />
     <PageHeader
       eyebrow="Admissions Open"
-      title="Begin your journey with The Concept."
-      description="Fill out the form below and our admissions team will guide you through the next steps within 24 hours."
+      title="Begin your journey with The Concept Academy."
+      description="Admissions are open for Classes 9 to 12, MDCAT and ECAT. Fill out the form below and our admissions team will guide you through the next steps within 24 hours."
     />
 
     <section className="py-20 md:py-28">

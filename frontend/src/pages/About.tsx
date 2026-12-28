@@ -7,33 +7,33 @@ import ceo from "@/assets/ceo.jpg";
 const whyUs = [
   {
     icon: BookOpenCheck,
-    title: "Result-Driven Curriculum",
-    text: "Every course is reverse-engineered from the latest MDCAT, ECAT, NUST, NET, ETEA, GRE and FAST entry tests, so students study exactly what wins marks.",
+    title: "Concept-Based Teaching",
+    text: "Modern teaching techniques, a clear study plan with home revision tasks, and FBISE practical (PBA) preparation with experiments, animations and simulations.",
   },
   {
     icon: Users2,
-    title: "Personal Mentorship",
-    text: "Small batches, named mentors and one-to-one doubt-clearing sessions ensure no student drifts unseen. It is a level of attention impossible at mega-academies.",
+    title: "Personal Attention",
+    text: "Limited class strength, personal mentorship and goal-oriented academic planning for each student.",
   },
   {
     icon: LineChart,
-    title: "Weekly Performance Analytics",
-    text: "Full-length mocks every week with detailed score reports, percentile rankings and chapter-wise weakness mapping shared with both student and parent.",
+    title: "Regular Tests and Results",
+    text: "Class tests and full-length papers on the FBISE pattern, with results shared with parents on time through the web portal and app.",
   },
   {
     icon: ShieldCheck,
-    title: "Disciplined, Safe Environment",
-    text: "Monitored campuses, vetted faculty and a culture of mutual respect. It is a place parents trust and students feel genuinely at home in.",
+    title: "Safe, Disciplined Environment",
+    text: "A clean and organized campus with well-lit, ventilated and air-conditioned classrooms, and a positive, focused atmosphere.",
   },
   {
     icon: GraduationCap,
-    title: "Proven Alumni Network",
-    text: "Five thousand-plus graduates now studying at AKU, KEMU, NUST, GIKI, FAST, LUMS, QAU and across the world's leading universities.",
+    title: "Student Motivation",
+    text: "Hard work is recognised through awards, certificates, distinctions and merit scholarships.",
   },
   {
     icon: Sparkles,
-    title: "Top-Tier Academic Council",
-    text: "Curriculum and pedagogy guided by an Academic Council of senior educators, subject heads and exam-board specialists.",
+    title: "Experienced Academic Council",
+    text: "Our council includes curriculum developers, assessment experts and authors affiliated with FBISE, NBF and the National Curriculum Council.",
   },
 ];
 
@@ -58,13 +58,13 @@ const About = () => (
         />
         <div className="space-y-6 text-lg text-muted-foreground leading-relaxed">
           <p>
-            The Concept Educational System was founded with a simple but powerful idea: education should not be fragmented. A child should be able to grow within one trusted environment, from the first day of school all the way through professional exam preparation.
+            Our journey began in 2016 with The Concept Academy in Islamabad, dedicated to conceptual learning, academic excellence and student development.
           </p>
           <p>
-            From that vision, three institutions were born: <span className="text-primary font-semibold">The Concept School</span>, <span className="text-primary font-semibold">The Concept College</span>, and <span className="text-primary font-semibold">The Concept Academy</span>. Each is a specialist in its own right, yet all share the same standard of academic rigour, mentorship, and care.
+            We understand that every child is a dream in the making. That's why we go beyond textbooks to build confidence, character and curiosity in every student. Parents choose us not just for our proven academic results, but for the care, mentorship and moral guidance we offer.
           </p>
           <p>
-            Today, thousands of alumni carry the values learned at The Concept into universities and professions across Pakistan and beyond. Our greatest pride is not in numbers, but in the lives we help shape.
+            With a vision to expand into school and college education, we aspire to build an integrated educational system that develops knowledge, character, creativity and lifelong learning.
           </p>
         </div>
       </div>
@@ -79,12 +79,12 @@ const About = () => (
             {
               icon: Eye,
               title: "Our Vision",
-              text: "To be Pakistan's most trusted educational ecosystem, where every student discovers their potential and the courage to pursue it.",
+              text: "To shape confident, curious and compassionate learners who are ready to succeed in academics and lead meaningful lives.",
             },
             {
               icon: Target,
               title: "Our Mission",
-              text: "To deliver consistent academic excellence across all stages of learning, nurturing knowledge, character, and confidence in equal measure.",
+              text: "To provide quality, concept-based education that builds strong minds and good character through modern teaching, personal attention and a caring environment.",
             },
             {
               icon: Heart,
@@ -156,7 +156,7 @@ const About = () => (
         <SectionHeading
           eyebrow="The Concept Advantage"
           title="Why parents and students choose The Concept Academy."
-          description="Six concrete reasons our students consistently outperform: every batch, every board, every entry test."
+          description="Six reasons families choose us, from teaching to student care."
         />
         <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
           {whyUs.map((w, i) => (

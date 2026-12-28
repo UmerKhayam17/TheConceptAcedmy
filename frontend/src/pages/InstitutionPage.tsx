@@ -2,18 +2,48 @@ import { useParams, Link, Navigate } from "react-router-dom";
 import { CheckCircle2, Clock, ArrowRight, BookOpen } from "lucide-react";
 import SEO from "@/components/SEO";
 import { Button } from "@/components/ui/button";
-import { getInstitution } from "@/data/institutions";
+import { getInstitution, type Institution } from "@/data/institutions";
+
+/** School and College until they open: no programs, timings or admissions yet. */
+const ComingSoonPage = ({ inst }: { inst: Institution }) => (
+  <>
+    <SEO title={`${inst.title}: Coming Soon | The Concept Educational System`} description={inst.comingSoon!} />
+    <section className="relative flex min-h-[70vh] items-center overflow-hidden">
+      <img src={inst.image} alt="" width={1024} height={768} className="absolute inset-0 h-full w-full object-cover" />
+      <div className="absolute inset-0 bg-gradient-to-r from-primary/95 via-primary/85 to-primary/60" />
+      <div className="container relative py-24 text-primary-foreground md:py-32">
+        <span className="mb-5 inline-block rounded-full bg-accent px-4 py-1.5 text-xs font-semibold uppercase tracking-[0.2em] text-accent-foreground">
+          Coming Soon
+        </span>
+        <h1 className="mb-5 max-w-3xl font-display text-4xl font-bold text-balance md:text-6xl">{inst.title}</h1>
+        <p className="max-w-2xl text-lg text-primary-foreground/85">{inst.comingSoon}</p>
+        <p className="mt-4 max-w-2xl text-primary-foreground/75">
+          Admissions for {inst.title} are not open yet. The Concept Academy is open now for Classes 9 to 12, MDCAT and ECAT.
+        </p>
+        <div className="mt-8 flex flex-wrap gap-3">
+          <Button asChild variant="hero" size="lg">
+            <Link to="/institutions/academy">Explore Our Academy <ArrowRight className="h-4 w-4" /></Link>
+          </Button>
+          <Button asChild variant="outline-light" size="lg">
+            <Link to="/contact">Contact Us</Link>
+          </Button>
+        </div>
+      </div>
+    </section>
+  </>
+);
 
 const InstitutionPage = () => {
   const { slug } = useParams();
   const inst = slug ? getInstitution(slug) : undefined;
 
   if (!inst) return <Navigate to="/" replace />;
+  if (inst.comingSoon) return <ComingSoonPage inst={inst} />;
 
   return (
     <>
       <SEO
-        title={`${inst.title} — The Concept Educational System`}
+        title={`${inst.title} | The Concept Educational System`}
         description={inst.shortDescription}
       />
 
@@ -104,19 +134,28 @@ const InstitutionPage = () => {
             <span className="inline-block text-xs uppercase tracking-[0.25em] text-accent font-semibold mb-3">Timings</span>
             <h2 className="font-display text-3xl md:text-4xl font-bold text-primary">When we're in session.</h2>
           </div>
-          <div className="grid sm:grid-cols-2 gap-5">
-            {inst.timings.map((t) => (
-              <div key={t.label} className="bg-card border border-border rounded-2xl p-7 shadow-card flex gap-4 items-start hover:shadow-elegant transition-smooth">
-                <div className="h-11 w-11 rounded-lg bg-primary text-primary-foreground grid place-items-center shrink-0">
-                  <Clock className="h-5 w-5" />
+          {inst.timings.length ? (
+            <div className="grid sm:grid-cols-2 gap-5">
+              {inst.timings.map((t) => (
+                <div key={t.label} className="bg-card border border-border rounded-2xl p-7 shadow-card flex gap-4 items-start hover:shadow-elegant transition-smooth">
+                  <div className="h-11 w-11 rounded-lg bg-primary text-primary-foreground grid place-items-center shrink-0">
+                    <Clock className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <div className="font-display text-lg font-semibold text-primary">{t.label}</div>
+                    <div className="text-muted-foreground mt-1">{t.hours}</div>
+                  </div>
                 </div>
-                <div>
-                  <div className="font-display text-lg font-semibold text-primary">{t.label}</div>
-                  <div className="text-muted-foreground mt-1">{t.hours}</div>
-                </div>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          ) : (
+            <div className="text-center">
+              <p className="mb-6 text-lg text-muted-foreground">Please contact us for the current class timings.</p>
+              <Button asChild size="lg">
+                <Link to="/contact">Contact Us <ArrowRight className="h-4 w-4" /></Link>
+              </Button>
+            </div>
+          )}
         </div>
       </section>
     </>

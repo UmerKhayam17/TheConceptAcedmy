@@ -69,6 +69,7 @@ const AppointmentsModule = lazy(() => import("@/components/modules/AppointmentsM
 const SchoolCalendarModule = lazy(() => import("@/components/modules/SchoolCalendarModule"));
 const AcademicCalendarModule = lazy(() => import("@/components/modules/AcademicCalendarModule"));
 const BlogModule = lazy(() => import("@/components/modules/blog/BlogModule"));
+const WebsiteInquiriesModule = lazy(() => import("@/components/modules/WebsiteInquiriesModule"));
 const BlogPostForm = lazy(() => import("@/components/modules/blog/BlogPostForm"));
 const HolidaysCalendarModule = lazy(() => import("@/components/modules/HolidaysCalendarModule"));
 const AdminDashboard = lazy(() => import("@/components/modules/AdminDashboard"));
@@ -510,6 +511,7 @@ const Panel = () => {
         if (section === "new" && caps.canCreate) return <BlogPostForm role={r} />;
         if (section && action === "edit" && caps.canEdit) return <BlogPostForm role={r} postId={section} />;
         return <BlogModule caps={caps} role={r} />;
+      case "inquiries":     return <WebsiteInquiriesModule caps={caps} />;
       case "notifications": return <NotificationsModule />;
       case "parent-meetings": return <AppointmentsModule />;
       case "leave":         return <LeaveModule role={r} caps={caps} section={section} />;

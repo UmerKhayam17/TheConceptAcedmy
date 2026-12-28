@@ -1,11 +1,12 @@
-import { Megaphone, Sparkles, CalendarDays, Trophy, GraduationCap } from "lucide-react";
+import { BookOpenCheck, GraduationCap, School, Smartphone, Trophy } from "lucide-react";
 
+/** No dates here, so the bar does not go out of date. */
 const items = [
-  { icon: GraduationCap, text: "Admissions Open 2026: Apply now for School, College & Academy" },
-  { icon: Trophy, text: "Concept toppers secured 1,180+ in MDCAT 2025" },
-  { icon: CalendarDays, text: "Annual Sports Gala: Saturday, 16 May 2026" },
-  { icon: Sparkles, text: "New ECAT Crash Course starts 1 June" },
-  { icon: Megaphone, text: "Parent Teacher Meeting · 24 May 2026" },
+  { icon: GraduationCap, text: "Admissions Open: Classes 9 to 12, MDCAT and ECAT" },
+  { icon: Trophy, text: "2nd Position in FBISE SSC Exams 2023-24" },
+  { icon: BookOpenCheck, text: "Crash Program: Revision and Test Series for Board Exams" },
+  { icon: Smartphone, text: "Attendance and Results Online for Parents" },
+  { icon: School, text: "The Concept School and College: Coming Soon" },
 ];
 
 const Row = ({ ariaHidden = false }: { ariaHidden?: boolean }) => (
