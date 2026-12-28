@@ -1,22 +1,19 @@
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { NoteDialog } from "@/components/modules/appointments/AppointmentShared";
 import { useToast } from "@/hooks/use-toast";
 import { answerLeave, daysText, LEAVE_KEY, leavePerson, type LeaveRequest } from "@/lib/leaveApi";
-
-type Action = "approve" | "reject" | "cancel";
+import AnswerDialog, { type Action } from "./AnswerDialog";
 
 const DIALOG: Record<Action, { title: string; confirm: string; placeholder: string }> = {
-  approve: { title: "Approve this leave?", confirm: "Approve", placeholder: "Note for the applicant (optional)" },
-  reject: { title: "Decline this request?", confirm: "Decline", placeholder: "Reason (optional), the applicant will see it" },
-  cancel: { title: "Cancel this approved leave?", confirm: "Cancel leave", placeholder: "Reason (optional), the applicant will see it" },
+  approve: { title: "Approve this leave?", confirm: "Approve", placeholder: "The applicant will see it" },
+  reject: { title: "Decline this request?", confirm: "Decline", placeholder: "The applicant will see it" },
+  cancel: { title: "Cancel this approved leave?", confirm: "Cancel leave", placeholder: "The applicant will see it" },
 };
 
-function describe(action: Action, r: LeaveRequest) {
-  const who = `${leavePerson(r)}, ${r.dateLabel}.`;
-  if (action === "reject") return `${who} The applicant will be notified.`;
-  if (action === "cancel") return `${who} Leave marks from today on are removed from attendance; past days become absent.`;
-  return `${who} School days will be marked as Leave in attendance.${
+function effect(action: Action, r: LeaveRequest) {
+  if (action === "reject") return "The applicant will be notified.";
+  if (action === "cancel") return "Leave marks from today on are removed from attendance; past days become absent.";
+  return `School days will be marked as Leave in attendance.${
     r.kind === "staff" ? " Leave days are deducted from salary, the same as when you mark leave by hand." : ""
   }`;
 }
@@ -51,13 +48,14 @@ export function useLeaveAnswer() {
   return {
     ask: (action: Action, request: LeaveRequest) => setDialog({ action, request }),
     answerDialog: (
-      <NoteDialog
+      <AnswerDialog
         open={Boolean(dialog)}
+        action={dialog?.action || "approve"}
         title={dialog ? DIALOG[dialog.action].title : ""}
-        description={dialog ? describe(dialog.action, dialog.request) : undefined}
-        placeholder={dialog ? DIALOG[dialog.action].placeholder : undefined}
+        description={dialog ? `${leavePerson(dialog.request)}, ${dialog.request.dateLabel}` : ""}
+        message={dialog ? effect(dialog.action, dialog.request) : ""}
+        placeholder={dialog ? DIALOG[dialog.action].placeholder : ""}
         confirmLabel={dialog ? DIALOG[dialog.action].confirm : ""}
-        destructive={dialog?.action !== "approve"}
         busy={answer.isPending}
         onClose={() => setDialog(null)}
         onConfirm={(note) => dialog && answer.mutate({ action: dialog.action, id: dialog.request._id, note })}

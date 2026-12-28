@@ -193,11 +193,11 @@ const formSelectClass =
   "h-10 w-full rounded-md border border-input bg-background px-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring disabled:opacity-70";
 const sectionTitleClass = "text-sm font-semibold text-primary";
 const sectionCardClass = "rounded-md border bg-background p-4 space-y-4";
-const cancelBtnClass =
+export const cancelBtnClass =
   "h-10 w-full gap-2 border-primary text-primary hover:bg-primary/5 hover:text-primary sm:w-auto";
 const primaryBtnClass = "h-10 w-full gap-2 sm:w-auto";
 
-function dialogShellClass(width: string) {
+export function dialogShellClass(width: string) {
   return cn(
     "flex w-[calc(100vw-1.5rem)] max-w-[calc(100vw-1.5rem)] flex-col gap-0 overflow-hidden p-0 sm:w-full sm:p-0 max-h-[94dvh]",
     "[&>button]:right-5 [&>button]:top-5 [&>button]:text-primary-foreground [&>button]:opacity-100 [&>button]:hover:text-primary-foreground",
@@ -205,7 +205,7 @@ function dialogShellClass(width: string) {
   );
 }
 
-function FormField({ label, className, children }: { label: string; className?: string; children: ReactNode }) {
+export function FormField({ label, className, children }: { label: string; className?: string; children: ReactNode }) {
   return (
     <div className={cn("min-w-0 space-y-1.5", className)}>
       <Label className={formLabelClass}>{label}</Label>
@@ -214,7 +214,7 @@ function FormField({ label, className, children }: { label: string; className?: 
   );
 }
 
-function ModalHeader({ icon: Icon, title, description }: { icon: LucideIcon; title: string; description: string }) {
+export function ModalHeader({ icon: Icon, title, description }: { icon: LucideIcon; title: string; description: string }) {
   return (
     <DialogHeader className="shrink-0 space-y-1 bg-primary px-6 py-4 pr-12 text-left text-primary-foreground">
       <DialogTitle className="flex items-center gap-3 text-xl font-semibold text-primary-foreground">
@@ -228,7 +228,7 @@ function ModalHeader({ icon: Icon, title, description }: { icon: LucideIcon; tit
   );
 }
 
-function ModalFooter({ children }: { children: ReactNode }) {
+export function ModalFooter({ children }: { children: ReactNode }) {
   return (
     <DialogFooter className="shrink-0 flex-col gap-2 border-t bg-background px-5 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:flex-row sm:justify-end sm:space-x-0">
       {children}

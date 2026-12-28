@@ -5,7 +5,7 @@ import { Ban, CalendarCheck2, Check, Eye, GraduationCap, Hourglass, Paperclip, S
 import ClearFiltersButton from "@/components/modules/ClearFiltersButton";
 import FilterToolbar from "@/components/modules/FilterToolbar";
 import PanelStatCard from "@/components/modules/PanelStatCard";
-import { Avatar, NoteDialog } from "@/components/modules/appointments/AppointmentShared";
+import { Avatar } from "@/components/modules/appointments/AppointmentShared";
 import ListPagination from "@/components/modules/student-management/ListPagination";
 import { DEFAULT_PAGE_SIZE } from "@/components/modules/student-management/PageSizeSelect";
 import { Button } from "@/components/ui/button";
@@ -28,6 +28,7 @@ import {
 import { localTodayYmd } from "@/lib/localDate";
 import { moduleHref } from "@/lib/panelMenus";
 import { cn } from "@/lib/utils";
+import AnswerDialog from "./AnswerDialog";
 import { EQUAL_COLUMNS } from "./equalColumns";
 import { LeaveStatusPill } from "./LeaveShared";
 import { useLeaveAnswer } from "./useLeaveAnswer";
@@ -334,19 +335,20 @@ export default function LeaveAdmin({ canDecide }: { canDecide: boolean }) {
       </Card>
 
       {answerDialog}
-      <NoteDialog
+      <AnswerDialog
         open={Boolean(bulkAction)}
+        action={bulkAction || "approve"}
         title={`${bulkAction === "reject" ? "Decline" : "Approve"} ${countText(selected.length)}?`}
-        description={
+        description="The same answer goes to every selected request."
+        message={
           bulkAction === "reject"
             ? "The applicants will be notified."
             : `School days will be marked as Leave in attendance.${
                 selectedStaff ? ` ${selectedStaff} of them ${selectedStaff === 1 ? "is" : "are"} from staff: leave days are deducted from salary.` : ""
               }`
         }
-        placeholder={bulkAction === "reject" ? "Reason (optional), every applicant will see it" : "Note for the applicants (optional)"}
+        placeholder="Every applicant will see it"
         confirmLabel={bulkAction === "reject" ? "Decline all" : "Approve all"}
-        destructive={bulkAction === "reject"}
         busy={bulk.isPending}
         onClose={() => setBulkAction(null)}
         onConfirm={(note) => bulkAction && bulk.mutate({ action: bulkAction, ids: selected.map((r) => r._id), note })}
