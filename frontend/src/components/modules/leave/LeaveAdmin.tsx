@@ -156,19 +156,37 @@ export default function LeaveAdmin({ canDecide }: { canDecide: boolean }) {
       </div>
 
       {selected.length ? (
-        <Card className="flex flex-wrap items-center gap-2 border-border/80 p-3 shadow-sm">
-          <p className="mr-auto text-sm text-muted-foreground">
-            <span className="font-semibold text-[#1a2b4b]">{selected.length}</span> selected
-          </p>
-          <Button size="sm" className="h-9 gap-1.5 bg-emerald-600 hover:bg-emerald-700" onClick={() => setBulkAction("approve")}>
-            <Check className="h-4 w-4" /> Approve selected
-          </Button>
-          <Button size="sm" variant="outline" className="h-9 gap-1.5 border-border" onClick={() => setBulkAction("reject")}>
-            <X className="h-4 w-4" /> Decline selected
-          </Button>
-          <Button size="sm" variant="ghost" className="h-9 gap-1.5 text-muted-foreground" onClick={() => setSelectedIds([])}>
-            <X className="h-4 w-4" /> Clear
-          </Button>
+        <Card className="border-border/80 p-3 shadow-sm sm:px-4 sm:py-3">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-sm text-muted-foreground">
+              <span className="font-semibold text-[#1a2b4b]">{selected.length}</span> selected
+            </p>
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              <Button type="button" size="sm" className="h-9 gap-1.5" disabled={bulk.isPending} onClick={() => setBulkAction("approve")}>
+                <Check className="h-4 w-4" /> Approve selected
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-9 gap-1.5 border-destructive/30 text-destructive hover:bg-destructive/5 hover:text-destructive"
+                disabled={bulk.isPending}
+                onClick={() => setBulkAction("reject")}
+              >
+                <X className="h-4 w-4" /> Decline selected
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="h-9 gap-1.5 text-muted-foreground"
+                disabled={bulk.isPending}
+                onClick={() => setSelectedIds([])}
+              >
+                <X className="h-4 w-4" /> Clear
+              </Button>
+            </div>
+          </div>
         </Card>
       ) : null}
 
