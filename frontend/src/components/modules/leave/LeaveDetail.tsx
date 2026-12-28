@@ -48,6 +48,10 @@ function dayText(ymd: string) {
   });
 }
 
+function dateText(iso?: string) {
+  return iso ? new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "—";
+}
+
 function timeText(iso?: string) {
   if (!iso) return "—";
   return new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit", hour12: true });
@@ -326,15 +330,36 @@ export default function LeaveDetail({ id, canDecide }: { id: string; canDecide: 
       ) : null}
 
       {tab === "history" ? (
-        <Table columns={["Dates", "Days", "Reason", "Status", "Actions"]} empty="No other leave requests.">
+        <Table
+          columns={[
+            "Dates",
+            "Days",
+            "Reason",
+            "Attachment",
+            ...(student ? ["Applied by"] : []),
+            "Applied on",
+            "Status",
+            "Answered by",
+            "Answered on",
+            "Admin note",
+            "Actions",
+          ]}
+          empty="No other leave requests."
+        >
           {others.map((x) => (
             <tr key={x._id} className="border-b last:border-0 hover:bg-muted/20">
               <td className="whitespace-nowrap p-3 font-semibold text-[#1a2b4b]">{x.dateLabel}</td>
               <td className="p-3 text-slate-600">{x.schoolDays}</td>
-              <td className="max-w-[20rem] break-words p-3 text-slate-600">{x.reason}</td>
+              <td className="max-w-[16rem] break-words p-3 text-slate-600">{x.reason}</td>
+              <td className="p-3 text-slate-600">{x.attachmentType ? <AttachmentButton request={x} /> : "—"}</td>
+              {student ? <td className="whitespace-nowrap p-3 text-slate-600">{x.applicant?.name || "—"}</td> : null}
+              <td className="whitespace-nowrap p-3 text-slate-600">{dateText(x.createdAt)}</td>
               <td className="p-3">
                 <LeaveStatusPill status={x.status} />
               </td>
+              <td className="whitespace-nowrap p-3 text-slate-600">{(x.status !== "pending" && x.reviewedBy?.name) || "—"}</td>
+              <td className="whitespace-nowrap p-3 text-slate-600">{x.status === "pending" ? "—" : dateText(x.reviewedAt)}</td>
+              <td className="max-w-[16rem] break-words p-3 text-slate-600">{x.adminNote || "—"}</td>
               <td className="p-3">
                 <Button asChild variant="ghost" size="icon" className="-ml-2 h-8 w-8 text-muted-foreground hover:text-primary">
                   <Link to={`${listHref}/${x._id}`} aria-label={`View request for ${x.dateLabel}`} title="View details">
