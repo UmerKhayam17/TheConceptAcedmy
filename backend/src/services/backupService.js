@@ -268,6 +268,26 @@ async function streamBackupTo(res) {
   }
 }
 
+/**
+ * Save a full backup as a file on the server. The file is read back and checked before it
+ * gets its final name, so a file with that name is always complete.
+ */
+async function saveBackupTo(filePath) {
+  lock('backup');
+  const partial = `${filePath}.part`;
+  try {
+    await writeBackup(fs.createWriteStream(partial));
+    const { totalDocs, files } = await validateBackupFile(partial);
+    await fs.promises.rename(partial, filePath);
+    return { totalDocs, files, bytes: (await fs.promises.stat(filePath)).size };
+  } catch (err) {
+    await fs.promises.rm(partial, { force: true }).catch(() => {});
+    throw err;
+  } finally {
+    unlock();
+  }
+}
+
 /** Read a backup file line by line, calling `onRecord` for every parsed record. */
 async function readBackupFile(filePath, onRecord) {
   const input = fs.createReadStream(filePath).pipe(zlib.createGunzip());
@@ -551,6 +571,7 @@ async function restoreFromFile(filePath, { jobId } = {}) {
 module.exports = {
   backupFileName,
   streamBackupTo,
+  saveBackupTo,
   restoreFromFile,
   validateBackupFile,
   getJobStatus,

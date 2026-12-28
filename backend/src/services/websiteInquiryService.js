@@ -36,6 +36,8 @@ async function submit(kind, data) {
 
 const list = () => WebsiteInquiry.find().sort({ createdAt: -1 }).populate('handledBy', 'name').lean();
 
+const countNew = () => WebsiteInquiry.countDocuments({ status: 'new' });
+
 async function setStatus(id, status, userId) {
   const handled = status === 'new' ? { $unset: { handledBy: 1, handledAt: 1 } } : { handledBy: userId, handledAt: new Date() };
   const inquiry = await WebsiteInquiry.findByIdAndUpdate(id, { status, ...handled }, { new: true }).populate('handledBy', 'name');
@@ -50,4 +52,4 @@ async function remove(id) {
   sync('deleted', id);
 }
 
-module.exports = { submit, list, setStatus, remove };
+module.exports = { submit, list, countNew, setStatus, remove };

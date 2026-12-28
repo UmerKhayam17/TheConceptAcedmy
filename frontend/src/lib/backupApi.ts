@@ -56,9 +56,34 @@ export async function saveBackupSettings(backupPath: string): Promise<BackupSett
   return body.data;
 }
 
+export interface AutoBackupOverview {
+  enabled: boolean;
+  /** "HH:MM", school time. */
+  time: string;
+  /** How many copies stay on the server. */
+  keep: number;
+  lastSuccess: { at: string; fileName: string; bytes: number; folder: string; records: number; files: number } | null;
+  problem: { at: string; message: string } | null;
+  /** Newest first. */
+  copies: { name: string; bytes: number; createdAt: string }[];
+}
+
+export const AUTO_BACKUP_KEY = ["auto-backup"];
+
+export async function fetchAutoBackup(): Promise<AutoBackupOverview> {
+  const res = await authedFetch("/backup/auto");
+  if (!res.ok) throw new Error(await errorMessage(res, "Could not load automatic backups"));
+  return (await parseJson<{ data: AutoBackupOverview }>(res)).data;
+}
+
+/** Download one automatic copy from the server. */
+export const downloadAutoBackup = (name: string) => saveBackupFile(`/backup/auto/${encodeURIComponent(name)}`);
+
 /** Download the full database plus uploaded files as one .ndjson.gz file. */
-export async function downloadDatabaseBackup(): Promise<string> {
-  const res = await authedFetch("/backup/download", { method: "GET" });
+export const downloadDatabaseBackup = () => saveBackupFile("/backup/download");
+
+async function saveBackupFile(path: string): Promise<string> {
+  const res = await authedFetch(path, { method: "GET" });
   if (!res.ok) throw new Error(await errorMessage(res, "Backup failed"));
   const name =
     res.headers.get("X-Backup-Filename") ||

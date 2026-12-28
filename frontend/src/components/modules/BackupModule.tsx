@@ -17,6 +17,7 @@ import {
   Upload,
   XCircle,
 } from "lucide-react";
+import AutoBackupCard from "@/components/modules/AutoBackupCard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -343,7 +344,7 @@ const BackupModule = () => {
                 <p className="mt-1 text-sm leading-snug text-slate-500">
                   Enter a full folder path <strong className="font-medium text-[#1a2b4b]">on this
                   server</strong> (for example <span className="font-mono text-xs">D:\AcademyBackups</span>).
-                  Used for restore safety copies. Create backup downloads only to this computer.
+                  Used for the automatic daily backups and restore safety copies. Create backup downloads only to this computer.
                 </p>
               </div>
               <div className="space-y-1.5">
@@ -421,6 +422,8 @@ const BackupModule = () => {
           </Button>
         </div>
       ) : null}
+
+      <AutoBackupCard />
 
       {/* Create / Restore only after a backup folder is configured */}
       {pathConfigured && !editingPath ? (

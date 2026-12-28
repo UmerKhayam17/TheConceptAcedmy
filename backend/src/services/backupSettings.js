@@ -26,10 +26,10 @@ function writeSettings(settings) {
   fs.writeFileSync(SETTINGS_FILE, `${JSON.stringify(settings, null, 2)}\n`, 'utf8');
 }
 
-/** Absolute configured path, or null if the admin has not set one yet. */
+/** Absolute configured path, or null if none is set for this kind of server (e.g. "H:\\..." on Linux). */
 function getBackupPath() {
   const raw = readSettings().backupPath;
-  if (typeof raw !== 'string' || !raw.trim()) return null;
+  if (typeof raw !== 'string' || !path.isAbsolute(raw.trim())) return null;
   return path.resolve(raw.trim());
 }
 

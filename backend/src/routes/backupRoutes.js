@@ -8,6 +8,7 @@ const ApiError = require('../utils/ApiError');
 const catchAsync = require('../utils/catchAsync');
 const backupService = require('../services/backupService');
 const backupSettings = require('../services/backupSettings');
+const autoBackupService = require('../services/autoBackupService');
 const User = require('../models/User');
 const { startSessionFor } = require('../controllers/authController');
 
@@ -86,6 +87,20 @@ const download = async (req, res, next) => {
   return undefined;
 };
 
+const autoOverview = catchAsync(async (_req, res) => {
+  res.json({ success: true, data: await autoBackupService.getOverview() });
+});
+
+const downloadAuto = catchAsync(async (req, res, next) => {
+  const file = await autoBackupService.getCopyPath(req.params.name);
+  console.log(`[backup] automatic copy downloaded by ${req.user?.email}: ${req.params.name}`);
+  res.setHeader('Cache-Control', 'no-store');
+  res.type('application/gzip');
+  res.download(file, req.params.name, { dotfiles: 'allow' }, (err) => {
+    if (err && !res.headersSent) next(err);
+  });
+});
+
 const restore = catchAsync(async (req, res) => {
   const filePath = req.file?.path;
   try {
@@ -139,6 +154,8 @@ router.use(protect, requireSystemAdmin);
 router.get('/settings', getSettings);
 router.put('/settings', updateSettings);
 router.get('/download', download);
+router.get('/auto', autoOverview);
+router.get('/auto/:name', downloadAuto);
 router.post('/restore', uploadBackup, restore);
 
 module.exports = router;

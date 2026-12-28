@@ -12,6 +12,7 @@ const statusBody = validate(Joi.object({ status: Joi.string().valid('new', 'cont
 
 router.use(protect);
 router.get('/', requireModulePermission('inquiry', 'view'), ctrl.list);
+router.get('/new-count', requireModulePermission('inquiry', 'view'), ctrl.countNew);
 router.patch('/:id', requireModulePermission('inquiry', 'edit'), validId, statusBody, ctrl.setStatus);
 router.delete('/:id', requireModulePermission('inquiry', 'delete'), validId, ctrl.remove);
 

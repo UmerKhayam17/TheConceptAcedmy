@@ -13,6 +13,10 @@ const list = catchAsync(async (_req, res) => {
   res.json({ success: true, data: await inquiryService.list() });
 });
 
+const countNew = catchAsync(async (_req, res) => {
+  res.json({ success: true, data: { count: await inquiryService.countNew() } });
+});
+
 const setStatus = catchAsync(async (req, res) => {
   res.json({ success: true, data: await inquiryService.setStatus(req.params.id, req.body.status, req.user._id) });
 });
@@ -22,4 +26,4 @@ const remove = catchAsync(async (req, res) => {
   res.json({ success: true, data: { deleted: true } });
 });
 
-module.exports = { submit, list, setStatus, remove };
+module.exports = { submit, list, countNew, setStatus, remove };

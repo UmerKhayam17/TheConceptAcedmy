@@ -51,6 +51,9 @@ export const sendAdmission = (input: AdmissionInput) => send("admission", input)
 export const sendContact = (input: ContactInput) => send("contact", input);
 
 export const INQUIRIES_KEY = ["website-inquiries"];
+/** Under INQUIRIES_KEY, so it reloads together with the list. */
+export const NEW_INQUIRIES_KEY = [...INQUIRIES_KEY, "new-count"];
+export const fetchNewInquiryCount = async () => (await read<{ count: number }>(await authedFetch("/inquiries/new-count"))).count;
 export const fetchInquiries = async () => read<WebsiteInquiry[]>(await authedFetch("/inquiries"));
 export const setInquiryStatus = async (id: string, status: InquiryStatus) =>
   read<WebsiteInquiry>(await authedFetch(`/inquiries/${id}`, { method: "PATCH", body: JSON.stringify({ status }) }));

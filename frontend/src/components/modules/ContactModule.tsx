@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 import { ACADEMY_ADDRESS, ACADEMY_TIMING } from "@/lib/academyContact";
 
 const PHONES = [
-  { number: "0301-1009989" },
+  { number: "0306-1009989" },
   { number: "0300-1009989" },
   { number: "0332-2009989", note: "4:45 PM to 9:00 PM" },
 ];

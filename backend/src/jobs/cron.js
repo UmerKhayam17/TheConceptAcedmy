@@ -43,6 +43,18 @@ function startCronJobs() {
   startMonthlyFeeJob();
 
   startAppointmentReminderJob();
+
+  startAutoBackupJob();
+}
+
+/** One backup per day from AUTO_BACKUP_TIME (default 02:00). Checked every 15 minutes and after startup. */
+function startAutoBackupJob() {
+  const run = () =>
+    require('../services/autoBackupService')
+      .runIfDue()
+      .catch((err) => console.error('[auto-backup] check failed:', err?.message || err));
+  cron.schedule('*/15 * * * *', run, { timezone: DEFAULT_TZ });
+  setTimeout(run, 60000);
 }
 
 /** Every 10 minutes: remind parent + teacher of confirmed meetings starting within the hour. */

@@ -51,6 +51,7 @@ import {
   type SidebarNavGroup,
   type SidebarNavItem,
 } from "@/lib/sidebarNav";
+import { fetchNewInquiryCount, NEW_INQUIRIES_KEY } from "@/lib/inquiryApi";
 import { cn } from "@/lib/utils";
 import logo from "@/assets/logo.png";
 import ParentMobileSidebar from "@/components/modules/parent/ParentMobileSidebar";
@@ -64,6 +65,20 @@ const roleHeader: Record<Role, { title: string; Icon: React.ComponentType<{ clas
   parent: { title: "Parent", Icon: Users },
   student: { title: "Student", Icon: School },
 };
+
+/** Red number of things waiting, e.g. new website inquiries. */
+const WaitingBadge = ({ count, active }: { count: number; active?: boolean }) =>
+  count > 0 ? (
+    <span
+      aria-label={`${count} waiting for a reply`}
+      className={cn(
+        "ml-auto flex h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-full px-1 !text-[10px] font-bold leading-none",
+        active ? "bg-white text-primary" : "bg-[#E53935] text-white",
+      )}
+    >
+      {count > 99 ? "99+" : count}
+    </span>
+  ) : null;
 
 function activeCollapsibleGroupId(
   groups: SidebarNavGroup[],
@@ -186,6 +201,16 @@ const PanelSidebarMain = ({ user }: { user: SessionUser }) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user.role, user.modulePermissions, user.isSystemAdmin, perms, parentStudents]);
 
+  const seesInquiries = visibleGroups.some((g) => g.items.some((i) => i.id === "inquiries"));
+  const { data: newInquiries = 0 } = useQuery({
+    queryKey: NEW_INQUIRIES_KEY,
+    queryFn: fetchNewInquiryCount,
+    enabled: seesInquiries,
+    refetchOnMount: "always",
+    refetchInterval: 60_000,
+  });
+  const waiting = (item: SidebarNavItem) => (seesInquiries && item.id === "inquiries" ? newInquiries : 0);
+
   // Only sync the open accordion section when the route changes.
   // Do not depend on `visibleGroups` — its identity changes often and would
   // snap the menu back to the route-matched section, blocking other modules.
@@ -231,6 +256,7 @@ const PanelSidebarMain = ({ user }: { user: SessionUser }) => {
             <NavLink to={href} end={item.id === "dashboard"}>
               <Icon className="h-3.5 w-3.5 shrink-0" />
               <span className="truncate">{item.label}</span>
+              <WaitingBadge count={waiting(item)} active={active} />
             </NavLink>
           </SidebarMenuSubButton>
         </SidebarMenuSubItem>
@@ -274,6 +300,7 @@ const PanelSidebarMain = ({ user }: { user: SessionUser }) => {
             >
               <GroupIcon className="h-4 w-4 shrink-0" />
               <span>{group.label}</span>
+              {isOpen ? null : <WaitingBadge count={group.items.reduce((sum, item) => sum + waiting(item), 0)} />}
               <ChevronDown className="ml-auto h-3.5 w-3.5 shrink-0 transition-transform group-data-[state=open]/collapsible:rotate-180" />
             </SidebarMenuButton>
           </CollapsibleTrigger>
