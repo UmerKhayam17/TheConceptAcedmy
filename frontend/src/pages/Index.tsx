@@ -24,7 +24,7 @@ const whyUs = [
   { icon: Microscope, title: "Modern Facilities", description: "Smart classrooms, fully-equipped labs and a well-stocked library." },
   { icon: ShieldCheck, title: "Safe Environment", description: "A monitored campus, vetted staff, and a culture of respect and discipline." },
   { icon: HeartHandshake, title: "Personal Mentorship", description: "Small cohorts and one-to-one guidance to ensure no student is left behind." },
-  { icon: Sparkles, title: "Holistic Growth", description: "Academics, character, sports, and creativity — we develop the whole student." },
+  { icon: Sparkles, title: "Holistic Growth", description: "Academics, character, sports, and creativity. We develop the whole student." },
 ];
 
 /** The open institution first, then the planned ones. */
@@ -32,7 +32,7 @@ const homeInstitutions = [...institutions].sort((a, b) => Number(!!a.comingSoon)
 
 const programs = [
   { icon: BookOpen, title: "Foundation School", description: "Pre-Nursery through Matric with a modern integrated curriculum.", level: "School" },
-  { icon: GraduationCap, title: "Intermediate Sciences", description: "FSc Pre-Medical, Pre-Engineering, ICS — Federal Board.", level: "College" },
+  { icon: GraduationCap, title: "Intermediate Sciences", description: "FSc Pre-Medical, Pre-Engineering, ICS with the Federal Board.", level: "College" },
   { icon: FlaskConical, title: "MDCAT Preparation", description: "Structured year-long medical college entry-test coaching.", level: "Academy" },
   { icon: Calculator, title: "ECAT Preparation", description: "Targeted engineering college entry-test program.", level: "Academy" },
   { icon: Globe, title: "O / A Levels", description: "Cambridge curriculum coaching by subject specialists.", level: "Academy" },
@@ -58,7 +58,7 @@ const Index = () => {
     <>
       <SEO
         title="The Concept Academy"
-        description="The Concept Academy — focused coaching for MDCAT, ECAT, O/A Levels and CSS in Islamabad."
+        description="The Concept Academy: focused coaching for MDCAT, ECAT, O/A Levels and CSS in Islamabad."
       />
       <HeroSlider />
 
@@ -172,7 +172,7 @@ const Index = () => {
           <SectionHeading
             eyebrow="Campus Life"
             title="Upcoming events & milestones."
-            description="From sports galas to mock-test marathons — moments that shape character beyond the classroom."
+            description="From sports galas to mock-test marathons, these are moments that shape character beyond the classroom."
           />
           <SwipeRow ariaLabel="Upcoming events">
             {events.map((e) => <EventCard key={e.title} event={e} />)}
@@ -201,7 +201,7 @@ const Index = () => {
           <SectionHeading
             eyebrow="From the Concept Journal"
             title="Insights, guides & student stories."
-            description="Practical advice from our mentors and admissions team — written to help students and parents make better decisions."
+            description="Practical advice from our mentors and admissions team, written to help students and parents make better decisions."
           />
           <SwipeRow ariaLabel="Latest blog posts">
             {blogCards.map((b) => <BlogCard key={b.to ?? b.title} post={b} />)}

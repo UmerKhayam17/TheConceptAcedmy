@@ -1,11 +1,11 @@
 import { Megaphone, Sparkles, CalendarDays, Trophy, GraduationCap } from "lucide-react";
 
 const items = [
-  { icon: GraduationCap, text: "Admissions Open 2026 — Apply now for School, College & Academy" },
+  { icon: GraduationCap, text: "Admissions Open 2026: Apply now for School, College & Academy" },
   { icon: Trophy, text: "Concept toppers secured 1,180+ in MDCAT 2025" },
-  { icon: CalendarDays, text: "Annual Sports Gala — Saturday, 16 May 2026" },
+  { icon: CalendarDays, text: "Annual Sports Gala: Saturday, 16 May 2026" },
   { icon: Sparkles, text: "New ECAT Crash Course starts 1 June" },
-  { icon: Megaphone, text: "Parent–Teacher Meeting · 24 May 2026" },
+  { icon: Megaphone, text: "Parent Teacher Meeting · 24 May 2026" },
 ];
 
 const Row = ({ ariaHidden = false }: { ariaHidden?: boolean }) => (

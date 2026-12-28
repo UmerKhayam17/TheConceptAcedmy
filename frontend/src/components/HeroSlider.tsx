@@ -27,7 +27,7 @@ const slides: Slide[] = [
       </>
     ),
     description:
-      "The Concept brings together a forward-thinking School, an ambitious College, and a results-driven Academy — one trusted ecosystem from foundation years to professional success.",
+      "The Concept brings together a forward-thinking School, an ambitious College, and a results-driven Academy: one trusted ecosystem from foundation years to professional success.",
     primary: { label: "Apply for Admission", to: "/admissions" },
     secondary: { label: "Discover The Concept", to: "/about" },
   },
@@ -57,7 +57,7 @@ const slides: Slide[] = [
       </>
     ),
     description:
-      "From board toppers to MDCAT, ECAT and CSS achievers — our alumni walk into the country's best institutions with confidence.",
+      "From board toppers to MDCAT, ECAT and CSS achievers, our alumni walk into the country's best institutions with confidence.",
     primary: { label: "Meet Our Alumni", to: "/about" },
     secondary: { label: "Why The Concept", to: "/about" },
   },

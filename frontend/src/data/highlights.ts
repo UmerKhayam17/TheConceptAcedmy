@@ -25,13 +25,13 @@ export const events: EventItem[] = [
     title: "Inter-House Science Fair",
     location: "College Auditorium",
     description:
-      "Students showcase original projects in physics, chemistry, biology and computing — judged by industry experts.",
+      "Students showcase original projects in physics, chemistry, biology and computing, judged by industry experts.",
   },
   {
     image: eventPtm,
     date: "24 May",
     year: "2026",
-    title: "Parent–Teacher Meeting",
+    title: "Parent Teacher Meeting",
     location: "All Campuses",
     description:
       "Term-end progress review with subject teachers, mentors and academic coordinators.",
@@ -63,7 +63,7 @@ export const blogs: BlogItem[] = [
   {
     image: blogMdcat,
     category: "Exam Prep",
-    title: "How to Crack MDCAT in Your First Attempt — A 12-Month Plan",
+    title: "How to Crack MDCAT in Your First Attempt: A 12-Month Plan",
     excerpt:
       "A realistic month-by-month strategy from our top MDCAT mentors covering syllabus, mocks and stress control.",
     author: "Dr. Hassan Raza",
@@ -74,7 +74,7 @@ export const blogs: BlogItem[] = [
     category: "Study Skills",
     title: "Five Study Habits That Separate A-Graders from the Rest",
     excerpt:
-      "Active recall, spaced repetition, deep work — the proven techniques our toppers use every single day.",
+      "Active recall, spaced repetition, deep work: the proven techniques our toppers use every single day.",
     author: "Ms. Samina Khan",
     readTime: "6 min read",
   },
@@ -90,7 +90,7 @@ export const blogs: BlogItem[] = [
   {
     image: blogMdcat,
     category: "Career",
-    title: "Choosing Between Pre-Medical & Pre-Engineering — A Decision Guide",
+    title: "Choosing Between Pre-Medical & Pre-Engineering: A Decision Guide",
     excerpt:
       "A clear framework to help students and parents make the right intermediate stream choice.",
     author: "Counselling Desk",

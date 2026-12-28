@@ -8,12 +8,12 @@ const whyUs = [
   {
     icon: BookOpenCheck,
     title: "Result-Driven Curriculum",
-    text: "Every course is reverse-engineered from the latest MDCAT, ECAT, NUST, NET, ETEA, GRE and FAST entry tests — so students study exactly what wins marks.",
+    text: "Every course is reverse-engineered from the latest MDCAT, ECAT, NUST, NET, ETEA, GRE and FAST entry tests, so students study exactly what wins marks.",
   },
   {
     icon: Users2,
     title: "Personal Mentorship",
-    text: "Small batches, named mentors and one-to-one doubt-clearing sessions ensure no student drifts unseen — a level of attention impossible at mega-academies.",
+    text: "Small batches, named mentors and one-to-one doubt-clearing sessions ensure no student drifts unseen. It is a level of attention impossible at mega-academies.",
   },
   {
     icon: LineChart,
@@ -23,7 +23,7 @@ const whyUs = [
   {
     icon: ShieldCheck,
     title: "Disciplined, Safe Environment",
-    text: "Monitored campuses, vetted faculty and a culture of mutual respect — a place parents trust and students feel genuinely at home in.",
+    text: "Monitored campuses, vetted faculty and a culture of mutual respect. It is a place parents trust and students feel genuinely at home in.",
   },
   {
     icon: GraduationCap,
@@ -40,8 +40,8 @@ const whyUs = [
 const About = () => (
   <>
     <SEO
-      title="About Us — The Concept Educational System"
-      description="Learn about The Concept Educational System — our story, vision, mission, and a personal message from Founder and CEO Mian Imran Khaliq."
+      title="About Us | The Concept Educational System"
+      description="Learn about The Concept Educational System: our story, vision, mission, and a personal message from Founder and CEO Mian Imran Khaliq."
     />
     <PageHeader
       eyebrow="About"
@@ -58,10 +58,10 @@ const About = () => (
         />
         <div className="space-y-6 text-lg text-muted-foreground leading-relaxed">
           <p>
-            The Concept Educational System was founded with a simple but powerful idea: education should not be fragmented. A child should be able to grow within one trusted environment — from the first day of school all the way through professional exam preparation.
+            The Concept Educational System was founded with a simple but powerful idea: education should not be fragmented. A child should be able to grow within one trusted environment, from the first day of school all the way through professional exam preparation.
           </p>
           <p>
-            From that vision, three institutions were born — <span className="text-primary font-semibold">The Concept School</span>, <span className="text-primary font-semibold">The Concept College</span>, and <span className="text-primary font-semibold">The Concept Academy</span>. Each is a specialist in its own right, yet all share the same standard of academic rigour, mentorship, and care.
+            From that vision, three institutions were born: <span className="text-primary font-semibold">The Concept School</span>, <span className="text-primary font-semibold">The Concept College</span>, and <span className="text-primary font-semibold">The Concept Academy</span>. Each is a specialist in its own right, yet all share the same standard of academic rigour, mentorship, and care.
           </p>
           <p>
             Today, thousands of alumni carry the values learned at The Concept into universities and professions across Pakistan and beyond. Our greatest pride is not in numbers, but in the lives we help shape.
@@ -79,7 +79,7 @@ const About = () => (
             {
               icon: Eye,
               title: "Our Vision",
-              text: "To be Pakistan's most trusted educational ecosystem — where every student discovers their potential and the courage to pursue it.",
+              text: "To be Pakistan's most trusted educational ecosystem, where every student discovers their potential and the courage to pursue it.",
             },
             {
               icon: Target,
@@ -89,7 +89,7 @@ const About = () => (
             {
               icon: Heart,
               title: "Our Values",
-              text: "Integrity, mentorship, discipline, and a deep, personal commitment to every student's growth — academically and personally.",
+              text: "Integrity, mentorship, discipline, and a deep, personal commitment to every student's growth, academically and personally.",
             },
           ].map((v, i) => (
             <div
@@ -156,7 +156,7 @@ const About = () => (
         <SectionHeading
           eyebrow="The Concept Advantage"
           title="Why parents and students choose The Concept Academy."
-          description="Six concrete reasons our students consistently outperform — every batch, every board, every entry test."
+          description="Six concrete reasons our students consistently outperform: every batch, every board, every entry test."
         />
         <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
           {whyUs.map((w, i) => (

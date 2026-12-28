@@ -22,7 +22,7 @@ const Footer = () => {
             </div>
           </div>
           <p className="text-sm text-primary-foreground/75 leading-relaxed">
-            A complete educational ecosystem nurturing minds from foundation to professional excellence — School, College & Academy under one trusted brand.
+            A complete educational ecosystem nurturing minds from foundation to professional excellence: School, College & Academy under one trusted brand.
           </p>
           <div className="flex gap-3 mt-6">
             {socialLinks.map(({ label, href, icon: Icon }) => (
@@ -98,8 +98,8 @@ const Footer = () => {
             <li className="flex gap-3">
               <Clock className="h-4 w-4 text-accent shrink-0 mt-0.5" />
               <div>
-                <div>Morning: 8:00 AM – 2:00 PM</div>
-                <div>Evening: 4:00 PM – 9:00 PM</div>
+                <div>Morning: 8:00 AM to 2:00 PM</div>
+                <div>Evening: 4:00 PM to 9:00 PM</div>
               </div>
             </li>
             <li className="flex gap-3">
