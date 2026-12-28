@@ -6,7 +6,7 @@ interface SectionHeadingProps {
 }
 
 const SectionHeading = ({ eyebrow, title, description, align = "center" }: SectionHeadingProps) => (
-  <div className={`max-w-2xl ${align === "center" ? "mx-auto text-center" : ""} mb-14`}>
+  <div className={`max-w-2xl ${align === "center" ? "mx-auto text-center" : ""} mb-8 md:mb-10`}>
     {eyebrow && (
       <span className="inline-block text-xs uppercase tracking-[0.25em] text-accent font-semibold mb-3">
         {eyebrow}

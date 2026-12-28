@@ -43,6 +43,9 @@ const RESOURCE_KEYS: Record<string, string[][]> = {
   announcements: [["announcements"]],
   blogPosts: [["blog-posts"]],
   websiteInquiries: [["website-inquiries"]],
+  websiteAchievers: [["website-achievers"], ["public-achievers"]],
+  websiteTeachers: [["website-faculty"], ["public-faculty"]],
+  websiteReviews: [["website-reviews"], ["public-reviews"]],
   leaveRequests: [["leave-requests"]],
   users: [["staff"], ["allUsers"], ["staffRoles"], ["moduleRegistry"], ["permissionCatalog"]],
 };

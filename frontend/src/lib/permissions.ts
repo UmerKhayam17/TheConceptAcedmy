@@ -90,6 +90,9 @@ export type ModuleKey =
   | "announcements"
   | "blog"
   | "inquiries"
+  | "reviews"
+  | "achievers"
+  | "faculty"
   | "reports"
   | "datasheets"
   | "settings"
@@ -291,6 +294,9 @@ export const MODULES: ModuleDef[] = [
   },
   { key: "blog", label: "Website Blogs", shortLabel: "Blog", icon: "Newspaper", desc: "Write and publish blog posts on the website" },
   { key: "inquiries", label: "Website Inquiries", shortLabel: "Inquiries", icon: "Inbox", desc: "Admission applications and messages sent from the website" },
+  { key: "reviews", label: "Parent Reviews", shortLabel: "Reviews", icon: "Quote", desc: "Parent reviews shown on the website" },
+  { key: "achievers", label: "High Achievers", shortLabel: "Achievers", icon: "Trophy", desc: "Students shown on the website Achievers page" },
+  { key: "faculty", label: "Website Faculty", shortLabel: "Faculty", icon: "GraduationCap", desc: "Teachers and leadership shown on the website Faculty page" },
   // Reports module hidden for now
   // { key: "reports", label: "Reports", icon: "BarChart3", desc: "Analytics & exports" },
   { key: "datasheets", label: "Datasheets", icon: "FileText", desc: "Create & manage spreadsheets" },
@@ -421,7 +427,7 @@ export const SIDEBAR_NAV_GROUPS: { id: string; label: string; modules: ModuleKey
     label: "Communication",
     modules: ["chat", "announcements", "notifications", "library", "school-calendar", "academic-calendar"],
   },
-  { id: "website", label: "Website Management", modules: ["inquiries", "blog"] },
+  { id: "website", label: "Website Management", modules: ["inquiries", "faculty", "achievers", "reviews", "blog"] },
   // Reports module hidden for now
   // { id: "reports", label: "Reports", modules: ["reports", "datasheets"] },
   { id: "reports", label: "Reports", modules: ["datasheets"] },
@@ -668,6 +674,9 @@ export const BACKEND_MODULE_KEY_MAP: Record<string, ModuleKey> = {
   announcement: "announcements",
   blog: "blog",
   inquiry: "inquiries",
+  review: "reviews",
+  achiever: "achievers",
+  faculty: "faculty",
   chat: "chat",
   reports: "reports",
   datasheets: "datasheets",

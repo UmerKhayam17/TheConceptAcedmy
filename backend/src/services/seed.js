@@ -3,6 +3,9 @@ const Role = require('../models/Role');
 const User = require('../models/User');
 const bcrypt = require('bcryptjs');
 const MODULES = require('../modules/moduleConfig');
+const { seedBrochureAchieversOnce, seedBrochureAchieverPhotosOnce } = require('./websiteAchieverService');
+const { seedBrochureFacultyOnce } = require('./websiteTeacherService');
+const { seedBrochureReviewsOnce, seedBrochureReviewPhotosOnce } = require('./websiteReviewService');
 
 function isProd() {
   return process.env.NODE_ENV === 'production';
@@ -487,6 +490,11 @@ async function seedPermissionsAndRoles() {
   const rolesCreated = await ensureDefaultRoles();
   await syncBuiltInRolePermissions();
   await grantAcademicCalendarOnce();
+  await seedBrochureReviewsOnce();
+  await seedBrochureAchieversOnce();
+  await seedBrochureReviewPhotosOnce();
+  await seedBrochureAchieverPhotosOnce();
+  await seedBrochureFacultyOnce();
   await ensureDefaultAdmin();
 
   if (rolesCreated && !isProd()) {

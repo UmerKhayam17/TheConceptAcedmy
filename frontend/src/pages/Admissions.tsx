@@ -1,7 +1,8 @@
-import { Phone, Mail, Clock } from "lucide-react";
+import { Phone, Mail, Clock, MapPin } from "lucide-react";
 import SEO from "@/components/SEO";
 import PageHeader from "@/components/PageHeader";
 import AdmissionForm from "@/components/AdmissionForm";
+import { ACADEMY_ADDRESS, ACADEMY_TIMING } from "@/lib/academyContact";
 
 const Admissions = () => (
   <>
@@ -15,7 +16,7 @@ const Admissions = () => (
       description="Admissions are open for Classes 9 to 12, MDCAT and ECAT. Fill out the form below and our admissions team will guide you through the next steps within 24 hours."
     />
 
-    <section className="py-20 md:py-28">
+    <section className="py-10 md:py-14">
       <div className="container grid lg:grid-cols-3 gap-10">
         {/* Form */}
         <div className="lg:col-span-2">
@@ -58,10 +59,11 @@ const Admissions = () => (
             </div>
             <div className="flex gap-3 text-sm">
               <Clock className="h-4 w-4 text-accent shrink-0 mt-0.5" />
-              <div>
-                <div>Morning: 8:00 AM – 2:00 PM</div>
-                <div>Evening: 4:00 PM – 9:00 PM</div>
-              </div>
+              <span>{ACADEMY_TIMING}</span>
+            </div>
+            <div className="flex gap-3 text-sm">
+              <MapPin className="h-4 w-4 text-accent shrink-0 mt-0.5" />
+              <span>{ACADEMY_ADDRESS}</span>
             </div>
           </div>
         </aside>

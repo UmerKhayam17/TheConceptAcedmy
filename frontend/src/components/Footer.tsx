@@ -2,6 +2,7 @@ import { Link } from "react-router-dom";
 import { Mail, Phone, Clock, MapPin, Facebook, Instagram, Youtube } from "lucide-react";
 import logo from "@/assets/logo.png";
 import { FACEBOOK_URL, INSTAGRAM_URL, YOUTUBE_URL } from "@/lib/socialLinks";
+import { ACADEMY_ADDRESS, ACADEMY_TIMING, MAP_LINK_URL } from "@/lib/academyContact";
 
 const socialLinks = [
   { label: "Facebook", href: FACEBOOK_URL, icon: Facebook },
@@ -11,8 +12,8 @@ const socialLinks = [
 
 const Footer = () => {
   return (
-    <footer className="bg-primary text-primary-foreground mt-24">
-      <div className="container py-16 grid gap-10 md:grid-cols-2 lg:grid-cols-4">
+    <footer className="bg-primary text-primary-foreground">
+      <div className="container py-12 grid gap-10 md:grid-cols-2 lg:grid-cols-4">
         <div>
           <div className="mb-4 space-y-4">
             <img src={logo} alt="The Concept Academy logo" className="h-20 w-auto [clip-path:inset(3.5%_1.5%_5.5%_0.5%_round_13px)]" width={113} height={80} loading="lazy" />
@@ -98,14 +99,13 @@ const Footer = () => {
             </li>
             <li className="flex gap-3">
               <Clock className="h-4 w-4 text-accent shrink-0 mt-0.5" />
-              <div>
-                <div>Morning: 8:00 AM to 2:00 PM</div>
-                <div>Evening: 4:00 PM to 9:00 PM</div>
-              </div>
+              <span>{ACADEMY_TIMING}</span>
             </li>
             <li className="flex gap-3">
               <MapPin className="h-4 w-4 text-accent shrink-0 mt-0.5" />
-              <span>Islamabad, Pakistan</span>
+              <a href={MAP_LINK_URL} target="_blank" rel="noopener noreferrer" className="hover:text-accent">
+                {ACADEMY_ADDRESS}
+              </a>
             </li>
           </ul>
         </div>

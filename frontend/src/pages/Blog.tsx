@@ -31,7 +31,7 @@ const Blog = () => {
         title="Insights, guides & student stories."
         description="Practical advice and news from our teachers and admissions team."
       />
-      <section className="py-16 md:py-20">
+      <section className="py-10 md:py-12">
         <div className="container">
           {isLoading ? <p className="text-center text-muted-foreground">Loading posts…</p> : null}
           {isError && !data ? (

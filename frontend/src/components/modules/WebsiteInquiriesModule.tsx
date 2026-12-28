@@ -2,7 +2,9 @@ import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { GraduationCap, Inbox, Loader2, Mail, MessageSquare, Phone, Trash2 } from "lucide-react";
 import ClearFiltersButton from "@/components/modules/ClearFiltersButton";
+import FilterToolbar from "@/components/modules/FilterToolbar";
 import PanelSearchBar from "@/components/modules/PanelSearchBar";
+import PanelTitleBar from "@/components/modules/PanelTitleBar";
 import PanelStatCard from "@/components/modules/PanelStatCard";
 import {
   AlertDialog,
@@ -16,8 +18,9 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { DateRangePickerField } from "@/components/ui/date-range-picker";
 import { useToast } from "@/hooks/use-toast";
-import { useSavedFilter } from "@/hooks/useSavedFilter";
+import { useSavedFilter, useSavedPair } from "@/hooks/useSavedFilter";
 import {
   deleteInquiry,
   fetchInquiries,
@@ -26,6 +29,7 @@ import {
   type InquiryStatus,
   type WebsiteInquiry,
 } from "@/lib/inquiryApi";
+import { localDateYmd } from "@/lib/localDate";
 import { matchesPanelSearch } from "@/lib/panelSearch";
 import type { ModuleActionCaps } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
@@ -48,6 +52,8 @@ export default function WebsiteInquiriesModule({ caps }: { caps: ModuleActionCap
   const [search, setSearch] = useSavedFilter("inquiries", "search", "");
   const [kind, setKind] = useSavedFilter<"" | WebsiteInquiry["kind"]>("inquiries", "kind", "");
   const [status, setStatus] = useSavedFilter<"" | InquiryStatus>("inquiries", "status", "");
+  /** Days the form was received, YYYY-MM-DD, both included. */
+  const [dateFrom, dateTo, setDateRange] = useSavedPair("inquiries", "range", "", "");
   const [toDelete, setToDelete] = useState<WebsiteInquiry | null>(null);
 
   const { data: all = [], isLoading, error } = useQuery({
@@ -73,18 +79,28 @@ export default function WebsiteInquiriesModule({ caps }: { caps: ModuleActionCap
 
   const shown = useMemo(
     () =>
-      all.filter(
-        (r) =>
+      all.filter((r) => {
+        const day = localDateYmd(new Date(r.createdAt));
+        return (
+          (!dateFrom || day >= dateFrom) &&
+          (!dateTo || day <= dateTo) &&
           (!kind || r.kind === kind) &&
           (!status || r.status === status) &&
-          (!search.trim() || matchesPanelSearch(search, r.name, r.fatherName, r.program, r.phone, r.email, r.subject, r.message)),
-      ),
-    [all, kind, status, search],
+          (!search.trim() || matchesPanelSearch(search, r.name, r.fatherName, r.program, r.phone, r.email, r.subject, r.message))
+        );
+      }),
+    [all, kind, status, search, dateFrom, dateTo],
   );
   const count = (test: (r: WebsiteInquiry) => boolean) => (isLoading ? "…" : all.filter(test).length);
 
   return (
     <div className="space-y-4 px-4 py-6 sm:px-6 lg:px-8">
+      <PanelTitleBar
+        icon={Inbox}
+        title="Website Inquiries"
+        description="Admission applications and messages sent from the website. Reply and update the status."
+        quote="A quick reply builds trust."
+      />
       <div className="grid gap-3 sm:grid-cols-3 sm:gap-4">
         <PanelStatCard label="Waiting for a reply" value={count((r) => r.status === "new")} icon={Inbox} iconWrapClass="bg-amber-100" iconClass="text-amber-700" />
         <PanelStatCard label="Admission applications" value={count((r) => r.kind === "admission")} icon={GraduationCap} iconWrapClass="bg-emerald-100" iconClass="text-emerald-700" />
@@ -92,8 +108,9 @@ export default function WebsiteInquiriesModule({ caps }: { caps: ModuleActionCap
       </div>
 
       <Card className={cn(cardClass, "p-3 sm:p-4")}>
-        <div className="flex flex-col gap-3 md:flex-row md:items-center">
-          <PanelSearchBar value={search} onChange={setSearch} placeholder="Search name, phone, class…" className="md:max-w-md md:flex-1" />
+        <FilterToolbar>
+          <DateRangePickerField from={dateFrom} to={dateTo} onChange={setDateRange} className="flex-auto gap-1.5 px-2.5" />
+          <PanelSearchBar value={search} onChange={setSearch} placeholder="Search name, phone, class…" className="sm:min-w-[14rem] sm:max-w-md sm:flex-1" />
           <select aria-label="Type" className={selectClass} value={kind} onChange={(e) => setKind(e.target.value as typeof kind)}>
             <option value="">Applications and messages</option>
             <option value="admission">Admission applications</option>
@@ -108,7 +125,7 @@ export default function WebsiteInquiriesModule({ caps }: { caps: ModuleActionCap
             ))}
           </select>
           <ClearFiltersButton scope="inquiries" />
-        </div>
+        </FilterToolbar>
       </Card>
 
       {isLoading ? (

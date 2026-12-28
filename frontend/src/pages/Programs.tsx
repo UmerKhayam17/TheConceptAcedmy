@@ -1,6 +1,8 @@
+import { Fragment } from "react";
 import { Link } from "react-router-dom";
 import {
-  ArrowRight, BookMarked, BookOpen, BookOpenCheck, Calculator, FlaskConical, Globe, GraduationCap, ScrollText, Sigma, TrendingUp,
+  ArrowRight, Atom, BookMarked, BookOpen, BookOpenCheck, Calculator, Dna, Feather, FlaskConical, Globe, GraduationCap, Landmark,
+  Languages, Monitor, MoonStar, ScrollText, Sigma, TrendingUp,
 } from "lucide-react";
 import SEO from "@/components/SEO";
 import PageHeader from "@/components/PageHeader";
@@ -45,7 +47,15 @@ const groups = [
 ];
 
 const coreSubjects = [
-  "Physics", "Mathematics", "Chemistry", "Biology", "Computer Science", "English", "Urdu", "Islamiat", "Pakistan Studies",
+  { icon: Atom, name: "Physics" },
+  { icon: Calculator, name: "Mathematics" },
+  { icon: FlaskConical, name: "Chemistry" },
+  { icon: Dna, name: "Biology" },
+  { icon: Monitor, name: "Computer Science" },
+  { icon: Languages, name: "English" },
+  { icon: Feather, name: "Urdu" },
+  { icon: MoonStar, name: "Islamiat" },
+  { icon: Landmark, name: "Pakistan Studies" },
 ];
 
 const planned = institutions.filter((i) => i.comingSoon);
@@ -62,26 +72,41 @@ const Programs = () => (
       description="Coaching for Classes 9 to 12 and entry-test preparation at The Concept Academy, Islamabad."
     />
 
-    <div className="py-20 md:py-28 space-y-20">
+    <div className="py-10 md:py-14 space-y-14 md:space-y-20">
       {groups.map((g, gi) => (
-        <section key={g.label} className="container">
-          <SectionHeading eyebrow={g.label} title={g.title} description={g.description} />
-          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
-            {g.items.map((item, i) => (
-              <ProgramCard key={item.title} {...item} index={i} />
-            ))}
-          </div>
-          {gi === 0 && (
-            <div className="mt-10 text-center">
-              <p className="mb-4 text-sm font-semibold text-primary">Core subjects</p>
-              <div className="flex flex-wrap justify-center gap-2 sm:gap-3">
-                {coreSubjects.map((s) => (
-                  <span key={s} className="rounded-full border border-border bg-secondary px-4 py-1.5 text-sm text-primary">{s}</span>
-                ))}
-              </div>
+        <Fragment key={g.label}>
+          <section className="container">
+            <SectionHeading eyebrow={g.label} title={g.title} description={g.description} />
+            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
+              {g.items.map((item, i) => (
+                <ProgramCard key={item.title} {...item} index={i} />
+              ))}
             </div>
+          </section>
+          {gi === 0 && (
+            <section className="bg-secondary py-10 md:py-14">
+              <div className="container">
+                  <div className="mb-6 text-center md:mb-8">
+                    <h3 className="font-display text-2xl font-bold text-primary md:text-3xl">Core Subjects</h3>
+                    <p className="mt-2 text-sm text-muted-foreground md:text-base">Taught by subject specialists for SSC and HSSC.</p>
+                  </div>
+                  <ul className="grid grid-cols-3 gap-2.5 sm:gap-4">
+                    {coreSubjects.map(({ icon: Icon, name }) => (
+                      <li
+                        key={name}
+                        className="group flex flex-col items-center gap-2.5 rounded-2xl bg-card px-2 py-4 text-center shadow-card transition-smooth hover:-translate-y-0.5 hover:shadow-elegant md:flex-row md:gap-4 md:px-5 md:text-left"
+                      >
+                        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary transition-smooth group-hover:bg-gold-gradient group-hover:text-accent-foreground">
+                          <Icon className="h-5 w-5" />
+                        </span>
+                        <span className="text-xs font-semibold leading-snug text-primary sm:text-sm md:text-base">{name}</span>
+                      </li>
+                    ))}
+                  </ul>
+              </div>
+            </section>
           )}
-        </section>
+        </Fragment>
       ))}
 
       <section className="container">

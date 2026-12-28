@@ -4,6 +4,7 @@ import { ExternalLink, Eye, EyeOff, Loader2, Newspaper, Pencil, Plus, Trash2 } f
 import { Link } from "react-router-dom";
 import ClearFiltersButton from "@/components/modules/ClearFiltersButton";
 import PanelSearchBar from "@/components/modules/PanelSearchBar";
+import PanelTitleBar from "@/components/modules/PanelTitleBar";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -80,17 +81,12 @@ export default function BlogModule({ caps, role }: { caps: ModuleActionCaps; rol
 
   return (
     <div className="space-y-4 px-4 py-6 sm:px-6 lg:px-8">
-      <div className="flex items-center gap-3 rounded-xl bg-white px-4 py-3 shadow-sm ring-1 ring-black/[0.04] sm:px-5">
-        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary">
-          <Newspaper className="h-5 w-5 text-primary-foreground" />
-        </span>
-        <div className="min-w-0">
-          <h2 className="text-lg font-bold leading-tight text-[#1a2b4b] sm:text-xl">Website Blogs</h2>
-          <p className="mt-0.5 text-xs text-slate-500 sm:text-sm">
-            Published posts appear on the website home page and Blog page. Drafts stay private.
-          </p>
-        </div>
-      </div>
+      <PanelTitleBar
+        icon={Newspaper}
+        title="Website Blogs"
+        description="Published posts appear on the website Home and Blog pages. Drafts stay private."
+        quote="Share knowledge, inspire minds."
+      />
 
       <Card className={cn(cardClass, "p-3 sm:p-4")}>
         <div className="flex flex-col gap-3 md:flex-row md:items-center">

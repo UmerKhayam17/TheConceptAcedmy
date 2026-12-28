@@ -50,7 +50,7 @@ const About = () => (
     />
 
     {/* Intro */}
-    <section className="py-20 md:py-28">
+    <section className="py-10 md:py-14">
       <div className="container max-w-4xl">
         <SectionHeading
           eyebrow="Our Story"
@@ -71,7 +71,7 @@ const About = () => (
     </section>
 
     {/* Vision Mission Values */}
-    <section className="py-20 md:py-28 bg-secondary">
+    <section className="py-10 md:py-14 bg-secondary">
       <div className="container">
         <SectionHeading eyebrow="What We Stand For" title="Vision, Mission & Values" />
         <div className="grid md:grid-cols-3 gap-6">
@@ -109,7 +109,7 @@ const About = () => (
     </section>
 
     {/* CEO Message */}
-    <section className="py-20 md:py-28">
+    <section className="py-10 md:py-14">
       <div className="container grid lg:grid-cols-5 gap-10 lg:gap-16 items-center">
         <div className="lg:col-span-2">
           <div className="relative">
@@ -151,7 +151,7 @@ const About = () => (
     </section>
 
     {/* Why Choose The Concept Academy */}
-    <section className="py-20 md:py-28 bg-secondary">
+    <section className="py-10 md:py-14 bg-secondary">
       <div className="container">
         <SectionHeading
           eyebrow="The Concept Advantage"

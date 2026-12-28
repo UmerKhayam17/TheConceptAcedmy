@@ -2,12 +2,13 @@ import { Phone, Mail, Clock, MapPin } from "lucide-react";
 import SEO from "@/components/SEO";
 import PageHeader from "@/components/PageHeader";
 import ContactForm from "@/components/ContactForm";
+import { ACADEMY_ADDRESS, ACADEMY_TIMING, MAP_EMBED_URL, MAP_LINK_URL } from "@/lib/academyContact";
 
 const Contact = () => (
   <>
     <SEO
       title="Contact Us | The Concept Educational System"
-      description="Get in touch with The Concept Academy in Islamabad: phone, email and business hours."
+      description="Get in touch with The Concept Academy in Islamabad: address, phone, email and timing."
     />
     <PageHeader
       eyebrow="Contact"
@@ -15,7 +16,7 @@ const Contact = () => (
       description="Whether you're a parent, student, or partner, our team is ready to help."
     />
 
-    <section className="py-20 md:py-28">
+    <section className="py-10 md:py-14">
       <div className="container grid lg:grid-cols-3 gap-10">
         {/* Info cards */}
         <div className="space-y-5">
@@ -26,7 +27,7 @@ const Contact = () => (
               lines: [
                 "0301-1009989",
                 "0300-1009989",
-                "0332-2009989 (From 04:30 to 09:00 p.m.)",
+                "0332-2009989 (4:45 PM to 9:00 PM)",
               ],
             },
             {
@@ -39,13 +40,13 @@ const Contact = () => (
             },
             {
               icon: Clock,
-              title: "Business Hours",
-              lines: ["Morning · 8:00 AM – 2:00 PM", "Evening · 4:00 PM – 9:00 PM"],
+              title: "Academy Timing",
+              lines: [ACADEMY_TIMING],
             },
             {
               icon: MapPin,
               title: "Location",
-              lines: ["Islamabad, Pakistan"],
+              lines: [ACADEMY_ADDRESS],
             },
           ].map((c) => (
             <div key={c.title} className="bg-card border border-border rounded-2xl p-6 shadow-card hover:shadow-elegant transition-smooth">
@@ -82,17 +83,21 @@ const Contact = () => (
       </div>
     </section>
 
-    {/* Map placeholder */}
     <section className="pb-20">
       <div className="container">
         <div className="rounded-2xl overflow-hidden shadow-elegant border border-border h-[360px]">
           <iframe
-            title="The Concept Educational System Location"
-            src="https://www.openstreetmap.org/export/embed.html?bbox=72.95%2C33.65%2C73.15%2C33.75&amp;layer=mapnik"
+            title="Map to The Concept Academy"
+            src={MAP_EMBED_URL}
             className="w-full h-full"
             loading="lazy"
           />
         </div>
+        <p className="mt-4 text-center text-sm">
+          <a href={MAP_LINK_URL} target="_blank" rel="noopener noreferrer" className="font-semibold text-primary underline-offset-4 hover:underline">
+            Open in Google Maps
+          </a>
+        </p>
       </div>
     </section>
   </>

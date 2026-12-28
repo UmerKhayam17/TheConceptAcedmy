@@ -4,14 +4,22 @@ const rateLimit = require('express-rate-limit');
 const feeCtrl = require('../controllers/academy/academyFeeController');
 const blogCtrl = require('../controllers/blogController');
 const inquiryCtrl = require('../controllers/websiteInquiryController');
+const achieverCtrl = require('../controllers/websiteAchieverController');
+const photoCtrl = require('../controllers/websitePhotoController');
+const reviewCtrl = require('../controllers/websiteReviewController');
+const teacherCtrl = require('../controllers/websiteTeacherController');
 const { validate } = require('../middleware/validate');
 
-/** No login: signed, expiring links (e.g. fee challan from a WhatsApp reminder), published blog posts and the website forms. */
+/** No login: signed, expiring links (e.g. fee challan from a WhatsApp reminder), published blog posts, parent reviews, achievers, faculty and the website forms. */
 const router = Router();
 router.get('/challan/:token', feeCtrl.publicChallan);
 router.get('/blogs', blogCtrl.publicList);
 router.get('/blogs/:slug', blogCtrl.publicOne);
 router.get('/blogs/:slug/images/:name', blogCtrl.publicImage);
+router.get('/reviews', reviewCtrl.publicList);
+router.get('/achievers', achieverCtrl.publicList);
+router.get('/faculty', teacherCtrl.publicList);
+router.get('/photos/:name', photoCtrl.publicPhoto);
 
 const formLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,

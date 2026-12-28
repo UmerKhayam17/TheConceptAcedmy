@@ -3,11 +3,12 @@ import { useNavigate } from "react-router-dom";
 import { Clock, Mail, Phone, type LucideIcon } from "lucide-react";
 import ParentMobilePageHeader from "@/components/modules/parent/ParentMobilePageHeader";
 import { useAuth } from "@/hooks/useAuth";
+import { ACADEMY_ADDRESS, ACADEMY_TIMING } from "@/lib/academyContact";
 
 const PHONES = [
   { number: "0301-1009989" },
   { number: "0300-1009989" },
-  { number: "0332-2009989", note: "From 04:30 to 09:00 p.m." },
+  { number: "0332-2009989", note: "4:45 PM to 9:00 PM" },
 ] as const;
 
 const EMAILS = [
@@ -112,10 +113,10 @@ export default function ParentMobileContact() {
           </ul>
         </InfoCard>
 
-        <InfoCard icon={Clock} title="Business Hours">
+        <InfoCard icon={Clock} title="Timing and address">
           <ul className="space-y-2 text-[15px] font-semibold text-[#17324A]">
-            <li>Morning · 8:00 AM – 2:00 PM</li>
-            <li>Evening · 4:00 PM – 9:00 PM</li>
+            <li>{ACADEMY_TIMING}</li>
+            <li>{ACADEMY_ADDRESS}</li>
           </ul>
         </InfoCard>
       </div>

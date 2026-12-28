@@ -43,6 +43,8 @@ import {
   Globe,
   Newspaper,
   Inbox,
+  Quote,
+  Trophy,
 } from "lucide-react";
 import type { Role } from "./auth";
 import type { ModuleKey } from "./permissions";
@@ -500,6 +502,27 @@ export const SIDEBAR_NAV: SidebarNavGroup[] = [
         icon: Inbox,
         moduleKey: "inquiries",
         href: (role) => moduleHref(role, "inquiries"),
+      },
+      {
+        id: "faculty",
+        label: "Website Faculty",
+        icon: GraduationCap,
+        moduleKey: "faculty",
+        href: (role) => moduleHref(role, "faculty"),
+      },
+      {
+        id: "achievers",
+        label: "High Achievers",
+        icon: Trophy,
+        moduleKey: "achievers",
+        href: (role) => moduleHref(role, "achievers"),
+      },
+      {
+        id: "reviews",
+        label: "Parent Reviews",
+        icon: Quote,
+        moduleKey: "reviews",
+        href: (role) => moduleHref(role, "reviews"),
       },
       {
         id: "blog",

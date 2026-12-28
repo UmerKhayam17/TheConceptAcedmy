@@ -1,3 +1,4 @@
+import { useTopAchievements } from "@/hooks/useAchievers";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import {
@@ -9,11 +10,10 @@ import HeroSlider from "@/components/HeroSlider";
 import SectionHeading from "@/components/SectionHeading";
 import InstitutionCard from "@/components/InstitutionCard";
 import ProgramCard from "@/components/ProgramCard";
-import TestimonialCard from "@/components/TestimonialCard";
+import ParentReviews from "@/components/ParentReviews";
 import BlogCard from "@/components/BlogCard";
 import SwipeRow from "@/components/SwipeRow";
 import { Button } from "@/components/ui/button";
-import { parentReviews } from "@/data/achievers";
 import { institutions } from "@/data/institutions";
 import { blogs, toBlogItem } from "@/data/highlights";
 import { fetchPublicBlogs } from "@/lib/blogApi";
@@ -24,7 +24,7 @@ const whyUs = [
   { icon: HeartHandshake, title: "Personal Attention", description: "Limited class strength, with mentorship and guidance for each student." },
   { icon: MonitorCheck, title: "Parents Stay Informed", description: "Attendance and results are shared online, with regular parent and teacher meetings." },
   { icon: ShieldCheck, title: "Safe Environment", description: "A safe, disciplined campus with clean, well-lit and air-conditioned classrooms." },
-  { icon: Trophy, title: "Recognised Results", description: "2nd Position in the FBISE SSC Exams 2023-24, and Class 10 results up to 98%." },
+  { icon: Trophy, title: "Recognised Results", description: "Our students earn top marks in board exams and success in entry tests." },
 ];
 
 /** The open institution first, then the planned ones. */
@@ -49,6 +49,8 @@ const academyLife = [
 ];
 
 const Index = () => {
+  const { positionText, bestClass } = useTopAchievements();
+  const resultsText = [positionText, bestClass && `${bestClass.className} results up to ${bestClass.result}`].filter(Boolean).join(", and ");
   const blogQ = useQuery({
     queryKey: ["public-blogs", 1, 6],
     queryFn: () => fetchPublicBlogs(1, 6),
@@ -66,7 +68,7 @@ const Index = () => {
       <HeroSlider />
 
       {/* About overview */}
-      <section className="py-20 md:py-28">
+      <section className="py-10 md:py-14">
         <div className="container grid lg:grid-cols-2 gap-12 lg:gap-20 items-center">
           <div>
             <span className="inline-block text-xs uppercase tracking-[0.25em] text-accent font-semibold mb-3">
@@ -108,7 +110,7 @@ const Index = () => {
       </section>
 
       {/* Institutions */}
-      <section className="py-20 md:py-28 bg-secondary">
+      <section className="py-10 md:py-14 bg-secondary">
         <div className="container">
           <SectionHeading
             eyebrow="Our Institutions"
@@ -133,7 +135,7 @@ const Index = () => {
       </section>
 
       {/* Why Choose Us */}
-      <section className="py-20 md:py-28">
+      <section className="py-10 md:py-14">
         <div className="container">
           <SectionHeading
             eyebrow="Why Choose Us"
@@ -142,14 +144,14 @@ const Index = () => {
           />
           <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
             {whyUs.map((w, i) => (
-              <ProgramCard key={w.title} {...w} index={i} />
+              <ProgramCard key={w.title} {...w} description={w.icon === Trophy && resultsText ? `${resultsText}.` : w.description} index={i} />
             ))}
           </div>
         </div>
       </section>
 
       {/* Programs Highlight */}
-      <section className="py-20 md:py-28 bg-secondary">
+      <section className="py-10 md:py-14 bg-secondary">
         <div className="container">
           <SectionHeading
             eyebrow="Programs"
@@ -170,7 +172,7 @@ const Index = () => {
       </section>
 
       {/* Life at the academy */}
-      <section className="py-20 md:py-28">
+      <section className="py-10 md:py-14">
         <div className="container">
           <SectionHeading
             eyebrow="Academy Life"
@@ -186,22 +188,10 @@ const Index = () => {
       </section>
 
       {/* Testimonials */}
-      <section className="py-20 md:py-28 bg-secondary">
-        <div className="container">
-          <SectionHeading
-            eyebrow="Voices of The Concept"
-            title="What parents say."
-          />
-          <div className="grid md:grid-cols-3 gap-6">
-            {parentReviews.map((r, i) => (
-              <TestimonialCard key={r.name} {...r} role="Parent" index={i} />
-            ))}
-          </div>
-        </div>
-      </section>
+      <ParentReviews eyebrow="Voices of The Concept" title="What parents say." limit={3} className="bg-secondary" />
 
       {/* Blog / Insights — slider */}
-      <section className="py-20 md:py-28">
+      <section className="py-10 md:py-14">
         <div className="container">
           <SectionHeading
             eyebrow="From the Concept Journal"
@@ -215,7 +205,7 @@ const Index = () => {
       </section>
 
       {/* CTA */}
-      <section className="py-20 md:py-28">
+      <section className="py-10 md:py-14">
         <div className="container">
           <div className="relative overflow-hidden rounded-3xl bg-hero-gradient text-primary-foreground p-10 md:p-16 shadow-elegant">
             <div className="absolute -top-20 -right-20 h-72 w-72 rounded-full bg-accent/30 blur-3xl" />

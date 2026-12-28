@@ -12,7 +12,7 @@ const PageHeader = ({ eyebrow, title, description, children }: PageHeaderProps) 
       backgroundImage:
         "radial-gradient(circle at 20% 20%, hsl(var(--accent) / 0.5) 0%, transparent 40%), radial-gradient(circle at 80% 80%, hsl(var(--accent) / 0.3) 0%, transparent 50%)",
     }} />
-    <div className="container relative py-20 md:py-28 text-center">
+    <div className="container relative py-14 md:py-20 text-center">
       {eyebrow && (
         <span className="inline-block px-4 py-1.5 mb-5 text-xs uppercase tracking-[0.25em] bg-accent/20 text-accent rounded-full border border-accent/30 animate-fade-in">
           {eyebrow}

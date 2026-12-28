@@ -80,7 +80,7 @@ const InstitutionPage = () => {
       </section>
 
       {/* Overview */}
-      <section className="py-20 md:py-28">
+      <section className="py-10 md:py-14">
         <div className="container max-w-4xl">
           <span className="inline-block text-xs uppercase tracking-[0.25em] text-accent font-semibold mb-3">Overview</span>
           <h2 className="font-display text-3xl md:text-4xl font-bold text-primary mb-6">A purposeful learning environment.</h2>
@@ -89,7 +89,7 @@ const InstitutionPage = () => {
       </section>
 
       {/* Programs + Facilities */}
-      <section className="py-20 md:py-28 bg-secondary">
+      <section className="py-10 md:py-14 bg-secondary">
         <div className="container grid md:grid-cols-2 gap-10">
           <div className="bg-card rounded-2xl p-8 md:p-10 shadow-card">
             <div className="flex items-center gap-3 mb-6">
@@ -128,16 +128,16 @@ const InstitutionPage = () => {
       </section>
 
       {/* Timings */}
-      <section className="py-20 md:py-28">
+      <section className="py-10 md:py-14">
         <div className="container max-w-4xl">
           <div className="text-center mb-10">
             <span className="inline-block text-xs uppercase tracking-[0.25em] text-accent font-semibold mb-3">Timings</span>
             <h2 className="font-display text-3xl md:text-4xl font-bold text-primary">When we're in session.</h2>
           </div>
           {inst.timings.length ? (
-            <div className="grid sm:grid-cols-2 gap-5">
+            <div className="flex flex-wrap justify-center gap-5">
               {inst.timings.map((t) => (
-                <div key={t.label} className="bg-card border border-border rounded-2xl p-7 shadow-card flex gap-4 items-start hover:shadow-elegant transition-smooth">
+                <div key={t.label} className="w-full sm:w-[calc(50%-0.625rem)] bg-card border border-border rounded-2xl p-7 shadow-card flex gap-4 items-start hover:shadow-elegant transition-smooth">
                   <div className="h-11 w-11 rounded-lg bg-primary text-primary-foreground grid place-items-center shrink-0">
                     <Clock className="h-5 w-5" />
                   </div>

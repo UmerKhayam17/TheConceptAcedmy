@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowRight, Award, ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useTopAchievements } from "@/hooks/useAchievers";
 import slide1 from "@/assets/hero-campus.jpg";
 import slide2 from "@/assets/hero-lab.jpg";
 import slide3 from "@/assets/hero-graduation.jpg";
@@ -57,7 +58,7 @@ const slides: Slide[] = [
       </>
     ),
     description:
-      "From 2nd Position in the FBISE SSC Exams 2023-24 to MDCAT success, our students show what strong concepts can do.",
+      "From board exams to MDCAT success, our students show what strong concepts can do.",
     primary: { label: "Meet Our Achievers", to: "/achievements" },
     secondary: { label: "Why The Concept", to: "/about" },
   },
@@ -67,6 +68,14 @@ const AUTOPLAY_MS = 6500;
 
 const HeroSlider = () => {
   const [active, setActive] = useState(0);
+  const { position, bestClass } = useTopAchievements();
+  const stats = [["2016", "Established"]];
+  if (position) {
+    // "2nd Position" → big "2nd", then "Position, FBISE SSC Exams 2023-24"
+    const [first, ...rest] = position.result.split(" ");
+    stats.push([first, [rest.join(" "), position.note].filter(Boolean).join(", ")]);
+  }
+  if (bestClass) stats.push([bestClass.result, `Top ${bestClass.className} Result`]);
 
   useEffect(() => {
     const id = setInterval(() => setActive((i) => (i + 1) % slides.length), AUTOPLAY_MS);
@@ -137,11 +146,7 @@ const HeroSlider = () => {
 
           {!slides[active].note && (
             <div className="mt-14 grid grid-cols-3 gap-6 max-w-xl animate-fade-up [animation-delay:360ms]">
-              {[
-                ["2016", "Established"],
-                ["2nd", "Position in FBISE SSC"],
-                ["98%", "Top Class 10 Result"],
-              ].map(([n, l]) => (
+              {stats.map(([n, l]) => (
                 <div key={l} className="border-l-2 border-accent pl-4">
                   <div className="font-display text-3xl md:text-4xl font-bold lining-nums text-accent">{n}</div>
                   <div className="text-xs uppercase tracking-wider text-primary-foreground/70 mt-1">

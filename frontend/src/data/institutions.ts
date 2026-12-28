@@ -1,6 +1,7 @@
 import schoolImg from "@/assets/school.jpg";
 import collegeImg from "@/assets/college.jpg";
 import academyImg from "@/assets/academy.jpg";
+import { ACADEMY_TIMING } from "@/lib/academyContact";
 
 export type Institution = {
   slug: string;
@@ -94,10 +95,10 @@ export const institutions: Institution[] = [
       "Visual aids and interactive tools in classrooms",
       "Safe, disciplined, clean and organized campus",
       "Regular class tests and full-length papers",
-      "QR code attendance, visible to parents online",
+      "AI attendance, visible to parents online",
       "Results on the web portal and app",
     ],
-    timings: [],
+    timings: [{ label: "Classes", hours: ACADEMY_TIMING }],
     image: academyImg,
   },
 ];

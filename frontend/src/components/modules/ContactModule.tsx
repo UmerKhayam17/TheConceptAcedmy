@@ -3,11 +3,12 @@ import { Card } from "@/components/ui/card";
 import ParentMobileContact from "@/components/modules/parent/ParentMobileContact";
 import { useAuth } from "@/hooks/useAuth";
 import { cn } from "@/lib/utils";
+import { ACADEMY_ADDRESS, ACADEMY_TIMING } from "@/lib/academyContact";
 
 const PHONES = [
   { number: "0301-1009989" },
   { number: "0300-1009989" },
-  { number: "0332-2009989", note: "From 04:30 to 09:00 p.m." },
+  { number: "0332-2009989", note: "4:45 PM to 9:00 PM" },
 ];
 
 export default function ContactModule() {
@@ -95,11 +96,11 @@ export default function ContactModule() {
               <span className="grid h-10 w-10 place-items-center rounded-xl bg-[#DBEAFE] text-[#0867cc]">
                 <Clock className="h-5 w-5" />
               </span>
-              <h2 className="font-semibold text-primary">Hours</h2>
+              <h2 className="font-semibold text-primary">Timing and address</h2>
             </div>
             <ul className="space-y-1.5 text-sm text-muted-foreground">
-              <li>Morning · 8:00 AM – 2:00 PM</li>
-              <li>Evening · 4:00 PM – 9:00 PM</li>
+              <li>{ACADEMY_TIMING}</li>
+              <li>{ACADEMY_ADDRESS}</li>
             </ul>
           </Card>
         </div>

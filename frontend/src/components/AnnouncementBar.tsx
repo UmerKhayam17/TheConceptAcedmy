@@ -1,15 +1,17 @@
-import { BookOpenCheck, GraduationCap, School, Smartphone, Trophy } from "lucide-react";
+import { useTopAchievements } from "@/hooks/useAchievers";
+import { BookOpenCheck, GraduationCap, School, Smartphone, Trophy, type LucideIcon } from "lucide-react";
+
+type Item = { icon: LucideIcon; text: string };
 
 /** No dates here, so the bar does not go out of date. */
-const items = [
+const items: Item[] = [
   { icon: GraduationCap, text: "Admissions Open: Classes 9 to 12, MDCAT and ECAT" },
-  { icon: Trophy, text: "2nd Position in FBISE SSC Exams 2023-24" },
   { icon: BookOpenCheck, text: "Crash Program: Revision and Test Series for Board Exams" },
   { icon: Smartphone, text: "Attendance and Results Online for Parents" },
   { icon: School, text: "The Concept School and College: Coming Soon" },
 ];
 
-const Row = ({ ariaHidden = false }: { ariaHidden?: boolean }) => (
+const Row = ({ items, ariaHidden = false }: { items: Item[]; ariaHidden?: boolean }) => (
   <div
     aria-hidden={ariaHidden}
     className="flex shrink-0 items-center gap-12 px-6"
@@ -24,15 +26,19 @@ const Row = ({ ariaHidden = false }: { ariaHidden?: boolean }) => (
   </div>
 );
 
-const AnnouncementBar = () => (
+const AnnouncementBar = () => {
+  const { positionText } = useTopAchievements();
+  const shown = positionText ? [items[0], { icon: Trophy, text: positionText }, ...items.slice(1)] : items;
+  return (
   <div className="bg-primary text-primary-foreground border-b border-primary-glow/40">
     <div className="relative overflow-hidden mask-fade-x">
       <div className="flex w-max animate-marquee py-2.5">
-        <Row />
-        <Row ariaHidden />
+        <Row items={shown} />
+        <Row items={shown} ariaHidden />
       </div>
     </div>
   </div>
-);
+  );
+};
 
 export default AnnouncementBar;
