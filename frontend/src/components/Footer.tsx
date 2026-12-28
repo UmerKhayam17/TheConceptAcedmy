@@ -1,6 +1,13 @@
 import { Link } from "react-router-dom";
 import { Mail, Phone, Clock, MapPin, Facebook, Instagram, Youtube } from "lucide-react";
 import logo from "@/assets/logo.png";
+import { FACEBOOK_URL, INSTAGRAM_URL, YOUTUBE_URL } from "@/lib/socialLinks";
+
+const socialLinks = [
+  { label: "Facebook", href: FACEBOOK_URL, icon: Facebook },
+  { label: "Instagram", href: INSTAGRAM_URL, icon: Instagram },
+  { label: "YouTube", href: YOUTUBE_URL, icon: Youtube },
+];
 
 const Footer = () => {
   return (
@@ -18,11 +25,14 @@ const Footer = () => {
             A complete educational ecosystem nurturing minds from foundation to professional excellence — School, College & Academy under one trusted brand.
           </p>
           <div className="flex gap-3 mt-6">
-            {[Facebook, Instagram, Youtube].map((Icon, i) => (
+            {socialLinks.map(({ label, href, icon: Icon }) => (
               <a
-                key={i}
-                href="#"
-                aria-label="Social media"
+                key={label}
+                href={href || undefined}
+                target="_blank"
+                rel="noreferrer"
+                title={label}
+                aria-label={href ? `The Concept Academy on ${label} (opens in a new tab)` : label}
                 className="h-9 w-9 grid place-items-center rounded-full bg-primary-foreground/10 hover:bg-accent hover:text-accent-foreground transition-smooth"
               >
                 <Icon className="h-4 w-4" />

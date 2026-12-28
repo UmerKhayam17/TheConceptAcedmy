@@ -1,4 +1,5 @@
 import { Facebook, LogOut, Moon, Share2, ShieldCheck, User, UserRound, X } from "lucide-react";
+import { FACEBOOK_URL } from "@/lib/socialLinks";
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 import { SheetClose } from "@/components/ui/sheet";
@@ -105,7 +106,7 @@ export default function TeacherMobileSidebar({ user, onClose }: { user: SessionU
             <RowDivider />
             <NavRow icon={<ShieldCheck className="h-[18px] w-[18px]" strokeWidth={2} />} label="Privacy Policy" disabled />
             <RowDivider />
-            <NavRow icon={<Facebook className="h-[18px] w-[18px]" strokeWidth={2} />} label="Facebook Rate Us" disabled />
+            <NavRow icon={<Facebook className="h-[18px] w-[18px]" strokeWidth={2} />} label="Facebook Rate Us" external={FACEBOOK_URL} onClick={onClose} />
           </MenuCard>
         </section>
 

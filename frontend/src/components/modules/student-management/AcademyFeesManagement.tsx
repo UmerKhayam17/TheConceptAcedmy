@@ -26,7 +26,6 @@ import {
   Settings2,
   ShieldCheck,
   User,
-  Download,
   Eye,
   FileText,
   ImageIcon,
@@ -45,7 +44,7 @@ import {
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { DateRangePickerField } from "@/components/ui/date-range-picker";
-import { localTodayYmd } from "@/lib/localDate";
+import { localDateYmd, localTodayYmd } from "@/lib/localDate";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -1061,6 +1060,15 @@ export default function AcademyFeesManagement({
       .sort((a, b) => a.year - b.year || a.month - b.month);
   }, [payHistory]);
 
+  /** Fees this student has already paid, newest month first (not the one being edited). */
+  const paidForPay = useMemo(
+    () =>
+      (payHistory?.records || [])
+        .filter((r) => r.status === "paid" && r.amount > 0 && r._id !== payRecord?._id)
+        .sort((a, b) => b.year - a.year || b.month - a.month),
+    [payHistory, payRecord?._id]
+  );
+
   const payApplicableCharges = useMemo(
     () =>
       applicableChargesForFees(
@@ -1766,7 +1774,7 @@ export default function AcademyFeesManagement({
     6 + // receipt, period, type, amount, status, actions
     (childScoped ? 0 : 3) + // student, father, class
     (showPaidPaymentCols ? 3 : 0) +
-    (showPendingMonthsCol ? 1 : 0);
+    (showPendingMonthsCol ? 2 : 0); // paid months, pending months
 
   const paidExportParams = useMemo<PaidFeeExportParams>(
     () => ({
@@ -2015,8 +2023,8 @@ export default function AcademyFeesManagement({
                   className={cn(
                     "grid items-end gap-3 grid-cols-1 min-[480px]:grid-cols-2",
                     lockedStatus
-                      ? "xl:grid-cols-[minmax(18rem,1.15fr)_repeat(2,minmax(0,1fr))_minmax(0,1.3fr)]"
-                      : "xl:grid-cols-[minmax(18rem,1.15fr)_repeat(3,minmax(0,1fr))_minmax(0,1.3fr)]",
+                      ? "xl:grid-cols-[minmax(21.5rem,1.15fr)_repeat(2,minmax(0,1fr))_minmax(0,1.3fr)]"
+                      : "xl:grid-cols-[minmax(21.5rem,1.15fr)_repeat(3,minmax(0,1fr))_minmax(0,1.3fr)]",
                   )}
                 >
                   <FeeFilterField label="Paid from / to">
@@ -2024,7 +2032,7 @@ export default function AcademyFeesManagement({
                       from={rangeFrom}
                       to={rangeTo}
                       onChange={setRange}
-                      className="h-9"
+                      className="h-9 gap-1.5 border border-border px-2.5 hover:bg-primary/5 hover:text-foreground"
                     />
                   </FeeFilterField>
                   <FeeFilterField label="Class">
@@ -2098,12 +2106,13 @@ export default function AcademyFeesManagement({
             ((showBulkActions &&
               (canGenerate || caps.canView || caps.canEdit || caps.canCreate)) ||
               (paidOnlyView && caps.canView)) && (
-              <div className="mt-3 grid grid-cols-1 gap-2 border-t border-border pt-3 sm:flex sm:flex-wrap sm:items-center sm:justify-end">
+              <div className="mt-3 grid grid-cols-2 gap-2 border-t border-border pt-3 sm:flex sm:flex-wrap sm:items-center sm:justify-end [&>*:last-child:nth-child(odd)]:col-span-2">
                 {paidOnlyView && caps.canView && (
                   <div className="w-full sm:w-auto">
                     <DefaulterListDownload
                       variant="default"
-                      className="w-full justify-center sm:w-auto"
+                      size="default"
+                      className="h-10 w-full justify-center gap-1.5 rounded-md border px-2 shadow-none sm:h-9 sm:w-auto sm:gap-2 sm:px-3.5"
                       label="Paid report"
                       exporting={exportingPaidReport}
                       reportKinds={[
@@ -2123,7 +2132,7 @@ export default function AcademyFeesManagement({
                   <Button
                     type="button"
                     variant="outline"
-                    className="h-10 w-full justify-center gap-1.5 rounded-md border-border bg-background px-3 text-sm font-medium text-foreground hover:bg-muted hover:text-foreground sm:h-9 sm:w-auto sm:whitespace-nowrap"
+                    className="h-10 w-full justify-center gap-2 rounded-md border border-border bg-background px-2 text-sm font-medium text-foreground shadow-none hover:border-primary/40 hover:bg-primary/5 hover:text-foreground sm:h-9 sm:w-auto sm:px-3.5"
                     onClick={() => setAdvanceOpen(true)}
                   >
                     <CalendarRange className="h-4 w-4 shrink-0 text-primary" />
@@ -2134,7 +2143,7 @@ export default function AcademyFeesManagement({
                   <Button
                     type="button"
                     variant="outline"
-                    className="h-10 w-full justify-center gap-1.5 rounded-md border-border bg-background px-3 text-sm font-medium text-foreground hover:bg-muted hover:text-foreground sm:h-9 sm:w-auto sm:whitespace-nowrap"
+                    className="h-10 w-full justify-center gap-2 rounded-md border border-border bg-background px-2 text-sm font-medium text-foreground shadow-none hover:border-primary/40 hover:bg-primary/5 hover:text-foreground sm:h-9 sm:w-auto sm:px-3.5"
                     onClick={() => setEnrollmentWizardOpen(true)}
                   >
                     <Receipt className="h-4 w-4 shrink-0 text-primary" />
@@ -2143,11 +2152,12 @@ export default function AcademyFeesManagement({
                 )}
                 {showBulkActions && canGenerate && (
                   <Button
-                    className="h-10 w-full shrink-0 justify-center gap-1.5 rounded-md bg-primary px-3 text-sm font-medium text-primary-foreground hover:bg-primary/90 sm:h-9 sm:w-auto sm:whitespace-nowrap"
+                    className="h-10 w-full shrink-0 justify-center gap-2 rounded-md bg-primary px-2 text-sm font-medium text-primary-foreground shadow-none hover:bg-primary/90 sm:h-9 sm:w-auto sm:px-3.5"
+                    title="Creates the monthly fee vouchers for the chosen month"
                     disabled={genMut.isPending}
                     onClick={() => genMut.mutate()}
                   >
-                    <Download className="h-4 w-4 shrink-0" />
+                    {genMut.isPending ? <Loader2 className="h-4 w-4 shrink-0 animate-spin" /> : <FileText className="h-4 w-4 shrink-0" />}
                     {genMut.isPending ? "Generating…" : "Generate Report"}
                   </Button>
                 )}
@@ -2167,7 +2177,8 @@ export default function AcademyFeesManagement({
                 {showBulkActions && !studentId && caps.canView && (
                   <div className="w-full sm:w-auto">
                     <DefaulterListDownload
-                      className="w-full justify-center sm:w-auto"
+                      size="default"
+                      className="h-10 w-full justify-center gap-1.5 rounded-md border px-2 shadow-none sm:h-9 sm:w-auto sm:gap-2 sm:px-3.5"
                       label="Print / Export"
                       exporting={exportingMonthWise ?? exportingClassAccounts ?? exportingClassCollection}
                       reportKinds={[
@@ -2254,7 +2265,10 @@ export default function AcademyFeesManagement({
                   <th className="text-left p-2.5 font-medium whitespace-nowrap">Payment date</th>
                 )}
                 {showPendingMonthsCol && (
-                  <th className="text-left p-2.5 font-medium">Pending months</th>
+                  <>
+                    <th className="text-left p-2.5 font-medium whitespace-nowrap">Previous paid</th>
+                    <th className="text-left p-2.5 font-medium">Pending months</th>
+                  </>
                 )}
                 <th className="text-right p-2.5 font-medium whitespace-nowrap min-w-[5.5rem]">Actions</th>
               </tr>
@@ -2402,6 +2416,28 @@ export default function AcademyFeesManagement({
                           : r.status === "paid"
                             ? "—"
                             : null}
+                      </td>
+                    )}
+                    {showPendingMonthsCol && (
+                      <td className="p-2.5 whitespace-nowrap">
+                        {r.previousPaid ? (
+                          <div
+                            title={r.previousPaid.paidAt ? `Paid on ${formatDate(localDateYmd(new Date(r.previousPaid.paidAt)))}` : undefined}
+                          >
+                            <p className="font-semibold">{r.previousPaid.period}</p>
+                            <p className="text-xs tabular-nums opacity-80">{formatPkr(r.previousPaid.amount)}</p>
+                            {(r.previousPaidCount || 0) > 1 && (
+                              <p className="text-xs opacity-80">{r.previousPaidCount} paid so far</p>
+                            )}
+                          </div>
+                        ) : (
+                          <span className="text-muted-foreground">—</span>
+                        )}
+                        {r.status !== "paid" && (r.laterPaidCount || 0) > 0 && (
+                          <p className="text-xs opacity-80">
+                            {r.laterPaidCount} later month{r.laterPaidCount === 1 ? "" : "s"} paid
+                          </p>
+                        )}
                       </td>
                     )}
                     {showPendingMonthsCol && (
@@ -2842,6 +2878,54 @@ export default function AcademyFeesManagement({
                         {formatPkr(originalTotal)}
                       </span>
                     </div>
+                  </PaySection>
+
+                  <PaySection
+                    icon={CheckCircle2}
+                    title="Previous Paid Fees"
+                    action={
+                      paidForPay.length > 0 ? (
+                        <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-medium text-emerald-800">
+                          {paidForPay.length} paid ·{" "}
+                          {formatPkr(paidForPay.reduce((sum, fee) => sum + (received(fee) || fee.amount), 0))}
+                        </span>
+                      ) : undefined
+                    }
+                  >
+                    {payHistoryLoading ? (
+                      <p className="px-4 py-3 text-muted-foreground">Loading paid fees…</p>
+                    ) : !payHistory ? (
+                      <p className="px-4 py-3 text-muted-foreground">Could not load paid fees.</p>
+                    ) : paidForPay.length === 0 ? (
+                      <p className="px-4 py-3 text-muted-foreground">No fees paid yet.</p>
+                    ) : (
+                      <ul className="max-h-56 divide-y overflow-y-auto">
+                        {paidForPay.map((fee) => (
+                          <li key={fee._id} className="flex items-center justify-between gap-3 px-4 py-2.5">
+                            <span className="min-w-0">
+                              <span className="font-medium">{periodLabel(fee)}</span>
+                              {fee.paidInAdvance && (
+                                <span className="ml-2 rounded-full bg-sky-100 px-2 py-0.5 text-xs font-medium text-sky-700">
+                                  Advance
+                                </span>
+                              )}
+                              <span className="mt-0.5 block text-xs text-muted-foreground">
+                                {[
+                                  fee.feeType === "stationery" ? "Stationery" : "",
+                                  fee.paidAt ? `Paid on ${formatDate(localDateYmd(new Date(fee.paidAt)))}` : "Paid",
+                                  fee.paymentMethod ? fee.paymentMethod.replace(/_/g, " ") : "",
+                                ]
+                                  .filter(Boolean)
+                                  .join(" · ")}
+                              </span>
+                            </span>
+                            <span className="shrink-0 font-semibold tabular-nums text-emerald-700">
+                              {formatPkr(received(fee) || fee.amount)}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
                   </PaySection>
 
                   {!editingPaid && payModalMode === "pay" && payApplicableCharges.length > 0 && (

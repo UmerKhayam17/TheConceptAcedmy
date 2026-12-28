@@ -11,6 +11,8 @@ interface Slide {
   eyebrow: string;
   title: React.ReactNode;
   description: string;
+  /** Highlight box; takes the place of the numbers row on this slide. */
+  note?: { title: string; text: string };
   primary: { label: string; to: string };
   secondary: { label: string; to: string };
 }
@@ -31,16 +33,20 @@ const slides: Slide[] = [
   },
   {
     image: slide2,
-    eyebrow: "Modern Labs · Real Discovery",
+    eyebrow: "Read | Rise | Radiate",
     title: (
       <>
-        Curiosity Meets <span className="text-accent">World-Class</span> Facilities.
+        Building Foundations. <span className="text-accent">Shaping Futures.</span>
       </>
     ),
     description:
-      "Fully equipped science, computing and language labs across our campuses — built for hands-on learning and authentic scientific inquiry.",
-    primary: { label: "Explore Programs", to: "/programs" },
-    secondary: { label: "Visit a Campus", to: "/contact" },
+      "An educational vision dedicated to conceptual learning, academic excellence, innovation and the holistic development of learners.",
+    note: {
+      title: "Our Journey Begins with The Concept Academy",
+      text: "Established in Islamabad in 2016, The Concept Academy is the foundation of our broader educational vision.",
+    },
+    primary: { label: "Explore Our Academy", to: "/institutions/academy" },
+    secondary: { label: "Discover Our Vision", to: "/about" },
   },
   {
     image: slide3,
@@ -109,6 +115,12 @@ const HeroSlider = () => {
                 <p className="text-lg md:text-xl text-primary-foreground/85 mb-9 max-w-2xl text-balance animate-fade-up [animation-delay:120ms]">
                   {s.description}
                 </p>
+                {s.note && (
+                  <div className="mb-9 max-w-2xl rounded-2xl border border-primary-foreground/15 border-l-4 border-l-accent bg-primary-foreground/10 px-5 py-4 backdrop-blur-sm animate-fade-up [animation-delay:180ms]">
+                    <p className="font-display text-lg md:text-xl font-bold">{s.note.title}</p>
+                    <p className="mt-1 text-sm md:text-base text-primary-foreground/80">{s.note.text}</p>
+                  </div>
+                )}
                 <div className="flex flex-wrap gap-4 animate-fade-up [animation-delay:240ms]">
                   <Button asChild variant="hero" size="lg">
                     <Link to={s.primary.to}>
@@ -123,20 +135,22 @@ const HeroSlider = () => {
             ) : null
           )}
 
-          <div className="mt-14 grid grid-cols-3 gap-6 max-w-xl animate-fade-up [animation-delay:360ms]">
-            {[
-              ["3", "Institutions"],
-              ["20+", "Years of Trust"],
-              ["5,000+", "Alumni"],
-            ].map(([n, l]) => (
-              <div key={l} className="border-l-2 border-accent pl-4">
-                <div className="font-display text-3xl md:text-4xl font-bold text-accent">{n}</div>
-                <div className="text-xs uppercase tracking-wider text-primary-foreground/70 mt-1">
-                  {l}
+          {!slides[active].note && (
+            <div className="mt-14 grid grid-cols-3 gap-6 max-w-xl animate-fade-up [animation-delay:360ms]">
+              {[
+                ["3", "Institutions"],
+                ["20+", "Years of Trust"],
+                ["5,000+", "Alumni"],
+              ].map(([n, l]) => (
+                <div key={l} className="border-l-2 border-accent pl-4">
+                  <div className="font-display text-3xl md:text-4xl font-bold text-accent">{n}</div>
+                  <div className="text-xs uppercase tracking-wider text-primary-foreground/70 mt-1">
+                    {l}
+                  </div>
                 </div>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </div>
       </div>
 

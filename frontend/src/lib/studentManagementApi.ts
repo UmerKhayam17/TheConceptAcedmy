@@ -299,6 +299,11 @@ export interface AcademyFeeRecord {
   unpaidMonthCount?: number;
   unpaidFrom?: string;
   unpaidTo?: string;
+  /** Latest fee this student paid before this voucher's month. */
+  previousPaid?: { period: string; amount: number; paidAt?: string };
+  /** Fees paid before / after this voucher's month. */
+  previousPaidCount?: number;
+  laterPaidCount?: number;
 }
 
 export interface AcademyTimetableSlot {
@@ -1659,6 +1664,8 @@ export interface AdvanceFeeQuote {
   sessionName: string;
   months: AdvanceFeeMonth[];
   dues: { count: number; total: number };
+  /** Still owed on the admission voucher; advance months open once this is 0. */
+  admissionDue: number;
 }
 
 /** Upcoming months this student can pay now, with the fee of each. */

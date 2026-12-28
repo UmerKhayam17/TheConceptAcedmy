@@ -130,7 +130,8 @@ function AdvanceFeeForm({ sessionId, onClose }: { sessionId?: string; onClose: (
   });
 
   const quote = quoteQ.data;
-  const payable = (quote?.months || []).filter((m) => m.status === "available" && m.amount > 0);
+  const admissionDue = quote?.admissionDue || 0;
+  const payable = admissionDue > 0 ? [] : (quote?.months || []).filter((m) => m.status === "available" && m.amount > 0);
   const selected = payable.slice(0, count);
   const total = selected.reduce((sum, m) => sum + m.amount, 0);
 
@@ -364,7 +365,20 @@ function AdvanceFeeForm({ sessionId, onClose }: { sessionId?: string; onClose: (
             {quoteQ.isLoading ? <p className="text-sm text-muted-foreground">Loading months…</p> : null}
             {quoteQ.isError ? <p className="text-sm text-destructive">{(quoteQ.error as Error).message}</p> : null}
 
-            {quote && quote.dues.count > 0 ? (
+            {admissionDue > 0 ? (
+              <div className="flex gap-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+                <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" />
+                <div className="space-y-1">
+                  <p className="font-semibold">Collect the admission fee first</p>
+                  <p>
+                    <strong>{formatPkr(admissionDue)}</strong> of the admission fee is not paid yet. Collect it with{" "}
+                    <strong>Record payment</strong> on the Fees page, then come back to collect advance months.
+                  </p>
+                </div>
+              </div>
+            ) : null}
+
+            {quote && !admissionDue && quote.dues.count > 0 ? (
               <p className="flex gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2.5 text-sm text-amber-900">
                 <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
                 <span>
@@ -374,7 +388,7 @@ function AdvanceFeeForm({ sessionId, onClose }: { sessionId?: string; onClose: (
               </p>
             ) : null}
 
-            {quote && payable.length === 0 ? (
+            {quote && !admissionDue && payable.length === 0 ? (
               <p className={cn(sectionCardClass, "text-sm text-muted-foreground")}>
                 {quote.monthlyAmount <= 0
                   ? "This student has no monthly fee to collect."
@@ -513,7 +527,7 @@ function AdvanceFeeForm({ sessionId, onClose }: { sessionId?: string; onClose: (
         <Button variant="outline" className={cancelBtnClass} onClick={onClose}>
           Cancel
         </Button>
-        {student ? (
+        {student && !admissionDue ? (
           <Button
             className={primaryBtnClass}
             disabled={!selected.length || !paidAt || quoteQ.isFetching || payMut.isPending}

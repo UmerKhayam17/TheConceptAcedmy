@@ -1118,12 +1118,54 @@ async function listFeeRecords({
   ]);
   const order = new Map(ids.map((id, index) => [String(id), index]));
   const sorted = docs.sort((a, b) => (order.get(String(a._id)) ?? 0) - (order.get(String(b._id)) ?? 0));
-  const items = await attachUnpaidMonthCounts(sorted);
+  const items = await attachPreviousPaid(await attachUnpaidMonthCounts(sorted));
 
   return {
     items,
     pagination: { page: Math.max(1, page), limit: perPage, total, pages: Math.ceil(total / perPage) || 1 },
   };
+}
+
+/** Order of vouchers in time; admission comes before the same month's other fees. */
+const voucherRank = (r) => (Number(r.year) * 12 + Number(r.month)) * 2 + (r.feeType === 'admission' ? 0 : 1);
+
+/** Adds the student's latest fee paid before each row's month, and how many are paid before / after it. */
+async function attachPreviousPaid(rows) {
+  const studentKey = (row) => String(row.studentId?._id || row.studentId || '');
+  const studentIds = [...new Set(rows.map(studentKey).filter(Boolean))];
+  if (!studentIds.length) return rows;
+  const paid = await AcademyFeeRecord.find({
+    studentId: { $in: studentIds },
+    status: 'paid',
+    feeType: { $in: ['monthly', 'admission'] },
+    amount: { $gt: 0 },
+  })
+    .select('studentId month year feeType amount paidAmount paidAt')
+    .lean();
+  const byStudent = new Map();
+  for (const fee of paid) {
+    const key = String(fee.studentId);
+    if (!byStudent.has(key)) byStudent.set(key, []);
+    byStudent.get(key).push(fee);
+  }
+  for (const list of byStudent.values()) list.sort((a, b) => voucherRank(b) - voucherRank(a));
+
+  for (const row of rows) {
+    const fees = byStudent.get(studentKey(row)) || [];
+    const rank = voucherRank(row);
+    const before = fees.filter((fee) => voucherRank(fee) < rank);
+    row.previousPaidCount = before.length;
+    row.laterPaidCount = fees.filter((fee) => voucherRank(fee) > rank).length;
+    if (before.length) {
+      const [last] = before;
+      row.previousPaid = {
+        period: periodText(last.month, last.year, last.feeType),
+        amount: Number(last.paidAmount) || Number(last.amount) || 0,
+        paidAt: last.paidAt,
+      };
+    }
+  }
+  return rows;
 }
 
 async function attachUnpaidMonthCounts(docs) {
@@ -2235,6 +2277,10 @@ async function getAdvanceFeeQuote(studentId) {
       count: dues.length,
       total: roundMoney(dues.reduce((sum, r) => sum + feeBalance(r), 0)),
     },
+    /** Still owed on the admission voucher; advance months open once this is 0. */
+    admissionDue: roundMoney(
+      records.filter((r) => r.feeType === 'admission').reduce((sum, r) => sum + feeBalance(r), 0)
+    ),
   };
 }
 
@@ -2244,6 +2290,9 @@ async function getAdvanceFeeQuote(studentId) {
  */
 async function collectAdvanceFees({ studentId, months, expectedTotal, ...payment }, userId, slipFile) {
   const quote = await getAdvanceFeeQuote(studentId);
+  if (quote.admissionDue > 0) {
+    throw new ApiError(400, 'Collect the admission fee first. Advance fee can be paid after that');
+  }
   const wanted = [];
   for (const { month, year } of months) {
     const label = `${MONTH_NAMES[month - 1]} ${year}`;

@@ -12,6 +12,8 @@ export type Institution = {
   facilities: string[];
   timings: { label: string; hours: string }[];
   image: string;
+  /** Set while the institution is planned but not open yet: its Home page card shows "Coming soon" with this text. */
+  comingSoon?: string;
 };
 
 export const institutions: Institution[] = [
@@ -41,6 +43,7 @@ export const institutions: Institution[] = [
       { label: "Office", hours: "Monday – Saturday · 8:00 AM – 5:00 PM" },
     ],
     image: schoolImg,
+    comingSoon: "Part of our future vision: a school that builds strong foundations.",
   },
   {
     slug: "college",
@@ -68,6 +71,7 @@ export const institutions: Institution[] = [
       { label: "Evening Session", hours: "Monday – Saturday · 4:00 PM – 7:00 PM" },
     ],
     image: collegeImg,
+    comingSoon: "Part of our future vision: a college that prepares future generations.",
   },
   {
     slug: "academy",

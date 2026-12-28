@@ -14,6 +14,7 @@ import {
   UserRound,
   X,
 } from "lucide-react";
+import { FACEBOOK_URL } from "@/lib/socialLinks";
 import { Switch } from "@/components/ui/switch";
 import { SheetClose } from "@/components/ui/sheet";
 import type { SessionUser } from "@/lib/auth";
@@ -231,7 +232,8 @@ export default function ParentMobileSidebar({
             <NavRow
               icon={<Facebook className="h-[18px] w-[18px]" strokeWidth={2} />}
               label="Facebook Rate Us"
-              disabled
+              external={FACEBOOK_URL}
+              onClick={onClose}
             />
           </MenuCard>
         </section>

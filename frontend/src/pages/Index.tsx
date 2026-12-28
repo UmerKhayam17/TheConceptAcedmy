@@ -21,11 +21,14 @@ import { fetchPublicBlogs } from "@/lib/blogApi";
 const whyUs = [
   { icon: Trophy, title: "Proven Results", description: "Consistent board toppers and high MDCAT/ECAT acceptance rates year after year." },
   { icon: Users, title: "Expert Faculty", description: "Vetted, experienced mentors who treat teaching as a craft, not a job." },
-  { icon: Microscope, title: "Modern Facilities", description: "Smart classrooms, fully-equipped labs, and well-stocked libraries across campuses." },
-  { icon: ShieldCheck, title: "Safe Environment", description: "Monitored campuses, vetted staff, and a culture of respect and discipline." },
+  { icon: Microscope, title: "Modern Facilities", description: "Smart classrooms, fully-equipped labs and a well-stocked library." },
+  { icon: ShieldCheck, title: "Safe Environment", description: "A monitored campus, vetted staff, and a culture of respect and discipline." },
   { icon: HeartHandshake, title: "Personal Mentorship", description: "Small cohorts and one-to-one guidance to ensure no student is left behind." },
   { icon: Sparkles, title: "Holistic Growth", description: "Academics, character, sports, and creativity — we develop the whole student." },
 ];
+
+/** The open institution first, then the planned ones. */
+const homeInstitutions = [...institutions].sort((a, b) => Number(!!a.comingSoon) - Number(!!b.comingSoon));
 
 const programs = [
   { icon: BookOpen, title: "Foundation School", description: "Pre-Nursery through Matric with a modern integrated curriculum.", level: "School" },
@@ -67,28 +70,34 @@ const Index = () => {
               About The Concept
             </span>
             <h2 className="font-display text-3xl md:text-5xl font-bold text-primary mb-6 text-balance">
-              One trusted brand. <span className="text-accent">Three institutions.</span> A complete journey.
+              <span className="block">One vision.</span>
+              <span className="block text-accent">A strong foundation.</span>
+              <span className="block">A future of possibilities.</span>
             </h2>
             <p className="text-muted-foreground text-lg leading-relaxed mb-5">
-              The Concept Educational System is a unified ecosystem of three flagship institutions in Islamabad — a foundation School, a results-driven College, and a competitive-exam Academy.
+              The Concept Educational System is an evolving educational vision rooted in the belief that quality education builds strong foundations for a successful future.
+            </p>
+            <p className="text-muted-foreground leading-relaxed mb-5">
+              Our journey began in 2016 with The Concept Academy in Islamabad, dedicated to conceptual learning, academic excellence and student development.
             </p>
             <p className="text-muted-foreground leading-relaxed mb-8">
-              From a child's first day in pre-nursery to a young adult's MDCAT or CSS success, our students grow within one consistent culture of academic excellence, character, and care.
+              With a vision to expand into school and college education, we aspire to build an integrated educational system that develops knowledge, character, creativity and lifelong learning.
             </p>
             <Button asChild variant="default" size="lg">
               <Link to="/about">Read Our Story <ArrowRight className="h-4 w-4" /></Link>
             </Button>
           </div>
-          <div className="grid grid-cols-2 gap-5">
+          <div className="grid grid-cols-2 gap-4 sm:gap-5">
             {[
-              ["20+", "Years of Excellence"],
-              ["3", "Specialised Institutions"],
-              ["5,000+", "Successful Alumni"],
-              ["200+", "Expert Faculty"],
-            ].map(([n, l], i) => (
-              <div key={l} className="bg-card border border-border rounded-2xl p-7 shadow-card hover:shadow-elegant hover:-translate-y-1 transition-smooth animate-fade-up" style={{ animationDelay: `${i * 80}ms` }}>
-                <div className="font-display text-4xl md:text-5xl font-bold text-primary">{n}</div>
-                <div className="text-sm text-muted-foreground mt-1">{l}</div>
+              { value: "2016", label: "Our Beginning", text: "Established in Islamabad" },
+              { value: "01", label: "Founding Institution", text: "The Concept Academy" },
+              { value: "School", label: "Future Vision", text: "Building Strong Foundations", future: true },
+              { value: "College", label: "Future Vision", text: "Preparing Future Generations", future: true },
+            ].map((c, i) => (
+              <div key={c.value} className="bg-card border border-border rounded-2xl p-5 sm:p-7 shadow-card hover:shadow-elegant hover:-translate-y-1 transition-smooth animate-fade-up" style={{ animationDelay: `${i * 80}ms` }}>
+                <div className={`font-display text-3xl md:text-4xl font-bold lining-nums ${c.future ? "text-accent" : "text-primary"}`}>{c.value}</div>
+                <div className="text-sm font-semibold text-foreground mt-2">{c.label}</div>
+                <div className="text-sm text-muted-foreground mt-0.5">{c.text}</div>
               </div>
             ))}
           </div>
@@ -100,16 +109,17 @@ const Index = () => {
         <div className="container">
           <SectionHeading
             eyebrow="Our Institutions"
-            title="Three campuses. One philosophy."
-            description="Each institution stands on its own merit while drawing strength from a shared standard of excellence."
+            title="One academy today. A wider vision ahead."
+            description="Our journey began with The Concept Academy in 2016. A school and a college are the next steps in our vision."
           />
           <div className="grid md:grid-cols-3 gap-7">
-            {institutions.map((inst, i) => (
+            {homeInstitutions.map((inst, i) => (
               <InstitutionCard
                 key={inst.slug}
                 title={inst.title}
-                tagline={inst.tagline.split("·")[0].trim()}
-                description={inst.shortDescription}
+                tagline={inst.comingSoon ? "Future Vision" : inst.tagline.split("·")[0].trim()}
+                description={inst.comingSoon ?? inst.shortDescription}
+                comingSoon={!!inst.comingSoon}
                 image={inst.image}
                 to={`/institutions/${inst.slug}`}
                 index={i}
@@ -125,7 +135,7 @@ const Index = () => {
           <SectionHeading
             eyebrow="Why Choose Us"
             title="An education built on substance, not slogans."
-            description="Six reasons families across Islamabad have trusted The Concept for over two decades."
+            description="Six reasons families across Islamabad have trusted The Concept since 2016."
           />
           <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
             {whyUs.map((w, i) => (

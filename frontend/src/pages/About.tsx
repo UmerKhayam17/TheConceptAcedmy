@@ -41,12 +41,12 @@ const About = () => (
   <>
     <SEO
       title="About Us — The Concept Educational System"
-      description="Learn about The Concept Educational System — our story, vision, mission, and a personal message from CEO Mian Imran Khaliq."
+      description="Learn about The Concept Educational System — our story, vision, mission, and a personal message from Founder and CEO Mian Imran Khaliq."
     />
     <PageHeader
       eyebrow="About"
-      title="Two decades of building futures."
-      description="The Concept Educational System is more than a brand — it is a community committed to academic excellence, character, and the genuine success of every student."
+      title={<>One&nbsp;Vision. <span className="text-accent">Strong&nbsp;Foundations.</span> Brighter&nbsp;Futures.</>}
+      description="The Concept Educational System is more than an educational initiative. It is a vision built on academic excellence, strong values and meaningful learning. Beginning with The Concept Academy in 2016, we aspire to create educational opportunities that empower learners, shape character and inspire generations."
     />
 
     {/* Intro */}
@@ -116,7 +116,7 @@ const About = () => (
             <div className="absolute -inset-4 bg-gold-gradient rounded-3xl rotate-3 opacity-20" />
             <img
               src={ceo}
-              alt="Mian Imran Khaliq, CEO of The Concept Educational System"
+              alt="Mian Imran Khaliq, Founder and CEO of The Concept Educational System"
               loading="lazy"
               width={768}
               height={896}
@@ -126,25 +126,25 @@ const About = () => (
         </div>
         <div className="lg:col-span-3">
           <span className="inline-block text-xs uppercase tracking-[0.25em] text-accent font-semibold mb-3">
-            Message from the CEO
+            Message from the Founder &amp; CEO
           </span>
           <h2 className="font-display text-3xl md:text-4xl font-bold text-primary mb-6 text-balance">
-            "Every child who walks through our doors carries a future worth our very best work."
+            "Every student is seen. Every potential is boosted. Every dream is taken seriously."
           </h2>
           <div className="space-y-4 text-muted-foreground leading-relaxed">
             <p>
-              At The Concept, we have always believed that education is a deeply personal responsibility. It is not enough to teach a syllabus — we must teach the student. We must understand who they are, what they dream of, and what stands in their way.
+              In 2016, I founded The Concept Academy not just as an institution, but as a mission. With over 20 years in education, national curriculum development and textbook authorship, I had seen firsthand what our students truly needed: not just better grades, but better guidance, better mentorship and a better system.
             </p>
             <p>
-              For more than two decades, our teachers, mentors, and staff have committed themselves to that idea. The result is an institution where excellence is the standard, not the exception, and where every student is seen, heard, and supported.
+              Today, our academy stands out in Islamabad because we offer more than classrooms. We offer a complete academic ecosystem. Our council comprises leading educationists: curriculum developers, assessment experts, and authors affiliated with FBISE, NBF and the National Curriculum Council.
             </p>
             <p>
-              Whether your child is starting their very first class or preparing for the most competitive exams of their career, you have my personal commitment that they will receive an education worthy of their potential.
+              Together, we shape young minds not only to succeed in exams, but to lead with confidence, clarity and character. At The Concept Academy, every student is seen. Every potential is boosted. Every dream is taken seriously. We don't just prepare students for board exams or entry tests. We prepare them for life.
             </p>
           </div>
           <div className="mt-7 pt-6 border-t border-border">
             <div className="font-display text-xl font-bold text-primary">Mian Imran Khaliq</div>
-            <div className="text-sm text-muted-foreground">Chief Executive Officer · The Concept Educational System</div>
+            <div className="text-sm text-muted-foreground">Founder &amp; CEO · The Concept Educational System</div>
           </div>
         </div>
       </div>
