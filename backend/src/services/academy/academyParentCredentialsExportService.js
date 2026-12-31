@@ -91,7 +91,7 @@ async function loadParentRows(query = {}) {
   const emails = users.map((u) => String(u.email || '').trim().toLowerCase()).filter(Boolean);
   const students = emails.length
     ? await AcademyStudent.find({ guardianEmail: { $in: emails } })
-        .select('studentId studentName guardianEmail classId sectionId')
+        .select('studentId studentName guardianEmail classId sectionId status')
         .populate('classId', 'className')
         .populate('sectionId', 'sectionName')
         .lean()
@@ -108,6 +108,7 @@ async function loadParentRows(query = {}) {
     const row = {
       studentId: s.studentId,
       studentName: s.studentName,
+      status: s.status,
       classId: classId ? String(classId) : '',
       sectionId: sectionId ? String(sectionId) : '',
       className: s.classId?.className || '',
@@ -135,7 +136,10 @@ async function loadParentRows(query = {}) {
         email,
         phone: String(u.phone || '').trim(),
         password: String(u.issuedPassword || '').trim() || DEFAULT_PARENT_PASSWORD,
-        isActive: u.isActive !== false,
+        // Same rule as the Parents list: off, or every linked child inactive / suspended.
+        isActive:
+          u.isActive !== false &&
+          (!linked.length || linked.some((s) => !['inactive', 'suspended'].includes(s.status))),
         modules: moduleKeys(u.modulePermissions),
         linked,
       };

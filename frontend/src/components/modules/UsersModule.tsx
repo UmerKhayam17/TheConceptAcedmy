@@ -101,6 +101,17 @@ function isParentUser(user: StaffUser): boolean {
   return roleNameOf(user) === "parent";
 }
 
+/**
+ * Status shown in the lists. A parent counts as inactive when the account is off, or when
+ * every linked child is inactive / suspended. Parents with no linked child follow the account.
+ */
+function isShownActive(user: StaffUser): boolean {
+  if (!user.isActive) return false;
+  if (!isParentUser(user)) return true;
+  const kids = user.linkedStudents ?? [];
+  return !kids.length || kids.some((s) => s.status !== "inactive" && s.status !== "suspended");
+}
+
 function initialOf(name: string): string {
   const t = String(name || "").trim();
   return t ? t.charAt(0).toUpperCase() : "?";
@@ -384,7 +395,7 @@ function formatTableCell(user: StaffUser, key: UserFieldKey): React.ReactNode {
       </span>
     );
   }
-  if (key === "isActive") return <StatusBadge active={Boolean(user.isActive)} />;
+  if (key === "isActive") return <StatusBadge active={isShownActive(user)} />;
   if (key === "designation") {
     return (
       <span className="block max-w-[12rem] truncate" title={user.jobDescription || undefined}>
@@ -500,7 +511,7 @@ const UsersModule = ({
       : typeof u.role === "string"
         ? u.role
         : "",
-    u.isActive ? "active" : "inactive",
+    isShownActive(u) ? "active" : "inactive",
     u.payType === "percentage" ? "percentage" : "fixed",
     u.designation ?? "",
     u.jobDescription ?? "",
@@ -537,8 +548,9 @@ const UsersModule = ({
   const staffFiltered = useMemo(() => {
     return searchFiltered.filter((u) => {
       if (roleFilter && roleNameOf(u) !== roleFilter) return false;
-      if (statusFilter === "active" && !u.isActive) return false;
-      if (statusFilter === "inactive" && u.isActive) return false;
+      // Parents: inactive accounts stay hidden unless "Inactive" is picked.
+      if ((statusFilter === "active" || (isParentsScope && !statusFilter)) && !isShownActive(u)) return false;
+      if (statusFilter === "inactive" && isShownActive(u)) return false;
       if (payTypeFilter) {
         const pay = u.payType === "percentage" ? "percentage" : "fixed";
         if (pay !== payTypeFilter) return false;
@@ -610,7 +622,7 @@ const UsersModule = ({
       const blob = await exportParentCredentials({
         format,
         search: search.trim() || undefined,
-        status: statusFilter || undefined,
+        status: statusFilter || (isParentsScope ? "active" : undefined),
         classId: classFilter || undefined,
         sectionId: sectionFilter || undefined,
         module: moduleFilter || undefined,
@@ -828,7 +840,7 @@ const UsersModule = ({
 
   const stats = useMemo(() => {
     const total = staff.length;
-    const active = staff.filter((u) => u.isActive).length;
+    const active = staff.filter(isShownActive).length;
     const activePct = total ? Math.round((active / total) * 100) : 0;
     const teachers = staff.filter((u) => roleNameOf(u) === "teacher").length;
     const percentage = staff.filter((u) => u.payType === "percentage").length;
@@ -992,7 +1004,7 @@ const UsersModule = ({
             <PanelStatCard
               label="Inactive"
               value={staffLoading ? "…" : stats.total - stats.active}
-              hint="Disabled portals"
+              hint="Hidden from the list"
               icon={UserX}
               iconWrapClass="bg-[#fee2e2]"
               iconClass="text-[#dc2626]"
@@ -1067,12 +1079,12 @@ const UsersModule = ({
           ) : null}
           <select
             className={`${filterSelectClass} w-[10rem]`}
-            value={statusFilter}
+            value={isParentsScope && statusFilter === "active" ? "" : statusFilter}
             onChange={(e) => setStatusFilter(e.target.value as "" | "active" | "inactive")}
             aria-label="Status filter"
           >
-            <option value="">All Statuses</option>
-            <option value="active">Active</option>
+            <option value="">{isParentsScope ? "Active" : "All Statuses"}</option>
+            {isParentsScope ? null : <option value="active">Active</option>}
             <option value="inactive">Inactive</option>
           </select>
           {showPayTypeFilter ? (
