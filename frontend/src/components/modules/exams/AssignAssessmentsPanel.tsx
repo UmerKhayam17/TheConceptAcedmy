@@ -182,6 +182,9 @@ function subjectIdsForScope(
   return set;
 }
 
+/** "Left" groups (e.g. section "LEFT 9TH") hold students who have left; never offer them for new tests/exams. */
+const isLeftGroup = (name?: string) => /\bleft\b/i.test(name || "");
+
 function uniqueClassOptions(scopeRows: TeacherTestScopeAssignment[]) {
   const map = new Map<string, string>();
   for (const r of scopeRows) map.set(r.classId, r.className || r.classId);
@@ -1141,10 +1144,10 @@ function TestSubjectsDialog({
                 ? "Parents see this exam when every subject is approved."
                 : "Only subjects with all marks entered can be approved."}
             </span>
-            <div className="ml-auto flex gap-2">
+            <div className="flex w-full flex-wrap gap-2 sm:ml-auto sm:w-auto">
               <Button
                 size="sm"
-                className="h-8 gap-1.5"
+                className="h-8 min-w-[9rem] flex-1 gap-1.5 sm:flex-none"
                 disabled={!picked.size || approving}
                 onClick={() => void runApproval(true)}
               >
@@ -1154,7 +1157,7 @@ function TestSubjectsDialog({
               <Button
                 size="sm"
                 variant="outline"
-                className="h-8 border-amber-300 text-amber-800 hover:bg-amber-50"
+                className="h-8 min-w-[9rem] flex-1 border-amber-300 text-amber-800 hover:bg-amber-50 sm:flex-none"
                 disabled={!picked.size || approving}
                 onClick={() => void runApproval(false)}
               >
@@ -1347,10 +1350,12 @@ function AssignDialog({
     enabled: Boolean(classId),
   });
 
-  const classes = isTeacher ? uniqueClassOptions(scopeRows) : (allClasses as AcademyClass[]);
-  const sections = isTeacher
-    ? sectionOptionsForClass(scopeRows, classId)
-    : (allSections as AcademySection[]);
+  const classes = (isTeacher ? uniqueClassOptions(scopeRows) : (allClasses as AcademyClass[])).filter(
+    (c) => !isLeftGroup(c.className),
+  );
+  const sections = (
+    isTeacher ? sectionOptionsForClass(scopeRows, classId) : (allSections as AcademySection[])
+  ).filter((s) => !isLeftGroup(s.sectionName));
   const hasDisciplines = (disciplines as AcademyDiscipline[]).length > 0;
 
   const sectionNameById = useMemo(
