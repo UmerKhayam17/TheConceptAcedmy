@@ -325,7 +325,7 @@ export default function AssignAssessmentsPanel({
   const publishedCount = assignments.filter((a) => a.status === "published").length;
 
   const filtered = useMemo(() => {
-    return assignments.filter((a) => {
+    const list = assignments.filter((a) => {
       if (classFilter && idOf(a.classId) !== classFilter) return false;
       if (sectionFilter) {
         // Assignments with no section apply to every section of the class.
@@ -344,7 +344,21 @@ export default function AssignAssessmentsPanel({
         ASSESSMENT_TYPE_LABELS[a.assessmentType as AssessmentType],
       ]);
     });
-  }, [assignments, search, classFilter, sectionFilter, statusFilter]);
+    if (!isTeacher) return list;
+    // Teachers: tests with a paper today first, then the most recent; not-yet-due ones last (soonest first).
+    const today = localYmd(new Date());
+    const keyOf = (a: AssessmentAssignment) => {
+      const dates = (a.papers || []).map(paperDate).filter(Boolean).sort();
+      const due = dates.filter((d) => d <= today);
+      return due.length ? { due: true, d: due[due.length - 1] } : { due: false, d: dates[0] || "9999" };
+    };
+    return [...list].sort((x, y) => {
+      const a = keyOf(x);
+      const b = keyOf(y);
+      if (a.due !== b.due) return a.due ? -1 : 1;
+      return a.due ? b.d.localeCompare(a.d) : a.d.localeCompare(b.d);
+    });
+  }, [assignments, search, classFilter, sectionFilter, statusFilter, isTeacher]);
 
   const papersForTeacher = (a: AssessmentAssignment) => {
     if (!isTeacher) return a.papers || [];

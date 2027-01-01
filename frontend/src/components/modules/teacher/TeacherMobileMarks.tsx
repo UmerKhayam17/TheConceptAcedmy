@@ -43,6 +43,22 @@ function isDue(date: string | undefined, today: string) {
   }
 }
 
+/** Most recent paper date (YYYY-MM-DD) — today's tests sort first, then the latest ones. */
+function latestYmd(dates: (string | undefined)[]) {
+  let best = "";
+  for (const d of dates) {
+    if (!d) continue;
+    let v = "";
+    try {
+      v = localYmd(d);
+    } catch {
+      v = "";
+    }
+    if (v > best) best = v;
+  }
+  return best;
+}
+
 function shortDate(v?: string) {
   if (!v) return "";
   const d = new Date(v);
@@ -136,7 +152,7 @@ export default function TeacherMobileMarks({ initialKind = "all" }: { initialKin
         classId,
         classLine: [className, sectionName ? `Section ${sectionName}` : "All sections"].filter(Boolean).join(" · "),
         papers: duePapers,
-        sortDate: duePapers.map((p) => p.date).sort()[0] || "",
+        sortDate: latestYmd(duePapers.map((p) => p.date)),
       });
     };
     (testsQ.data?.assignments || []).forEach(fromAssignment);
@@ -171,7 +187,7 @@ export default function TeacherMobileMarks({ initialKind = "all" }: { initialKin
             href: classTestMarksHref("teacher", t._id),
           },
         ],
-        sortDate: t.examDate || "",
+        sortDate: latestYmd([t.examDate]),
       });
     });
     return { items: out.sort((a, b) => b.sortDate.localeCompare(a.sortDate)), upcoming };
@@ -312,8 +328,10 @@ export default function TeacherMobileMarks({ initialKind = "all" }: { initialKin
                     <span className="rounded-full bg-[#DCFCE7] px-2.5 py-0.5 text-[11px] font-bold text-[#15803D]">All entered</span>
                   )}
                 </span>
-                <p className="mt-2 text-[17px] font-extrabold leading-tight text-[#08215a]">{i.title}</p>
-                <p className="mt-0.5 text-[17px] font-extrabold leading-tight text-[#0863c5]">{i.classLine}</p>
+                <p className="mt-2 text-[17px] font-extrabold leading-tight text-[#08215a]">
+                  {i.title}
+                  <span className="text-[#0863c5]"> · {i.classLine}</span>
+                </p>
               </div>
               <ul className="px-4 pb-3">
                 {i.papers.map((p) => {
