@@ -323,14 +323,36 @@ async function publishClassTestResults(testId, userId, actor, sessionId) {
   test.resultsPublishedAt = new Date();
   test.resultsPublishedBy = userId;
   await test.save();
-  if (!already) {
+  if (!already) await notifyParentsOnApproval(test);
+  return { _id: String(test._id), resultsPublished: true, resultsPublishedAt: test.resultsPublishedAt, alreadyPublished: already };
+}
+
+/**
+ * Subject test of a multi-subject test (R&T TEST NO.x): parents get ONE alert, only when the
+ * last subject is approved. A standalone class test still alerts on its own approval.
+ */
+async function notifyParentsOnApproval(test) {
+  const parentNotify = require('../parentNotifyService');
+  const AssessmentAssignment = require('../../models/AssessmentAssignment');
+  const assignment = test.assignmentId
+    ? await AssessmentAssignment.findById(test.assignmentId).select('name papers').lean()
+    : await AssessmentAssignment.findOne({ 'papers.classTestId': test._id }).select('name papers').lean();
+  const siblingIds = (assignment?.papers || []).map((p) => p.classTestId).filter(Boolean);
+  if (!assignment || !siblingIds.length) {
     const marks = await AcademyAssessment.find({ classTestId: test._id })
       .populate('subjectId', 'subjectName subjectCode')
       .populate({ path: 'classTestId', select: 'title' })
       .lean();
-    if (marks.length) require('../parentNotifyService').marksPosted(marks);
+    if (marks.length) parentNotify.marksPosted(marks);
+    return;
   }
-  return { _id: String(test._id), resultsPublished: true, resultsPublishedAt: test.resultsPublishedAt, alreadyPublished: already };
+  const siblings = await AcademyClassTest.find({ _id: { $in: siblingIds } }).select('resultsPublished').lean();
+  const allApproved = siblings.length > 0 && siblings.every((t) => t.resultsPublished !== false);
+  if (!allApproved) return; // wait for the remaining subjects
+  const marks = await AcademyAssessment.find({ classTestId: { $in: siblings.map((t) => t._id) } })
+    .select('studentId obtainedMarks totalMarks isAbsent')
+    .lean();
+  parentNotify.testResultPublished(assignment.name, marks, assignment._id);
 }
 
 /** Admin UNAPPROVES a class test: parents can no longer see these marks. */

@@ -244,6 +244,49 @@ function marksPosted(assessments) {
   );
 }
 
+/**
+ * A whole multi-subject test (e.g. "R&T TEST NO.1") is fully approved: ONE alert per child,
+ * with the total across subjects. Subject-wise marks are on the report card.
+ * marks: AcademyAssessment rows of every subject of the test.
+ */
+function testResultPublished(testName, marks, assignmentId) {
+  const list = (marks || []).filter((a) => a?.studentId);
+  if (!list.length) return;
+  const byStudent = new Map();
+  for (const a of list) {
+    const k = String(a.studentId?._id || a.studentId);
+    if (!byStudent.has(k)) byStudent.set(k, []);
+    byStudent.get(k).push(a);
+  }
+  later(() =>
+    notifyParentsOfStudents([...byStudent.keys()], (student) => {
+      const rows = byStudent.get(String(student._id)) || [];
+      const sat = rows.filter((r) => !r.isAbsent);
+      const absent = rows.length - sat.length;
+      const subjects = (n) => `${n} subject${n === 1 ? '' : 's'}`;
+      let body;
+      if (!sat.length) {
+        body = `${student.studentName} was absent for ${testName}.`;
+      } else {
+        const got = sat.reduce((t, r) => t + (Number(r.obtainedMarks) || 0), 0);
+        const out = sat.reduce((t, r) => t + (Number(r.totalMarks) || 0), 0);
+        body = `${student.studentName} scored ${+got.toFixed(2)}/${+out.toFixed(2)} in ${subjects(sat.length)}`;
+        body += absent ? ` (absent in ${subjects(absent)}).` : '.';
+      }
+      return {
+        type: 'result_published',
+        title: `Result published: ${testName}`,
+        body: `${body} Subject-wise marks are on the report card.`,
+        path: '/exams/report-card',
+        moduleKey: 'exam',
+        resource: 'report-card',
+        resourceId: String(assignmentId || ''),
+        meta: { assignmentId: String(assignmentId || ''), title: testName },
+      };
+    })
+  );
+}
+
 /** Exam result(s) published. results: [{ _id, academyStudent, exam: {title}, percentage, grade }] */
 function examResultsPublished(results) {
   const list = (results || []).filter((r) => r?.academyStudent);
@@ -394,6 +437,7 @@ module.exports = {
   attendanceMarked,
   attendanceMarkedAwait,
   marksPosted,
+  testResultPublished,
   examResultsPublished,
   feeEvent,
   announcementPosted,
