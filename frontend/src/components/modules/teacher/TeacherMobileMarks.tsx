@@ -6,7 +6,7 @@ import { usePanelSession } from "@/components/panel-header/PanelSessionContext";
 import { fetchAssessmentAssignments, fetchTeacherTestScope, type AssessmentAssignment, type MarksProgress } from "@/lib/configApi";
 import { assessmentTypeLabel, fetchClassTests, type AcademyClassTest } from "@/lib/studentManagementApi";
 import { classTestMarksHref, examMarksHref } from "@/lib/testExamsMenus";
-import { cn } from "@/lib/utils";
+import { cn, localYmd } from "@/lib/utils";
 
 type Kind = "all" | "test" | "exam";
 
@@ -32,6 +32,16 @@ type Item = {
   papers: Paper[];
   sortDate: string;
 };
+
+/** A paper shows to teachers from its test date onward (no date → shown). */
+function isDue(date: string | undefined, today: string) {
+  if (!date) return true;
+  try {
+    return localYmd(date) <= today;
+  } catch {
+    return true;
+  }
+}
 
 function shortDate(v?: string) {
   if (!v) return "";
@@ -80,7 +90,9 @@ export default function TeacherMobileMarks({ initialKind = "all" }: { initialKin
   const allowed = (classId: string, sectionId: string) =>
     new Set(scope.filter((a) => a.classId === classId && (!sectionId || a.sectionId === sectionId)).map((a) => a.subjectId));
 
-  const items = useMemo(() => {
+  const { items, upcoming } = useMemo(() => {
+    const today = localYmd(new Date());
+    let upcoming = 0;
     const out: Item[] = [];
     const linked = new Set<string>();
     const fromAssignment = (a: AssessmentAssignment) => {
@@ -88,7 +100,7 @@ export default function TeacherMobileMarks({ initialKind = "all" }: { initialKin
       const classId = idOf(a.classId);
       const sectionId = idOf(a.sectionId);
       const mine = allowed(classId, sectionId);
-      const papers: Paper[] = (a.papers || [])
+      const papers: (Paper & { due: boolean })[] = (a.papers || [])
         .filter((p) => mine.has(idOf(p.subjectId)))
         .map((p, i) => {
           const subjectId = idOf(p.subjectId);
@@ -100,6 +112,7 @@ export default function TeacherMobileMarks({ initialKind = "all" }: { initialKin
             date: p.examDate || "",
             totalMarks: p.totalMarks,
             progress: p.marksProgress,
+            due: isDue(p.examDate, today),
             href:
               a.category === "exam"
                 ? a.examId
@@ -110,7 +123,9 @@ export default function TeacherMobileMarks({ initialKind = "all" }: { initialKin
                   : null,
           };
         });
-      if (!papers.length) return;
+      upcoming += papers.filter((p) => !p.due).length;
+      const duePapers = papers.filter((p) => p.due).map(({ due: _due, ...p }) => p);
+      if (!duePapers.length) return;
       const className = nameOf(a.classId, "className");
       const sectionName = nameOf(a.sectionId, "sectionName");
       out.push({
@@ -120,8 +135,8 @@ export default function TeacherMobileMarks({ initialKind = "all" }: { initialKin
         typeLabel: assessmentTypeLabel(a.assessmentType as never) || (a.category === "exam" ? "Exam" : "Test"),
         classId,
         classLine: [className, sectionName ? `Section ${sectionName}` : "All sections"].filter(Boolean).join(" · "),
-        papers,
-        sortDate: papers.map((p) => p.date).sort()[0] || "",
+        papers: duePapers,
+        sortDate: duePapers.map((p) => p.date).sort()[0] || "",
       });
     };
     (testsQ.data?.assignments || []).forEach(fromAssignment);
@@ -134,6 +149,10 @@ export default function TeacherMobileMarks({ initialKind = "all" }: { initialKin
       const sectionId = idOf(t.sectionId);
       const subjectId = idOf(t.subjectId);
       if (!allowed(classId, sectionId).has(subjectId)) return;
+      if (!isDue(t.examDate, today)) {
+        upcoming += 1;
+        return;
+      }
       out.push({
         key: `ct-${t._id}`,
         kind: "test",
@@ -155,7 +174,7 @@ export default function TeacherMobileMarks({ initialKind = "all" }: { initialKin
         sortDate: t.examDate || "",
       });
     });
-    return out.sort((a, b) => b.sortDate.localeCompare(a.sortDate));
+    return { items: out.sort((a, b) => b.sortDate.localeCompare(a.sortDate)), upcoming };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [testsQ.data, examsQ.data, classTestsQ.data, scope, subjectName]);
 
@@ -267,7 +286,11 @@ export default function TeacherMobileMarks({ initialKind = "all" }: { initialKin
         <div className="rounded-[20px] bg-white px-4 py-10 text-center shadow-sm">
           <CheckCircle2 className="mx-auto h-8 w-8 text-[#16A34A]" />
           <p className="mt-2 text-[15px] font-extrabold text-[#08215a]">{pendingOnly ? "No marks missing" : "Nothing to mark yet"}</p>
-          <p className="mt-0.5 text-[13px] text-[#64748B]">Published tests and exams for your subjects show here.</p>
+          <p className="mt-0.5 text-[13px] text-[#64748B]">
+            {upcoming
+              ? `${upcoming} upcoming paper${upcoming === 1 ? "" : "s"} will show here on the test date.`
+              : "Published tests and exams for your subjects show here on the test date."}
+          </p>
         </div>
       ) : (
         <ul className="space-y-3" aria-label="Assessments">
@@ -290,7 +313,7 @@ export default function TeacherMobileMarks({ initialKind = "all" }: { initialKin
                   )}
                 </span>
                 <p className="mt-2 text-[17px] font-extrabold leading-tight text-[#08215a]">{i.title}</p>
-                <p className="mt-0.5 text-[13px] font-semibold text-[#0863c5]">{i.classLine}</p>
+                <p className="mt-0.5 text-[17px] font-extrabold leading-tight text-[#0863c5]">{i.classLine}</p>
               </div>
               <ul className="px-4 pb-3">
                 {i.papers.map((p) => {
@@ -348,6 +371,11 @@ export default function TeacherMobileMarks({ initialKind = "all" }: { initialKin
           ))}
         </ul>
       )}
+      {!loading && visible.length > 0 && upcoming > 0 ? (
+        <p className="px-1 text-center text-[12.5px] font-semibold text-[#64748B]">
+          {upcoming} upcoming paper{upcoming === 1 ? "" : "s"} will show here on the test date.
+        </p>
+      ) : null}
     </div>
   );
 }

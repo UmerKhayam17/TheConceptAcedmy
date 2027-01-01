@@ -329,12 +329,11 @@ async function createAssignment(sessionId, body, userId, actor) {
     if (item.category !== 'test') {
       throw new ApiError(403, 'Teachers can only assign catalog tests, not formal exams');
     }
-    if (!body.sectionId) {
-      throw new ApiError(400, 'Section is required for teachers');
-    }
   }
 
   if (!body.classId) throw new ApiError(400, 'Class is required');
+  // Every test / exam belongs to one section, so teachers only see their own students.
+  if (!body.sectionId) throw new ApiError(400, 'Select at least one section');
   const cls = await AcademyClass.findOne({ _id: body.classId, sessionId });
   if (!cls) throw new ApiError(400, 'Class not found in this session');
 
@@ -426,10 +425,7 @@ async function updateAssignment(sessionId, assignmentId, body, userId, actor) {
 
   if (body.sectionId !== undefined) {
     if (!body.sectionId) {
-      if (isTeacherRole(actor)) {
-        throw new ApiError(400, 'Section is required for teachers');
-      }
-      doc.sectionId = undefined;
+      throw new ApiError(400, 'Section is required');
     } else {
       const sec = await AcademySection.findOne({ _id: body.sectionId, classId: doc.classId });
       if (!sec) throw new ApiError(400, 'Section not found for this class');

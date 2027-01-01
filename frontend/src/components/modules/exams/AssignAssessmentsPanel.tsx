@@ -7,6 +7,7 @@ import {
   Award,
   BookOpen,
   CalendarRange,
+  Check,
   CheckCircle2,
   ClipboardList,
   Eye,
@@ -237,6 +238,8 @@ export default function AssignAssessmentsPanel({
   const [statusFilter, setStatusFilter] = useSavedFilter(filterScope, "statusFilter", "");
   const [assignOpen, setAssignOpen] = useState(false);
   const [configAssignment, setConfigAssignment] = useState<AssessmentAssignment | null>(null);
+  /** Other sections created together with configAssignment (step 1 with several sections). */
+  const [configSiblings, setConfigSiblings] = useState<AssessmentAssignment[]>([]);
   const [subjectsAssignment, setSubjectsAssignment] = useState<AssessmentAssignment | null>(null);
 
   const { data: planData, isLoading: planLoading } = useQuery({
@@ -833,9 +836,10 @@ export default function AssignAssessmentsPanel({
         branch={branch}
         isTeacher={isTeacher}
         scopeRows={scopeRows}
-        onCreated={(a) => {
+        onCreated={(a, siblings) => {
           invalidate();
           setAssignOpen(false);
+          setConfigSiblings(siblings);
           setConfigAssignment(a);
         }}
       />
@@ -843,16 +847,21 @@ export default function AssignAssessmentsPanel({
       <ConfigureAssignmentDialog
         open={Boolean(configAssignment)}
         onOpenChange={(o) => {
-          if (!o) setConfigAssignment(null);
+          if (!o) {
+            setConfigAssignment(null);
+            setConfigSiblings([]);
+          }
         }}
         sessionId={effectiveSessionId}
         assignment={configAssignment}
+        siblings={configSiblings}
         canManage={canManage}
         isTeacher={isTeacher}
         scopeRows={scopeRows}
         onSaved={() => {
           invalidate();
           setConfigAssignment(null);
+          setConfigSiblings([]);
         }}
       />
     </div>
@@ -1287,19 +1296,21 @@ function AssignDialog({
   branch: "test" | "exam";
   isTeacher: boolean;
   scopeRows: TeacherTestScopeAssignment[];
-  onCreated: (a: AssessmentAssignment) => void;
+  /** First created assignment, plus the other sections created in the same step. */
+  onCreated: (a: AssessmentAssignment, siblings: AssessmentAssignment[]) => void;
 }) {
   const { toast } = useToast();
   const [planItemId, setPlanItemId] = useState("");
   const [classId, setClassId] = useState("");
-  const [sectionId, setSectionId] = useState("");
+  /** Every selected section gets its own test / exam (same catalog item, dates and marks). */
+  const [sectionIds, setSectionIds] = useState<string[]>([]);
   const [disciplineId, setDisciplineId] = useState("");
 
   useEffect(() => {
     if (open) {
       setPlanItemId("");
       setClassId("");
-      setSectionId("");
+      setSectionIds([]);
       setDisciplineId("");
     }
   }, [open, branch]);
@@ -1328,27 +1339,63 @@ function AssignDialog({
     : (allSections as AcademySection[]);
   const hasDisciplines = (disciplines as AcademyDiscipline[]).length > 0;
 
+  const sectionNameById = useMemo(
+    () =>
+      new Map(
+        sections.map((s) => [s._id, "sectionName" in s ? s.sectionName : (s as AcademySection).sectionName]),
+      ),
+    [sections],
+  );
+  const orderedSectionIds = sections.map((s) => s._id).filter((id) => sectionIds.includes(id));
+  const allSectionsPicked = sections.length > 0 && orderedSectionIds.length === sections.length;
+  const toggleSection = (id: string) =>
+    setSectionIds((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]));
+
   const subjectHint = useMemo(() => {
-    if (!isTeacher || !classId || !sectionId) return "";
-    const names = scopeRows
-      .filter((r) => r.classId === classId && r.sectionId === sectionId)
-      .map((r) => r.subjectName);
+    if (!isTeacher || !classId || !sectionIds.length) return "";
+    const names = [
+      ...new Set(
+        scopeRows
+          .filter((r) => r.classId === classId && sectionIds.includes(r.sectionId))
+          .map((r) => r.subjectName),
+      ),
+    ];
     return names.length ? `Your subjects: ${names.join(", ")}` : "";
-  }, [isTeacher, classId, sectionId, scopeRows]);
+  }, [isTeacher, classId, sectionIds, scopeRows]);
 
   const mut = useMutation({
-    mutationFn: () =>
-      createAssessmentAssignment(sessionId, {
-        planItemId,
-        classId,
-        sectionId: sectionId || undefined,
-        disciplineId: disciplineId || undefined,
-      }),
-    onSuccess: (res) => onCreated(res.assignment),
+    mutationFn: async () => {
+      const created: AssessmentAssignment[] = [];
+      const failed: string[] = [];
+      for (const sid of orderedSectionIds) {
+        try {
+          const res = await createAssessmentAssignment(sessionId, {
+            planItemId,
+            classId,
+            sectionId: sid,
+            disciplineId: disciplineId || undefined,
+          });
+          created.push(res.assignment);
+        } catch (e) {
+          failed.push(`${sectionNameById.get(sid) || "Section"}: ${(e as Error).message}`);
+        }
+      }
+      return { created, failed };
+    },
+    onSuccess: ({ created, failed }) => {
+      if (failed.length) {
+        toast({
+          title: created.length ? `Created for ${created.length} section(s); some failed` : "Could not create",
+          description: failed.join(" · "),
+          variant: "destructive",
+        });
+      }
+      if (created.length) onCreated(created[0], created.slice(1));
+    },
     onError: (e: Error) => toast({ title: "Error", description: e.message, variant: "destructive" }),
   });
 
-  const canContinue = Boolean(planItemId && classId && (!isTeacher || sectionId));
+  const canContinue = Boolean(planItemId && classId && orderedSectionIds.length);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -1388,7 +1435,7 @@ function AssignDialog({
               value={classId || "_"}
               onValueChange={(v) => {
                 setClassId(v === "_" ? "" : v);
-                setSectionId("");
+                setSectionIds([]);
                 setDisciplineId("");
               }}
             >
@@ -1405,26 +1452,57 @@ function AssignDialog({
               </SelectContent>
             </Select>
           </div>
-          <div className="space-y-1">
-            <Label>{isTeacher ? "Section" : "Section (optional)"}</Label>
-            <Select
-              value={sectionId || "_"}
-              onValueChange={(v) => setSectionId(v === "_" ? "" : v)}
-              disabled={!classId}
-            >
-              <SelectTrigger>
-                <SelectValue placeholder={isTeacher ? "Select section" : "All sections"} />
-              </SelectTrigger>
-              <SelectContent>
-                {!isTeacher && <SelectItem value="_">All Sections</SelectItem>}
-                {isTeacher && <SelectItem value="_">Select Section</SelectItem>}
-                {sections.map((s) => (
-                  <SelectItem key={s._id} value={s._id}>
-                    {"sectionName" in s ? s.sectionName : (s as AcademySection).sectionName}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <Label>Sections</Label>
+              {sections.length > 1 && (
+                <button
+                  type="button"
+                  className="text-xs font-medium text-primary hover:underline"
+                  onClick={() => setSectionIds(allSectionsPicked ? [] : sections.map((s) => s._id))}
+                >
+                  {allSectionsPicked ? "Clear" : "Select all"}
+                </button>
+              )}
+            </div>
+            {!classId ? (
+              <p className="rounded-md border border-dashed px-3 py-2 text-xs text-muted-foreground">
+                Select a class first.
+              </p>
+            ) : sections.length === 0 ? (
+              <p className="rounded-md border border-dashed px-3 py-2 text-xs text-muted-foreground">
+                {isTeacher ? "You have no sections in this class." : "This class has no active sections."}
+              </p>
+            ) : (
+              <div className="flex flex-wrap gap-2" role="group" aria-label="Sections">
+                {sections.map((s) => {
+                  const on = sectionIds.includes(s._id);
+                  return (
+                    <button
+                      key={s._id}
+                      type="button"
+                      role="checkbox"
+                      aria-checked={on}
+                      onClick={() => toggleSection(s._id)}
+                      className={cn(
+                        "inline-flex h-9 min-w-[3.5rem] items-center justify-center gap-1.5 rounded-md border px-3 text-sm font-medium transition-colors",
+                        on
+                          ? "border-primary bg-primary text-primary-foreground"
+                          : "border-input bg-background hover:border-primary/50 hover:bg-primary/5",
+                      )}
+                    >
+                      {on && <Check className="h-3.5 w-3.5" />}
+                      {sectionNameById.get(s._id)}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+            <p className="text-[11px] text-muted-foreground">
+              {orderedSectionIds.length > 1
+                ? `A separate ${branch === "test" ? "test" : "exam"} is made for each of the ${orderedSectionIds.length} sections. Dates and marks are entered once for all of them.`
+                : "Pick one or more sections. Teachers only see the students of their own section."}
+            </p>
           </div>
           {hasDisciplines && (
             <div className="space-y-1">
@@ -1453,7 +1531,7 @@ function AssignDialog({
           )}
           <p className="text-xs text-muted-foreground">
             {isTeacher
-              ? `Choose a catalog test and one of your assigned class/sections. ${subjectHint}`
+              ? `Choose a catalog test and your class/sections. ${subjectHint}`
               : `Choose a catalog ${branch === "test" ? "test" : "exam"}. Date, marks, and syllabus come next. The same catalog item can be used for another class.`}
           </p>
         </section>
@@ -1477,6 +1555,7 @@ function ConfigureAssignmentDialog({
   onOpenChange,
   sessionId,
   assignment,
+  siblings = [],
   canManage,
   isTeacher,
   scopeRows,
@@ -1486,6 +1565,8 @@ function ConfigureAssignmentDialog({
   onOpenChange: (o: boolean) => void;
   sessionId: string;
   assignment: AssessmentAssignment | null;
+  /** Same test created for other sections in step 1 — saved with the same subjects, dates and marks. */
+  siblings?: AssessmentAssignment[];
   canManage: boolean;
   isTeacher: boolean;
   scopeRows: TeacherTestScopeAssignment[];
@@ -1590,12 +1671,35 @@ function ConfigureAssignmentDialog({
           syllabus: row.syllabus,
         };
       });
-      return upsertAssessmentAssignmentPapers(sessionId, assignment._id, papers);
+      const res = await upsertAssessmentAssignmentPapers(sessionId, assignment._id, papers);
+      // Other sections: same papers, limited to the subjects that section actually has.
+      const siblingErrors: string[] = [];
+      for (const sib of siblings) {
+        const sibSection = idOf(sib.sectionId);
+        try {
+          const sibSubjects = (await fetchSubjectsByClass(classId, {
+            status: "active",
+            sectionId: sibSection || undefined,
+            disciplineId: disciplineId || undefined,
+          })) as AcademySubject[];
+          const have = new Set(sibSubjects.map((x) => x._id));
+          const sibPapers = papers.filter((x) => have.has(x.subjectId));
+          if (disciplineId !== idOf(sib.disciplineId) && !isTeacher) {
+            await updateAssessmentAssignment(sessionId, sib._id, { disciplineId: disciplineId || null });
+          }
+          await upsertAssessmentAssignmentPapers(sessionId, sib._id, sibPapers);
+        } catch (e) {
+          siblingErrors.push(`${sectionNameOf(sib) || "Section"}: ${(e as Error).message}`);
+        }
+      }
+      if (siblingErrors.length) throw new Error(`Saved for ${sectionNameOf(assignment) || "this section"}, but: ${siblingErrors.join(" · ")}`);
+      return res;
     },
     onSuccess: (res) => {
       const wentLive = !published && res?.assignment?.status === "published";
+      const count = siblings.length + 1;
       toast({
-        title: "Saved",
+        title: count > 1 ? `Saved for ${count} sections` : "Saved",
         description: wentLive
           ? "Marks and dates saved — teachers can now enter marks."
           : "Syllabus, marks, and dates updated.",
@@ -1619,6 +1723,11 @@ function ConfigureAssignmentDialog({
             </span>
             <span className="min-w-0 truncate">
               {assignment.name} — {classNameOf(assignment)}
+              {siblings.length
+                ? ` · ${[assignment, ...siblings].map(sectionNameOf).filter(Boolean).join(", ")}`
+                : sectionNameOf(assignment)
+                  ? ` · ${sectionNameOf(assignment)}`
+                  : ""}
             </span>
           </DialogTitle>
           <DialogDescription className="pl-12 text-primary-foreground/80">
@@ -1639,10 +1748,10 @@ function ConfigureAssignmentDialog({
                 disabled={published || !canManage || isTeacher}
               >
                 <SelectTrigger>
-                  <SelectValue placeholder={isTeacher ? "Section" : "All sections"} />
+                  <SelectValue placeholder="Section" />
                 </SelectTrigger>
                 <SelectContent>
-                  {!isTeacher && <SelectItem value="_">All Sections</SelectItem>}
+                  {!sectionId && <SelectItem value="_">Select section</SelectItem>}
                   {sections.map((s) => (
                     <SelectItem key={s._id} value={s._id}>
                       {"sectionName" in s ? s.sectionName : (s as AcademySection).sectionName}
@@ -1674,6 +1783,13 @@ function ConfigureAssignmentDialog({
               </div>
             )}
           </div>
+
+          {siblings.length > 0 && (
+            <p className="rounded-md border border-primary/30 bg-primary/5 px-3 py-2 text-xs text-primary">
+              The dates, marks and syllabus you enter here are also saved for{" "}
+              <strong>{siblings.map(sectionNameOf).filter(Boolean).join(", ")}</strong>.
+            </p>
+          )}
 
           {!subjects.length ? (
             <p className="text-sm text-muted-foreground">
