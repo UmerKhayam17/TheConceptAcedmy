@@ -32,6 +32,7 @@ import {
 } from "@/lib/studentManagementApi";
 import {
   applicableChargesForFees,
+  defaultTickedChargeIds,
   feeAmountWithCharges,
 } from "@/lib/additionalCharges";
 import { formatPkr } from "./studentDisplayUtils";
@@ -296,6 +297,14 @@ export function EnrollmentVoucherWizard({
         : [],
     [allCharges, student, voucher]
   );
+
+  // New admissions have no charges chosen yet → every applicable charge starts ticked.
+  const enrollmentDefaultsKey = enrollmentApplicableCharges.map((c) => c._id).join(",");
+  useEffect(() => {
+    if (!voucher) return;
+    setSelectedChargeIds(defaultTickedChargeIds(student, [voucher], enrollmentApplicableCharges));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [voucher?._id, enrollmentDefaultsKey]);
 
   const enrollmentPayTotal = useMemo(() => {
     if (!voucher) return 0;

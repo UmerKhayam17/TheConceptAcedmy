@@ -4,7 +4,7 @@ const mongoose = require('mongoose');
 const ApiError = require('../../utils/ApiError');
 const {
   chargeApplies,
-  componentFromCharge,
+  includedChargeLines,
   listActiveCharges,
 } = require('./academyAdditionalChargeService');
 const AcademyStudent = require('../../models/academy/AcademyStudent');
@@ -277,34 +277,22 @@ function roundMoney(n) {
 }
 
 /**
- * Tuition plus optionally selected additional charges for this month.
- * By default no charges are added — pass chargeIds to include specific ones.
+ * One month's bill from the student's agreed fee (fee − discount).
+ * The charges selected on the student are taken OUT of it:
+ *   Tuition = agreed fee − selected charges; total stays the agreed fee.
+ *   No charges selected → the whole agreed fee is tuition.
+ * `chargeIds` (when given) replaces the student's saved selection, e.g. counter ticks.
  */
-function composeMonthlyComponents(student, month, charges, tuitionAmount, { chargeIds } = {}) {
-  const tuition = roundMoney(tuitionAmount);
+function composeMonthlyComponents(student, month, charges, agreedAmount, { chargeIds } = {}) {
+  const agreed = roundMoney(agreedAmount);
+  const override = Array.isArray(chargeIds) ? chargeIds.map(String).filter(Boolean) : undefined;
+  const included = includedChargeLines(charges, student, month, agreed, override);
+  const tuition = roundMoney(agreed - included.total);
   const components = [];
   if (tuition > 0) components.push({ name: 'Tuition', amount: tuition, kind: 'tuition' });
-
-  const selected = new Set(
-    (Array.isArray(chargeIds) ? chargeIds : []).map((id) => String(id)).filter(Boolean)
-  );
-  if (selected.size) {
-    for (const charge of charges || []) {
-      if (!selected.has(String(charge._id))) continue;
-      if (!chargeApplies(charge, student, month)) continue;
-      const line = componentFromCharge(charge);
-      if (line.amount > 0) components.push(line);
-    }
-  }
-
+  components.push(...included.lines);
   const amount = roundMoney(components.reduce((sum, line) => sum + line.amount, 0));
   return { amount, components };
-}
-
-function chargeIdsFromComponents(components) {
-  return (Array.isArray(components) ? components : [])
-    .filter((line) => line?.kind === 'charge' && line?.chargeId)
-    .map((line) => String(line.chargeId));
 }
 
 /** Ad-hoc charge lines (e.g. stationery) with no linked additional-charge id. */
@@ -396,6 +384,32 @@ function splitEnrollmentAmounts(fees) {
  * Later months are created by generateMonthlyFees as monthly − monthly discount.
  */
 /**
+ * Months paid in advance that have not started yet follow the student's current charges:
+ * the AMOUNT never changes (the parent paid it); only the split inside moves
+ * (tuition = paid amount − selected charges). Months already reached are never touched.
+ */
+async function resplitFutureAdvanceMonths(student, charges) {
+  const now = currentPeriodIndex();
+  const future = await AcademyFeeRecord.find({
+    studentId: student._id,
+    feeType: 'monthly',
+    status: 'paid',
+    paidInAdvance: true,
+  });
+  for (const record of future) {
+    if (periodIndex(record.month, record.year) <= now) continue;
+    const paid = roundMoney(Number(record.amount) || 0);
+    if (paid <= 0) continue;
+    const { components } = composeMonthlyComponents(student, record.month, charges, paid);
+    const merged = withPreservedManualCharges({ amount: paid, components }, record.components);
+    if (Math.abs(totalFromComponents(merged.components) - paid) > 0.009) continue; // keep as paid
+    if (componentsEqual(record.components, merged.components)) continue;
+    record.components = merged.components;
+    await record.save();
+  }
+}
+
+/**
  * Recalculate unpaid challans after a student fee profile change.
  * Same composition as generateMonthlyFees / enrollment vouchers:
  * monthlyBillAmount → charges → (admission on admission vouchers) → total.
@@ -421,9 +435,10 @@ async function syncUnpaidChallansForStudent(student, { chargeIds } = {}) {
     feeType: { $in: ['monthly', 'admission'] },
   });
 
+  const charges = await listActiveCharges();
+  await resplitFutureAdvanceMonths(student, charges);
   if (!unpaid.length) return { updated: 0, skipped: 0 };
 
-  const charges = await listActiveCharges();
   const forceChargeIds =
     chargeIds !== undefined ? [...new Set((Array.isArray(chargeIds) ? chargeIds : []).map(String).filter(Boolean))] : undefined;
   let updated = 0;
@@ -484,8 +499,8 @@ async function syncUnpaidChallansForStudent(student, { chargeIds } = {}) {
 }
 
 function reviseBillForFeeRecord(student, record, charges, { chargeIds } = {}) {
-  const selectedIds =
-    chargeIds !== undefined ? chargeIds : chargeIdsFromComponents(record.components);
+  // The student's saved selection decides the split (counter ticks pass chargeIds).
+  const selectedIds = chargeIds !== undefined ? chargeIds : undefined;
   const previousComponents = record.components;
 
   if (record.feeType === 'monthly') {
@@ -554,7 +569,7 @@ async function createEnrollmentFeeVouchers(
         .filter(Boolean)
     ),
   ];
-  const charges = selectedIds.length ? await listActiveCharges() : [];
+  const charges = await listActiveCharges();
   const tuitionBill = composeMonthlyComponents(student, month, charges, monthlyAmount, {
     chargeIds: selectedIds,
   });
@@ -1393,9 +1408,8 @@ async function syncFeesForReturningStudent(student, userId) {
     const { amount, components } = composeMonthlyComponents(
       student,
       month,
-      [],
-      monthlyBillAmount(student),
-      { chargeIds: [] }
+      await listActiveCharges(),
+      monthlyBillAmount(student)
     );
     const isFree = amount <= 0;
     await AcademyFeeRecord.create({
@@ -1426,6 +1440,7 @@ async function generateMonthlyFees({ month, year, classId }, userId) {
   const studentQ = { status: 'active' };
   if (classId) studentQ.classId = classId;
   const students = await AcademyStudent.find(studentQ);
+  const monthCharges = await listActiveCharges();
   const dueDate = resolveMonthlyDueDate(month, year);
   const created = [];
   const skipped = [];
@@ -1508,13 +1523,13 @@ async function generateMonthlyFees({ month, year, classId }, userId) {
       continue;
     }
 
-    // Monthly challans stay tuition-only until staff check additional charges at print/pay.
+    // Included charges are split out of the agreed fee now; add-on charges are still
+    // chosen by staff at print/pay.
     const { amount, components } = composeMonthlyComponents(
       student,
       month,
-      [],
-      monthlyBillAmount(student),
-      { chargeIds: [] }
+      monthCharges,
+      monthlyBillAmount(student)
     );
     const isFree = amount <= 0;
     const record = await AcademyFeeRecord.create({
@@ -1563,47 +1578,82 @@ async function generateMonthlyFees({ month, year, classId }, userId) {
  * Rebuild unpaid monthly/admission vouchers with the given additional charges only.
  * Empty chargeIds clears configured charge lines (tuition / admission / manual stationery remain).
  */
+/**
+ * A charge was added / changed / removed: re-split every unpaid monthly and admission
+ * voucher. With included charges the total stays the agreed fee; only the split moves.
+ * Paid and waived vouchers are never touched.
+ */
+async function resyncUnpaidChallansForCharges() {
+  const studentIds = await AcademyFeeRecord.distinct('studentId', {
+    status: { $in: ['pending', 'overdue'] },
+    feeType: { $in: ['monthly', 'admission'] },
+  });
+  let updated = 0;
+  for (const id of studentIds) {
+    const student = await AcademyStudent.findById(id);
+    if (!student) continue;
+    const r = await syncUnpaidChallansForStudent(student);
+    updated += r.updated || 0;
+  }
+  return { updated };
+}
+
+/**
+ * Save the charges ticked for a student. Charges offered for `months` that are not ticked are
+ * removed; ticked ones added; others on the student stay. Marks the choice as made, then
+ * re-splits the student's unpaid vouchers (and future months paid in advance).
+ */
+async function saveStudentChargeChoice(studentId, chargeIds, months) {
+  const student = await AcademyStudent.findById(studentId);
+  if (!student) return null;
+  const charges = await listActiveCharges();
+  const ticked = new Set((chargeIds || []).map(String).filter(Boolean));
+  const offered = new Set(
+    charges.filter((c) => months.some((m) => chargeApplies(c, student, m))).map((c) => String(c._id))
+  );
+  const current = (student.defaultChargeIds || []).map((x) => String(x?._id ?? x));
+  const next = [...new Set([...current.filter((x) => !offered.has(x)), ...ticked])];
+  const changed = next.length !== current.length || next.some((x) => !current.includes(x));
+  if (changed || !student.chargesChosen) {
+    student.defaultChargeIds = next;
+    student.chargesChosen = true;
+    await student.save();
+  }
+  await syncUnpaidChallansForStudent(student);
+  return student;
+}
+
+/**
+ * Counter ticks (Record payment / Print challan). The ticks are SAVED on the student and
+ * apply every month from now on: ticked charges are taken out of the agreed fee, the rest is
+ * tuition. The voucher total stays the agreed fee. Every unpaid voucher of the student is
+ * re-split; paid and waived ones are never touched.
+ */
 async function applySelectedChargesToFees(feeRecordIds, chargeIds = []) {
   const ids = [...new Set((Array.isArray(feeRecordIds) ? feeRecordIds : []).map(String).filter(Boolean))];
   if (!ids.length) throw new ApiError(400, 'Select at least one fee record');
 
-  const selectedChargeIds = [
-    ...new Set((Array.isArray(chargeIds) ? chargeIds : []).map(String).filter(Boolean)),
-  ];
+  const ticked = new Set((Array.isArray(chargeIds) ? chargeIds : []).map(String).filter(Boolean));
 
   const records = await AcademyFeeRecord.find({
     _id: { $in: ids },
     status: { $in: ['pending', 'overdue'] },
     feeType: { $in: ['monthly', 'admission'] },
-  }).populate('studentId');
-
+  });
   if (!records.length) throw new ApiError(404, 'No unpaid fee records found');
 
-  const charges = selectedChargeIds.length ? await listActiveCharges() : [];
-  const updated = [];
-
-  for (const record of records) {
-    const student = record.studentId;
-    if (!student) continue;
-    const bill = reviseBillForFeeRecord(student, record, charges, {
-      chargeIds: selectedChargeIds,
-    });
-    if (!bill) continue;
-
-    const amountChanged = Math.abs(roundMoney(bill.amount) - roundMoney(record.amount)) > 0.009;
-    const componentsChanged = !componentsEqual(record.components, bill.components);
-    if (!amountChanged && !componentsChanged) {
-      updated.push(record);
-      continue;
-    }
-
-    record.amount = bill.amount;
-    record.components = bill.components;
-    await record.save();
-    updated.push(record);
+  const byStudent = new Map();
+  for (const r of records) {
+    const k = String(r.studentId);
+    if (!byStudent.has(k)) byStudent.set(k, []);
+    byStudent.get(k).push(r);
   }
 
-  return updated;
+  for (const [studentId, list] of byStudent) {
+    await saveStudentChargeChoice(studentId, [...ticked], list.map((r) => r.month));
+  }
+
+  return AcademyFeeRecord.find({ _id: { $in: records.map((r) => r._id) } });
 }
 
 async function listUnpaidForChallan(studentId, months) {
@@ -1718,9 +1768,7 @@ async function absorbUnpaidStationeryIntoMonthly(studentId, month, year, userId)
     const student = await AcademyStudent.findById(studentId);
     if (!student || student.status !== 'active') return null;
 
-    const tuitionBill = composeMonthlyComponents(student, month, [], monthlyBillAmount(student), {
-      chargeIds: [],
-    });
+    const tuitionBill = composeMonthlyComponents(student, month, await listActiveCharges(), monthlyBillAmount(student));
     const components = [
       ...tuitionBill.components,
       { name: 'Stationery', amount: stationeryAmount, kind: 'charge' },
@@ -1895,9 +1943,7 @@ async function addStationeryCharge(studentId, { amount, month, year, notes } = {
   }
 
   if (!record) {
-    const tuitionBill = composeMonthlyComponents(student, m, [], monthlyBillAmount(student), {
-      chargeIds: [],
-    });
+    const tuitionBill = composeMonthlyComponents(student, m, await listActiveCharges(), monthlyBillAmount(student));
     const components = [...tuitionBill.components, { name: 'Stationery', amount: amt, kind: 'charge' }];
     const total = totalFromComponents(components);
     if (total <= 0) throw new ApiError(400, 'Nothing to charge for this month');
@@ -2288,7 +2334,7 @@ async function getAdvanceFeeQuote(studentId) {
  * Collect upcoming months in full. Missing vouchers are created and paid here, so the
  * monthly run later finds them and does not bill those months again.
  */
-async function collectAdvanceFees({ studentId, months, expectedTotal, ...payment }, userId, slipFile) {
+async function collectAdvanceFees({ studentId, months, expectedTotal, chargeIds, ...payment }, userId, slipFile) {
   const quote = await getAdvanceFeeQuote(studentId);
   if (quote.admissionDue > 0) {
     throw new ApiError(400, 'Collect the admission fee first. Advance fee can be paid after that');
@@ -2308,13 +2354,19 @@ async function collectAdvanceFees({ studentId, months, expectedTotal, ...payment
   }
   // Check the date before any voucher is created.
   resolvePaidAt(payment.paidAt);
+  // Ticked charges are saved on the student (same as Record payment). The total does not
+  // change: they are taken out of the agreed fee, the rest is tuition.
+  if (Array.isArray(chargeIds)) {
+    await saveStudentChargeChoice(studentId, chargeIds, wanted.map((row) => row.month));
+  }
 
   const student = await AcademyStudent.findById(studentId);
+  const advanceCharges = await listActiveCharges();
   const createdIds = [];
   try {
     for (const row of wanted) {
       if (row.feeRecordId) continue;
-      const { amount, components } = composeMonthlyComponents(student, row.month, [], row.amount, { chargeIds: [] });
+      const { amount, components } = composeMonthlyComponents(student, row.month, advanceCharges, row.amount);
       const record = await AcademyFeeRecord.create({
         studentId: student._id,
         month: row.month,
@@ -4072,6 +4124,7 @@ async function exportClassAccountsReport({ classId, sectionId, sessionId, format
 }
 
 module.exports = {
+  resyncUnpaidChallansForCharges,
   listFeeRecords,
   getFeeRecordById,
   updateFeeRecord,

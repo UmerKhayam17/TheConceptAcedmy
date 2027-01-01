@@ -409,6 +409,8 @@ const academyFeeAdvance = Joi.object({
     .required(),
   /** Total shown to the cashier; refused when the fee changed in between. */
   expectedTotal: Joi.number().positive().max(100000000).required(),
+  /** Charges ticked in the window: saved on the student, taken out of the agreed fee. */
+  chargeIds: Joi.array().items(objectId).max(50),
   paymentMethod: Joi.string().valid('cash', 'bank_transfer', 'online', 'other').default('cash'),
   paymentSlipNumber: Joi.string().trim().allow('').max(100).optional(),
   notes: Joi.string().trim().allow('').max(500).optional(),

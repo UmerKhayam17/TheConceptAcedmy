@@ -57,7 +57,6 @@ import {
 } from "@/lib/studentManagementMenus";
 import {
   fetchAcademyClasses,
-  fetchAdditionalCharges,
   fetchConcessionCategories,
   fetchDisciplinesByClassWithMeta,
   fetchEnrollmentSubjects,
@@ -75,7 +74,6 @@ import {
   type EnrollmentSubjectLayout,
   type FeePreview,
 } from "@/lib/studentManagementApi";
-import { chargeAppliesToStudent } from "@/lib/additionalCharges";
 import {
   buildStudentPayload,
   defaultRegisterForm,
@@ -86,9 +84,8 @@ import {
   type FeeReliefType,
 } from "./registerStudentForm";
 import { DateDmYInput } from "@/components/ui/date-dmy-input";
-import { AdditionalChargesChecklist } from "./AdditionalChargesChecklist";
 import { ClassProgramOptions } from "@/components/modules/ClassProgramSelect";
-import { formatDate, formatPkr } from "./studentDisplayUtils";
+import { formatDate } from "./studentDisplayUtils";
 import { ExemptionRemarksInput } from "./ExemptionRemarksInput";
 import {
   FeeModeSelector,
@@ -466,36 +463,6 @@ export default function RegisterStudentPage({
     queryFn: () => fetchSectionsByClass(form.classId, { status: "active" }),
     enabled: Boolean(form.classId),
   });
-
-  const { data: allCharges = [] } = useQuery({
-    queryKey: ["additional-charges"],
-    queryFn: fetchAdditionalCharges,
-    enabled: Boolean(form.classId),
-  });
-
-  const chargeStudentStub = {
-    _id: existingStudent?._id || "new",
-    classId: form.classId,
-    sectionId: form.sectionId,
-  } as Pick<AcademyStudent, "_id" | "classId" | "sectionId">;
-
-  const enrollmentMonth = new Date().getMonth() + 1;
-  const applicableCharges = allCharges.filter(
-    (c) => c.status === "active" && chargeAppliesToStudent(c, chargeStudentStub, enrollmentMonth),
-  );
-
-  const selectedChargesTotal = applicableCharges
-    .filter((c) => form.defaultChargeIds.includes(c._id))
-    .reduce((sum, c) => sum + (Number(c.amount) || 0), 0);
-
-  const recurringChargesTotal = applicableCharges
-    .filter(
-      (c) =>
-        form.defaultChargeIds.includes(c._id) &&
-        (c.frequency === "every_month" ||
-          (c.frequency === "selected_months" && (c.months || []).map(Number).includes(enrollmentMonth))),
-    )
-    .reduce((sum, c) => sum + (Number(c.amount) || 0), 0);
 
   const subjectsKey = form.selectedSubjects.slice().sort().join(",");
 
@@ -1853,29 +1820,6 @@ export default function RegisterStudentPage({
             </FormField>
           </div>
 
-          {form.classId && (
-            <div className="rounded-md border">
-              <div className="px-3 py-2 border-b text-xs font-medium text-muted-foreground">
-                Additional charges for this student (optional)
-              </div>
-              <AdditionalChargesChecklist
-                charges={applicableCharges}
-                selectedIds={form.defaultChargeIds}
-                onChange={(ids) => setForm((f) => ({ ...f, defaultChargeIds: ids }))}
-                emptyLabel="No additional charges apply to this class/section yet."
-              />
-              {selectedChargesTotal > 0 && (
-                <p className="px-3 py-2 border-t text-xs text-muted-foreground">
-                  Selected charges add {formatPkr(selectedChargesTotal)} on the first-month challan
-                  {recurringChargesTotal > 0
-                    ? ` and ${formatPkr(recurringChargesTotal)} on later months when applicable`
-                    : ""}
-                  .
-                </p>
-              )}
-            </div>
-          )}
-
           {feePreview && (
             <div className="rounded-lg border border-accent/30 bg-accent/5 p-4 grid sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7 gap-3 text-sm">
               <div>
@@ -1907,13 +1851,8 @@ export default function RegisterStudentPage({
               <div>
                 <span className="text-muted-foreground">First month due</span>
                 <p className="font-bold text-lg text-accent">
-                  ₨ {(feePreview.totalFee + selectedChargesTotal).toLocaleString()}
+                  ₨ {feePreview.totalFee.toLocaleString()}
                 </p>
-                {selectedChargesTotal > 0 && (
-                  <p className="text-[11px] text-muted-foreground mt-0.5">
-                    includes {formatPkr(selectedChargesTotal)} charges
-                  </p>
-                )}
               </div>
               <div>
                 <span className="text-muted-foreground">Next months</span>
@@ -1923,14 +1862,9 @@ export default function RegisterStudentPage({
                     Math.max(
                       0,
                       (feePreview.monthlyFee || 0) - (feePreview.monthlyFeeDiscount || 0),
-                    ) + recurringChargesTotal
+                    )
                   ).toLocaleString()}
                 </p>
-                {recurringChargesTotal > 0 && (
-                  <p className="text-[11px] text-muted-foreground mt-0.5">
-                    includes {formatPkr(recurringChargesTotal)} charges
-                  </p>
-                )}
               </div>
             </div>
           )}

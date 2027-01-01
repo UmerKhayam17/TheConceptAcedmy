@@ -1,3 +1,4 @@
+const { parentFacingComponents } = require('./academyAdditionalChargeService');
 const ApiError = require('../../utils/ApiError');
 const AcademyStudent = require('../../models/academy/AcademyStudent');
 const AcademySubject = require('../../models/academy/AcademySubject');
@@ -220,7 +221,13 @@ async function getStudentRecord(id, { parentView = false } = {}) {
     fees: {
       summary: feeSummary(feeRecords),
       relief,
-      records: feeRecords,
+      // Parents see one "Monthly fee" line; the included-charge split is internal.
+      records: parentView
+        ? feeRecords.map((r) => {
+            const o = typeof r.toObject === 'function' ? r.toObject() : { ...r };
+            return { ...o, components: parentFacingComponents(o.components) };
+          })
+        : feeRecords,
     },
     assessments: (() => {
       // Parents only see test marks the admin has published.

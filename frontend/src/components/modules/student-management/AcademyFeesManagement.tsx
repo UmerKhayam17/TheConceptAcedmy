@@ -103,7 +103,7 @@ import {
 import type { FeeAdjustmentKind } from "@/lib/studentManagementApi";
 import {
   applicableChargesForFees,
-  chargeIdsOnFee,
+  defaultTickedChargeIds,
   feeAmountWithCharges,
   feePreviewLines,
 } from "@/lib/additionalCharges";
@@ -121,6 +121,7 @@ import {
 } from "./EnrollmentVoucherWizard";
 import AdvanceFeeDialog from "./AdvanceFeeDialog";
 import { AdditionalChargesChecklist } from "./AdditionalChargesChecklist";
+import { PaidFeesTable } from "./PaidFeesTable";
 import {
   ChallanPrintDialog,
   type ChallanPrintRequest,
@@ -1111,11 +1112,9 @@ export default function AcademyFeesManagement({
       return;
     }
 
-    // Keep voucher as-is: only pre-check charges already on the challan. Do not auto-apply
-    // registration defaults (that would rewrite previously correct voucher amounts).
-    const fromFees = unpaidForPay.flatMap((fee) => chargeIdsOnFee(fee));
-    const applicableIds = new Set(payApplicableCharges.map((c) => c._id));
-    const initialCharges = [...new Set(fromFees)].filter((id) => applicableIds.has(id));
+    // Charges never chosen for this student start ticked; otherwise show the saved choice.
+    // Ticks only move money between tuition and charges — the total stays the agreed fee.
+    const initialCharges = defaultTickedChargeIds(payHistory.student, unpaidForPay, payApplicableCharges);
 
     if (isNewForm) {
       // Default to the clicked voucher only — user can check more months if needed.
@@ -2899,32 +2898,7 @@ export default function AcademyFeesManagement({
                     ) : paidForPay.length === 0 ? (
                       <p className="px-4 py-3 text-muted-foreground">No fees paid yet.</p>
                     ) : (
-                      <ul className="max-h-56 divide-y overflow-y-auto">
-                        {paidForPay.map((fee) => (
-                          <li key={fee._id} className="flex items-center justify-between gap-3 px-4 py-2.5">
-                            <span className="min-w-0">
-                              <span className="font-medium">{periodLabel(fee)}</span>
-                              {fee.paidInAdvance && (
-                                <span className="ml-2 rounded-full bg-sky-100 px-2 py-0.5 text-xs font-medium text-sky-700">
-                                  Advance
-                                </span>
-                              )}
-                              <span className="mt-0.5 block text-xs text-muted-foreground">
-                                {[
-                                  fee.feeType === "stationery" ? "Stationery" : "",
-                                  fee.paidAt ? `Paid on ${formatDate(localDateYmd(new Date(fee.paidAt)))}` : "Paid",
-                                  fee.paymentMethod ? fee.paymentMethod.replace(/_/g, " ") : "",
-                                ]
-                                  .filter(Boolean)
-                                  .join(" · ")}
-                              </span>
-                            </span>
-                            <span className="shrink-0 font-semibold tabular-nums text-emerald-700">
-                              {formatPkr(received(fee) || fee.amount)}
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
+                      <PaidFeesTable fees={paidForPay} />
                     )}
                   </PaySection>
 

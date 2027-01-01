@@ -102,6 +102,60 @@ function componentFromCharge(charge) {
   };
 }
 
+/** Charge ids selected on the student (Finance Management ticks, remembered per student). */
+function selectedChargeIds(student) {
+  return new Set(
+    (Array.isArray(student?.defaultChargeIds) ? student.defaultChargeIds : [])
+      .map((id) => String(id?._id ?? id ?? ''))
+      .filter(Boolean)
+  );
+}
+
+/**
+ * The student's selected charges for this month, taken OUT of the agreed fee:
+ *   tuition = agreed fee − selected charges;  no charges selected → agreed fee is all tuition.
+ * `selectedIds` overrides the student's saved selection (e.g. while ticking at the counter).
+ * Free students (agreed fee 0) carry none; a charge that no longer fits is skipped, so
+ * tuition never goes below 0.
+ */
+function includedChargeLines(charges, student, month, agreedFee, selectedIds) {
+  let left = Math.round((Number(agreedFee) || 0) * 100) / 100;
+  const lines = [];
+  if (left <= 0) return { lines, total: 0 };
+  const selected = selectedIds ? new Set([...selectedIds].map(String)) : selectedChargeIds(student);
+  if (!selected.size) return { lines, total: 0 };
+  for (const charge of charges || []) {
+    if (!selected.has(String(charge._id)) || !chargeApplies(charge, student, month)) continue;
+    const line = componentFromCharge(charge);
+    if (!(line.amount > 0) || line.amount > left + 0.009) continue;
+    left = Math.round((left - line.amount) * 100) / 100;
+    lines.push({ ...line, included: true });
+  }
+  const total = Math.round(lines.reduce((s, l) => s + l.amount, 0) * 100) / 100;
+  return { lines, total };
+}
+
+/**
+ * What parents see: Tuition + charges included in the agreed fee become ONE "Monthly fee"
+ * line (the split is internal). Admission and add-on charges stay as their own lines.
+ */
+function parentFacingComponents(components) {
+  const list = Array.isArray(components) ? components : [];
+  const plain = list.map((l) => (typeof l?.toObject === 'function' ? l.toObject() : { ...l }));
+  const merged = Math.round(
+    plain.filter((l) => l.kind === 'tuition' || l.included).reduce((s, l) => s + (Number(l.amount) || 0), 0) * 100
+  ) / 100;
+  const out = [];
+  let placed = false;
+  for (const l of plain) {
+    if (l.kind === 'tuition' || l.included) {
+      if (!placed) out.push({ name: 'Monthly fee', amount: merged, kind: 'tuition' });
+      placed = true;
+    } else out.push(l);
+  }
+  return out;
+}
+
 async function listCharges({ status } = {}) {
   const q = {};
   if (status) q.status = status;
@@ -169,6 +223,9 @@ async function deleteCharge(id) {
 module.exports = {
   chargeApplies,
   componentFromCharge,
+  includedChargeLines,
+  selectedChargeIds,
+  parentFacingComponents,
   listCharges,
   listActiveCharges,
   createCharge,

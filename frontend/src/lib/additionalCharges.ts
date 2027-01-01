@@ -57,6 +57,22 @@ export function applicableChargesForFees(
   );
 }
 
+/**
+ * Which charges start ticked in Record payment / Print challan / enrollment pay:
+ * - charges never chosen for this student → every applicable charge (ticked by default);
+ * - chosen before → the saved choice (the charge lines already on the vouchers).
+ */
+export function defaultTickedChargeIds(
+  student: Pick<AcademyStudent, "chargesChosen"> | null | undefined,
+  fees: AcademyFeeRecord[],
+  applicable: AdditionalCharge[]
+) {
+  const applicableIds = applicable.map((c) => c._id);
+  if (!student?.chargesChosen) return applicableIds;
+  const onFees = new Set(fees.flatMap((fee) => chargeIdsOnFee(fee)));
+  return applicableIds.filter((id) => onFees.has(id));
+}
+
 export type FeePreviewLine = {
   key: string;
   name: string;
@@ -64,12 +80,15 @@ export type FeePreviewLine = {
   kind: "tuition" | "admission" | "charge" | "other";
 };
 
-/** Tuition + admission only (strip charge lines). */
+/**
+ * Agreed fee part of a voucher: tuition + admission + the student's selected charges
+ * (those come out of the agreed fee). Ad-hoc stationery lines are not included.
+ */
 export function baseFeeAmount(fee: AcademyFeeRecord) {
   const comps = fee.components || [];
   if (!comps.length) return Number(fee.amount) || 0;
   return comps
-    .filter((line) => line.kind !== "charge")
+    .filter((line) => line.kind !== "charge" || Boolean(line.chargeId))
     .reduce((sum, line) => sum + (Number(line.amount) || 0), 0);
 }
 
@@ -86,21 +105,17 @@ export function chargeIdsOnFee(fee: AcademyFeeRecord) {
     .map((line) => String(line.chargeId));
 }
 
-/** Recalculate a fee amount from base + stationery + checked configured charges. */
+/**
+ * Voucher total while ticking charges. Selected charges are taken OUT of the agreed fee
+ * (tuition shrinks), so ticking never changes the total: agreed fee + any ad-hoc stationery.
+ */
 export function feeAmountWithCharges(
   fee: AcademyFeeRecord,
-  student: AcademyStudent | null | undefined,
-  charges: AdditionalCharge[],
-  selectedChargeIds: string[]
+  _student: AcademyStudent | null | undefined,
+  _charges: AdditionalCharge[],
+  _selectedChargeIds: string[]
 ) {
-  const selected = new Set(selectedChargeIds.map(String));
-  let total = baseFeeAmount(fee) + manualChargeAmount(fee);
-  for (const charge of charges) {
-    if (!selected.has(charge._id)) continue;
-    if (!chargeAppliesToStudent(charge, student, fee.month)) continue;
-    total += Number(charge.amount) || 0;
-  }
-  return Math.round(total * 100) / 100;
+  return Math.round((baseFeeAmount(fee) + manualChargeAmount(fee)) * 100) / 100;
 }
 
 /**
@@ -116,10 +131,14 @@ export function feePreviewLines(
   const lines: FeePreviewLine[] = [];
   const comps = fee.components || [];
   const selected = new Set(selectedChargeIds.map(String));
+  let chargePool = 0;
 
   if (comps.length) {
     for (const [index, line] of comps.entries()) {
-      if (line.kind === "charge" && line.chargeId) continue; // replaced by selection below
+      if (line.kind === "charge" && line.chargeId) {
+        chargePool += Number(line.amount) || 0; // part of the agreed fee; re-split below
+        continue;
+      }
       const amount = Number(line.amount) || 0;
       if (amount <= 0) continue;
       const kind =
@@ -172,17 +191,26 @@ export function feePreviewLines(
     }
   }
 
-  for (const charge of charges) {
-    if (!selected.has(charge._id)) continue;
-    if (!chargeAppliesToStudent(charge, student, fee.month)) continue;
-    const amount = Number(charge.amount) || 0;
-    if (amount <= 0) continue;
-    lines.push({
-      key: `charge-${charge._id}`,
-      name: charge.name,
-      amount,
-      kind: "charge",
-    });
+  // Selected charges come out of the agreed fee (tuition + charges already on the voucher);
+  // what is left is tuition. A charge that no longer fits is skipped (tuition never < 0).
+  if (fee.feeType !== "stationery") {
+    let tuitionLine = lines.find((line) => line.kind === "tuition");
+    if (!tuitionLine && chargePool > 0) {
+      tuitionLine = { key: "tuition-agreed", name: "Tuition", amount: 0, kind: "tuition" };
+      lines.push(tuitionLine);
+    }
+    if (tuitionLine) {
+      let left = Math.round((tuitionLine.amount + chargePool) * 100) / 100;
+      for (const charge of charges) {
+        if (!selected.has(charge._id)) continue;
+        if (!chargeAppliesToStudent(charge, student, fee.month)) continue;
+        const amount = Number(charge.amount) || 0;
+        if (amount <= 0 || amount > left + 0.009) continue;
+        left = Math.round((left - amount) * 100) / 100;
+        lines.push({ key: `charge-${charge._id}`, name: charge.name, amount, kind: "charge" });
+      }
+      tuitionLine.amount = left;
+    }
   }
 
   // Display order: Admission → Tuition → Stationery → other charges (stable).
@@ -193,6 +221,7 @@ export function feePreviewLines(
     return 3;
   };
   return lines
+    .filter((line) => line.amount > 0)
     .map((line, index) => ({ line, index }))
     .sort((a, b) => rank(a.line) - rank(b.line) || a.index - b.index)
     .map(({ line }) => line);

@@ -162,9 +162,9 @@ async function listSalaryRecords({
   };
 }
 
-async function resolvePercentagePayload(member) {
+async function resolvePercentagePayload(member, month) {
   const staffPct = Number(member.salaryPercentage || 0);
-  const calc = await calculateTeacherPercentageSalary(member._id, member);
+  const calc = await calculateTeacherPercentageSalary(member._id, member, { month });
   const notes =
     calc.amount > 0
       ? `Auto: monthly tuition only × subject share × teacher ${staffPct}% (${calc.breakdown.length} subject pool${
@@ -281,7 +281,7 @@ async function generateMonthlySalaries({ month, year, roleName }, userId) {
         continue;
       }
     } else {
-      const resolved = await resolvePercentagePayload(member);
+      const resolved = await resolvePercentagePayload(member, month);
       amount = resolved.amount;
       pct = resolved.salaryPercentage;
       notes = resolved.notes;
@@ -351,7 +351,7 @@ async function recalculatePercentageSalaries({ month, year, roleName } = {}, use
       skipped += 1;
       continue;
     }
-    const resolved = await resolvePercentagePayload(member);
+    const resolved = await resolvePercentagePayload(member, record.month);
     record.baseAmount = resolved.amount;
     record.salaryPercentage = resolved.salaryPercentage;
     record.calculationSource = resolved.calculationSource;
@@ -408,7 +408,7 @@ async function recalculateUnpaidPercentageSalariesForStaff(staffId, userId) {
       skipped += 1;
       continue;
     }
-    const resolved = await resolvePercentagePayload(member);
+    const resolved = await resolvePercentagePayload(member, record.month);
     record.baseAmount = resolved.amount;
     record.salaryPercentage = resolved.salaryPercentage;
     record.calculationSource = resolved.calculationSource;
@@ -621,7 +621,7 @@ async function getSalaryRecordById(id) {
     staff?.payType === 'percentage';
 
   if (isPercentage && staff?._id) {
-    const live = await calculateTeacherPercentageSalary(staff._id, staff);
+    const live = await calculateTeacherPercentageSalary(staff._id, staff, { month: enriched.month });
     // Compare the pool result with the salary before attendance deductions.
     const storedAmount = baseOf(enriched);
     const liveAmount = Number(live.amount) || 0;

@@ -16,7 +16,7 @@ import {
 } from "@/lib/studentManagementApi";
 import {
   applicableChargesForFees,
-  chargeIdsOnFee,
+  defaultTickedChargeIds,
   feeAmountWithCharges,
   feePreviewLines,
 } from "@/lib/additionalCharges";
@@ -92,10 +92,8 @@ export function ChallanPrintDialog({
       setSelectedChargeIds((prev) => (prev.length === 0 ? prev : []));
       return;
     }
-    // Only pre-check charges already baked on the voucher — do not rewrite from student defaults.
-    const fromFees = chargeableFees.flatMap((fee) => chargeIdsOnFee(fee));
-    const applicableIds = new Set(applicable.map((c) => c._id));
-    const next = [...new Set(fromFees)].filter((id) => applicableIds.has(id));
+    // Charges never chosen for this student start ticked; otherwise show the saved choice.
+    const next = defaultTickedChargeIds(history.student, chargeableFees, applicable);
     setSelectedChargeIds((prev) => (sameIdList(prev, next) ? prev : next));
   }, [request?.studentId, history, chargeableFees, applicable]);
 

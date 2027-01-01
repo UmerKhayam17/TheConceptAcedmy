@@ -16,6 +16,7 @@ const TeacherAssignment = require('../../models/timetable/TeacherAssignment');
 const ScheduleSlot = require('../../models/timetable/ScheduleSlot');
 const AcademyStudent = require('../../models/academy/AcademyStudent');
 const AcademySubject = require('../../models/academy/AcademySubject');
+const { includedChargeLines, listActiveCharges } = require('./academyAdditionalChargeService');
 const { sortStudentsByRollAsc } = require('../../utils/academyStudentSort');
 
 function roundMoney(n) {
@@ -27,11 +28,21 @@ function idOf(ref) {
   return String(ref._id || ref);
 }
 
-/** Net monthly tuition only — excludes admission fee and totalFee. */
-function studentMonthlyTuition(student) {
+/**
+ * Net monthly tuition only — excludes admission fee and totalFee.
+ * Charges selected on the student (stationery, misc…) are not tuition: they are taken out
+ * of the agreed fee first, so selecting a charge lowers the salary base automatically.
+ * No charges selected → the whole agreed fee is tuition.
+ * @param {object[]} [includedCharges] active charges
+ * @param {number} [month] 1–12, for charges that apply in selected months only
+ */
+function studentMonthlyTuition(student, includedCharges, month) {
   const gross = Number(student.monthlyFee) || 0;
-  const discount = Number(student.monthlyFeeDiscount) || 0;
-  return Math.max(0, gross - discount);
+  const discount = Math.min(Number(student.monthlyFeeDiscount) || 0, gross);
+  const agreed = Math.max(0, gross - discount);
+  if (!includedCharges?.length) return agreed;
+  const { total } = includedChargeLines(includedCharges, student, month || new Date().getMonth() + 1, agreed);
+  return Math.max(0, roundMoney(agreed - total));
 }
 
 function studentTakesSubject(student, subjectId) {
@@ -44,8 +55,7 @@ function studentTakesSubject(student, subjectId) {
  * @returns {number} fraction 0–1
  */
 function subjectWeightForStudent(student, subject) {
-  const tuition = studentMonthlyTuition(student);
-  if (tuition <= 0) return 0;
+  if (!((Number(student.monthlyFee) || 0) - (Number(student.monthlyFeeDiscount) || 0) > 0)) return 0;
   if (!studentTakesSubject(student, subject._id)) return 0;
 
   const n = (student.selectedSubjects || []).length;
@@ -165,7 +175,8 @@ function isLeftClass(className, sectionName) {
  * Compute percentage salary for one teacher from tuition pools × teacher %.
  * @returns {{ amount: number, breakdown: object[], salaryPercentage: number }}
  */
-async function calculateTeacherPercentageSalary(teacherId, teacherDoc) {
+async function calculateTeacherPercentageSalary(teacherId, teacherDoc, { month } = {}) {
+  const includedCharges = await listActiveCharges();
   const member =
     teacherDoc ||
     (await User.findById(teacherId).select('salaryPercentage payType').lean());
@@ -214,7 +225,7 @@ async function calculateTeacherPercentageSalary(teacherId, teacherDoc) {
         selectedSubjects: subj._id,
       })
         .select(
-          'studentName rollNumber studentId registrationNumber monthlyFee monthlyFeeDiscount selectedSubjects isFullPackage'
+          'studentName rollNumber studentId registrationNumber monthlyFee monthlyFeeDiscount selectedSubjects isFullPackage classId sectionId defaultChargeIds'
         )
         .lean()
     );
@@ -224,7 +235,7 @@ async function calculateTeacherPercentageSalary(teacherId, teacherDoc) {
     let monthlyTuitionTotal = 0;
     const studentLines = [];
     for (const st of students) {
-      const tuition = studentMonthlyTuition(st);
+      const tuition = studentMonthlyTuition(st, includedCharges, month);
       const w = subjectWeightForStudent(st, subj);
       if (w <= 0 || tuition <= 0) continue;
       const explain = studentPoolExplain(st, subj, w, tuition);

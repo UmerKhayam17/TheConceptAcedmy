@@ -226,6 +226,8 @@ export interface AcademyStudent {
   feeReliefType?: "" | "concession" | "exemption";
   exemptionRemarks?: string;
   defaultChargeIds?: string[];
+  /** Staff have chosen this student's charges; until then pay windows tick all by default. */
+  chargesChosen?: boolean;
   totalFee: number;
   status: AcademyStudentStatus;
   createdAt?: string;
@@ -292,6 +294,8 @@ export interface AcademyFeeRecord {
     amount: number;
     kind?: "tuition" | "admission" | "charge";
     chargeId?: string;
+    /** Taken out of the agreed fee (internal split), not added on top. */
+    included?: boolean;
   }[];
   /** Collected before its billing month started. */
   paidInAdvance?: boolean;
@@ -1681,9 +1685,12 @@ export async function payAdvanceFees(body: {
   notes?: string;
   paidAt: string;
   slip?: File | null;
+  /** Charges ticked in the window (saved on the student; taken out of the agreed fee). */
+  chargeIds?: string[];
 }) {
   const fd = new FormData();
   fd.append("studentId", body.studentId);
+  if (body.chargeIds) fd.append("chargeIds", JSON.stringify(body.chargeIds));
   fd.append("months", JSON.stringify(body.months));
   fd.append("expectedTotal", String(body.expectedTotal));
   fd.append("paymentMethod", body.paymentMethod);

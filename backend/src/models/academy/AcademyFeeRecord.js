@@ -70,6 +70,8 @@ const academyFeeRecordSchema = new mongoose.Schema(
       amount: { type: Number, min: 0 },
       kind: { type: String, enum: ['tuition', 'admission', 'charge'] },
       chargeId: { type: mongoose.Schema.Types.ObjectId, ref: 'AcademyAdditionalCharge' },
+      /** Charge taken out of the agreed fee (internal split; parents see one "Monthly fee" line). */
+      included: { type: Boolean },
     }],
     recordedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },

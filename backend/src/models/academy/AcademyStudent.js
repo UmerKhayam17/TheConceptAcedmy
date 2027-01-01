@@ -67,6 +67,11 @@ const academyStudentSchema = new mongoose.Schema(
     exemptionRemarks: { type: String, trim: true, default: '' },    totalFee: { type: Number, default: 0, min: 0 },
     /** Additional charges opted in at registration; used on enrollment + monthly challans. */
     defaultChargeIds: [{ type: mongoose.Schema.Types.ObjectId, ref: 'AcademyAdditionalCharge' }],
+    /**
+     * Staff have chosen this student's charges (in Record payment / Print challan). Until then
+     * the pay windows tick every applicable charge by default; after, they show the saved choice.
+     */
+    chargesChosen: { type: Boolean, default: false },
     feeStructureId: { type: mongoose.Schema.Types.ObjectId, ref: 'AcademyFeeStructure' },
     status: {
       type: String,

@@ -99,9 +99,11 @@ function feeTypeLabel(feeType, { short = false } = {}) {
   return short ? 'Monthly' : 'Monthly fee';
 }
 
+/** Printed challan / receipt lines. Included charges are internal: shown as one "Monthly fee". */
 function feeComponents(record) {
   if (!Array.isArray(record?.components)) return [];
-  return record.components.filter((line) => line && Number(line.amount) > 0 && line.name);
+  const { parentFacingComponents } = require('./academyAdditionalChargeService');
+  return parentFacingComponents(record.components).filter((line) => line && Number(line.amount) > 0 && line.name);
 }
 
 function isStationeryLine(line) {
