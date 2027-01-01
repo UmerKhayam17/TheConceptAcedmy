@@ -472,7 +472,12 @@ async function updateAssignment(sessionId, assignmentId, body, userId, actor) {
   return { assignment: populated };
 }
 
-function parsePaperRow(row, allowedSubjectIds) {
+/** YYYY-MM-DD in Pakistan time (test dates are picked as calendar days). */
+function pkDay(d) {
+  return new Date(new Date(d).getTime() + 5 * 3600e3).toISOString().slice(0, 10);
+}
+
+function parsePaperRow(row, allowedSubjectIds, sessionRange) {
   if (!row.subjectId || !allowedSubjectIds.has(String(row.subjectId))) {
     return { skip: true };
   }
@@ -484,6 +489,16 @@ function parsePaperRow(row, allowedSubjectIds) {
   if (!totalMarks || totalMarks < 1) throw new ApiError(400, 'Total marks required for each included subject');
   if (!examDate || Number.isNaN(examDate.getTime())) {
     throw new ApiError(400, 'Test date required for each included subject');
+  }
+  // Catch wrong-year typos (e.g. 2026 instead of 2027): the date must fall inside the session.
+  if (sessionRange?.start && sessionRange?.end) {
+    const day = pkDay(examDate);
+    if (day < sessionRange.start || day > sessionRange.end) {
+      throw new ApiError(
+        400,
+        `Test date ${day} is outside the session (${sessionRange.start} to ${sessionRange.end}). Please check the year.`
+      );
+    }
   }
   return { subjectId: row.subjectId, totalMarks, examDate, syllabus };
 }
@@ -557,6 +572,11 @@ async function upsertAssignmentPapers(sessionId, assignmentId, papersInput, user
   );
   const classAllowed = new Set(subjects.map((s) => String(s._id)));
   if (!Array.isArray(papersInput)) throw new ApiError(400, 'papers must be an array');
+  const sessionDoc = await Session.findById(sessionId).select('startDate endDate').lean();
+  const sessionRange =
+    sessionDoc?.startDate && sessionDoc?.endDate
+      ? { start: pkDay(sessionDoc.startDate), end: pkDay(sessionDoc.endDate) }
+      : null;
 
   const existingBySubject = new Map(
     (doc.papers || []).map((p) => [String(p.subjectId), p])
@@ -574,7 +594,7 @@ async function upsertAssignmentPapers(sessionId, assignmentId, papersInput, user
       if (teacherSubjectIds && !teacherSubjectIds.has(sid)) {
         throw new ApiError(403, 'You are not assigned to this subject/class combination');
       }
-      const parsed = parsePaperRow(row, classAllowed);
+      const parsed = parsePaperRow(row, classAllowed, sessionRange);
       if (parsed.skip) throw new ApiError(400, 'Invalid subject for this class');
       const prev = existingBySubject.get(sid);
       if (parsed.clear) {
@@ -608,7 +628,7 @@ async function upsertAssignmentPapers(sessionId, assignmentId, papersInput, user
   } else {
     const next = [];
     for (const row of papersInput) {
-      const parsed = parsePaperRow(row, classAllowed);
+      const parsed = parsePaperRow(row, classAllowed, sessionRange);
       if (parsed.skip) throw new ApiError(400, 'Invalid subject for this class');
       if (parsed.clear) continue;
       const prev = existingBySubject.get(String(parsed.subjectId));
